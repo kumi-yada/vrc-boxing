@@ -84,22 +84,12 @@ public class ReactionStationManager : UdonSharpBehaviour
                 if (pads[i] == null) continue;
                 pads[i].padIndex = i;
                 if (pads[i].manager == null) pads[i].manager = this;
-                if (pads[i].punchTarget != null && pads[i].punchTarget.hitEventReceiver == null)
-                {
-                    pads[i].punchTarget.hitEventReceiver = pads[i];
-                    pads[i].punchTarget.hitEventName = "OnPadHit";
-                }
                 pads[i].SetLit(false);
             }
         }
         if (startPad != null)
         {
             if (startPad.manager == null) startPad.manager = this;
-            if (startPad.punchTarget != null && startPad.punchTarget.hitEventReceiver == null)
-            {
-                startPad.punchTarget.hitEventReceiver = startPad;
-                startPad.punchTarget.hitEventName = "OnPadHit";
-            }
             startPad.SetLit(true);
         }
         UpdateHud();

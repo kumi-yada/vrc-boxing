@@ -133,7 +133,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 3579559723548047569}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 6058915499314040143}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0
@@ -355,7 +355,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 7533831949390445452}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 1449711399200321642}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0
@@ -577,7 +577,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 6529970849900074687}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 115929234705284032}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0
@@ -799,7 +799,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 2923972163294113754}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 7879676877719368851}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0
@@ -1021,7 +1021,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 1258141079545234775}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 496490614008668623}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0
@@ -1173,7 +1173,13 @@ MonoBehaviour:
     PrefabModifications: []
     SerializationNodes: []
   _udonSharpBackingUdonBehaviour: {fileID: 6881977208081894370}
-  pads: []
+  pads:
+  - {fileID: 496490614008668623}
+  - {fileID: 6058915499314040143}
+  - {fileID: 1449711399200321642}
+  - {fileID: 4193317440711505260}
+  - {fileID: 7879676877719368851}
+  - {fileID: 115929234705284032}
   startPad: {fileID: 6677200083094490912}
   hud: {fileID: 9012156418623397584}
   runDuration: 60
@@ -1360,7 +1366,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 1591970876542792321}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 4193317440711505260}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0
@@ -1582,7 +1588,7 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 5764332991109174590}
   readout: {fileID: 9012156418623397584}
   hitEventReceiver: {fileID: 6677200083094490912}
-  hitEventName: OnPunchTargetHit
+  hitEventName: OnPadHit
   LastPunchType: 0
   LastPunchSpeed: 0
   LastPunchWasLeft: 0

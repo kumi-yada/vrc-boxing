@@ -28,6 +28,12 @@ public class ReactionStationPad : UdonSharpBehaviour
     void Start()
     {
         if (punchTarget == null) punchTarget = GetComponent<PunchTarget>();
+        // always (re)wire: a PunchTarget re-added or reset in the inspector falls back to its default event name
+        if (punchTarget != null)
+        {
+            punchTarget.hitEventReceiver = this;
+            punchTarget.hitEventName = "OnPadHit";
+        }
         if (padRenderer == null) padRenderer = GetComponent<Renderer>();
         baseScale = transform.localScale;
         squashAmount = Mathf.Clamp01(squashAmount);

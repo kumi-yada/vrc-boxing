@@ -1,0 +1,631 @@
+using TMPro;
+using UdonSharp;
+using UnityEngine;
+using VRC.SDKBase;
+
+// Slip Gate Station: punch the start pad in the lane -> 3 rounds of
+// telegraphed spar-arm attacks (plus round-3 weave bars) -> grade -> punch the
+// pad again. Fully local, VR-only. Every attack is resolved from the tracked
+// HMD position against a box volume: the head zone at an arm's hit moment, or
+// a weave bar's box while it passes. The head zone follows the head during the
+// READY countdown and is locked for the round, so player height and stance
+// do not matter. telegraphColors / telegraphClips here are the single source
+// of the telegraph language and are pushed to the arms and bars in Start.
+[UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
+public class SlipGateManager : UdonSharpBehaviour
+{
+    public const float WINDOW_FLOOR = 0.45f;
+
+    public const int ATTACK_STRAIGHT = 0;
+    public const int ATTACK_HOOK = 1;
+    public const int ATTACK_UPPERCUT = 2;
+
+    private const int STATE_IDLE = 0;
+    private const int STATE_READY = 1;
+    private const int STATE_ROUND = 2;
+    private const int STATE_RESULTS = 3;
+
+    [Header("Wiring")]
+    public SlipGateArm leftArm;
+    public SlipGateArm centerArm;
+    public SlipGateArm rightArm;
+    public SlipGateWeaveBars weaveBars;
+    public PunchTarget startPad;
+    public BoxCollider headZone;
+    public Transform comfortButton;
+    public TMP_Text comfortLabel;
+    public TMP_Text scoreboard;
+    public AudioSource feedbackSource;
+    public AudioClip dodgeClip;
+    public AudioClip hitClip;
+    public AudioClip roundStartClip;
+    public AudioClip runEndClip;
+
+    [Header("Telegraph language (index = ATTACK_*: straight/slip, hook/duck, uppercut/lean back)")]
+    public Color[] telegraphColors =
+    {
+        new Color(0f, 0.95f, 1f, 1f),
+        new Color(1f, 0.5f, 0f, 1f),
+        new Color(1f, 0f, 0.85f, 1f),
+    };
+    public AudioClip[] telegraphClips = new AudioClip[3];
+
+    [Header("Lane (local space, player faces +z)")]
+    public float laneHalfWidth = 1f;
+    public float laneMinZ = -1f;
+    public float laneMaxZ = 3f;
+    public float laneExitGrace = 1.5f;
+    public float comfortButtonRadius = 0.25f;
+
+    [Header("Head zone")]
+    public Vector3 headZoneSize = new Vector3(0.32f, 0.3f, 0.32f);
+
+    [Header("Run")]
+    public int roundCount = 3;
+    public float roundDuration = 45f;
+    public int maxHearts = 5;
+    public float readyDuration = 3f;
+    public float firstAttackDelay = 1f;
+    public float restartDebounce = 1f;
+    public float minPadPunchSpeed = 1.5f;
+
+    [Header("Telegraph windows (s), run progress 0..1 -> windowCurve -> lerp start..end")]
+    public float windowStart = 1.2f;
+    public float windowEnd = 0.45f;
+    public AnimationCurve windowCurve;
+    public float sweepFraction = 0.4f;
+    public float gapStart = 1.1f;
+    public float gapEnd = 0.5f;
+
+    [Header("Chains (straight -> hook)")]
+    public int chainFromRound = 2;
+    public float[] chainChanceByRound = { 0f, 0.35f, 0.55f };
+    public float chainGap = 0f;
+
+    [Header("Weave bars")]
+    public int weaveFromRound = 3;
+
+    [Header("Grades (dodge rate 0..1, longest streak, clean rounds)")]
+    public float gradeSRate = 0.95f;
+    public int gradeSStreak = 30;
+    public int gradeSClean = 2;
+    public float gradeARate = 0.85f;
+    public int gradeAStreak = 15;
+    public int gradeAClean = 1;
+    public float gradeBRate = 0.7f;
+    public int gradeBStreak = 8;
+
+    [Header("Feedback")]
+    public Color textColor = Color.white;
+    public Color dodgeFlash = new Color(0.2f, 1f, 0.35f, 1f);
+    public Color hitFlash = new Color(1f, 0.15f, 0.15f, 1f);
+    public float flashDuration = 0.35f;
+
+    [Header("Progression hook (logged stub while unset)")]
+    public UdonSharpBehaviour progressionHook;
+    public string beltExpEvent = "OnSlipGateBeltExp";
+    public string streakEvent = "OnSlipGateDodgeStreak";
+    public int streakEventThreshold = 30;
+
+    [HideInInspector] public string stationId = "slip_gate";
+    [HideInInspector] public string lastGrade = "";
+    [HideInInspector] public bool lastCompleted;
+    [HideInInspector] public int lastDodges;
+    [HideInInspector] public int lastHits;
+    [HideInInspector] public float lastDodgeRate;
+    [HideInInspector] public int lastBestStreak;
+    [HideInInspector] public int lastCleanRounds;
+    [HideInInspector] public int lastRoundsCompleted;
+
+    private int state = STATE_IDLE;
+    private SlipGateArm[] arms;
+
+    private int round;
+    private int hearts;
+    private int dodges;
+    private int hits;
+    private int streak;
+    private int bestStreak;
+    private int cleanRounds;
+    private int roundHits;
+    private int roundsCompleted;
+    private bool streakEventFired;
+
+    private float readyEndsAt;
+    private float roundStartedAt;
+    private float roundEndsAt;
+    private float nextAttackAt;
+    private float restartArmedAt;
+    private float currentWindow;
+    private int lastType = -1;
+    private int sameTypeRun;
+    private string lastCall = "";
+
+    private Vector3 zoneCenter;
+    private bool inLane;
+    private float offLaneSince = -1f;
+    private bool onComfortButton;
+    private bool comfortMode;
+    private bool hasResults;
+
+    private Color flashColor;
+    private float flashUntil;
+
+    void Start()
+    {
+        if (windowEnd < WINDOW_FLOOR)
+        {
+            Debug.LogWarning("[SlipGate] windowEnd below the 0.45 s floor; clamping");
+            windowEnd = WINDOW_FLOOR;
+        }
+        if (windowStart < windowEnd) windowStart = windowEnd;
+
+        arms = new SlipGateArm[] { leftArm, centerArm, rightArm };
+        for (int i = 0; i < arms.Length; i++)
+        {
+            if (arms[i] == null) continue;
+            arms[i].telegraphColors = telegraphColors;
+            arms[i].cueClips = telegraphClips;
+        }
+        if (weaveBars != null)
+        {
+            if (weaveBars.manager == null) weaveBars.manager = this;
+            if (telegraphClips != null && telegraphClips.Length > ATTACK_HOOK) weaveBars.spawnClip = telegraphClips[ATTACK_HOOK];
+        }
+        if (startPad != null)
+        {
+            startPad.hitEventReceiver = this;
+            startPad.hitEventName = "OnStartPadHit";
+        }
+        if (headZone != null) zoneCenter = headZone.transform.position;
+        ApplyZone();
+        UpdateComfortLabel();
+        UpdateScoreboard();
+    }
+
+    void Update()
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (player == null) return;
+        float now = Time.time;
+        bool vr = player.IsUserInVR();
+        bool wasInLane = inLane;
+
+        UpdateLane(player, now);
+        if (vr && inLane) UpdateComfortButton(player);
+
+        if ((state == STATE_READY || state == STATE_ROUND) && (!inLane || !vr))
+        {
+            AbortRun();
+        }
+        else if (state == STATE_READY)
+        {
+            zoneCenter = HeadPosition(player);
+            ApplyZone();
+            if (now >= readyEndsAt) BeginRound(now);
+        }
+        else if (state == STATE_ROUND)
+        {
+            TickRound(now);
+        }
+
+        UpdateFlash(now);
+        if (wasInLane != inLane || Time.frameCount % 6 == 0) UpdateScoreboard();
+    }
+
+    private void TickRound(float now)
+    {
+        for (int i = 0; i < arms.Length; i++)
+        {
+            SlipGateArm arm = arms[i];
+            if (arm == null || !arm.NeedsResolve(now)) continue;
+            arm.MarkResolved();
+            Resolve(HeadInsideBox(headZone, 0f));
+            if (state != STATE_ROUND) return;
+        }
+
+        bool roundOver = now >= roundEndsAt;
+        if (!roundOver && now >= nextAttackAt && !AnyArmBusy()) LaunchAttack(now);
+
+        if (!roundOver) return;
+        if (weaveBars != null && weaveBars.IsRunning()) weaveBars.StopSpawning();
+        if (AnyArmBusy()) return;
+        if (weaveBars != null && weaveBars.AnyLive()) return;
+        EndRound(now);
+    }
+
+    private void LaunchAttack(float now)
+    {
+        float p = RunProgress(now);
+        float window = WindowAt(p);
+        float sweep = window * Mathf.Clamp(sweepFraction, 0.1f, 0.9f);
+        Vector3 fwd = transform.forward;
+        float lastHit;
+
+        SlipGateArm side = PickSideArm();
+        if (centerArm != null && side != null && round >= chainFromRound && Random.value < ChainChance())
+        {
+            centerArm.Begin(ATTACK_STRAIGHT, zoneCenter, fwd, now, now + window, sweep);
+            float t2 = now + window + Mathf.Max(chainGap, 0f);
+            side.Begin(ATTACK_HOOK, zoneCenter, fwd, t2, t2 + window, sweep);
+            lastHit = t2 + window;
+            NoteType(ATTACK_HOOK);
+        }
+        else
+        {
+            int type = PickType();
+            SlipGateArm arm = type == ATTACK_HOOK ? side : centerArm;
+            if (arm == null) arm = centerArm != null ? centerArm : side;
+            if (arm == null) { nextAttackAt = now + 1f; return; }
+            arm.Begin(type, zoneCenter, fwd, now, now + window, sweep);
+            lastHit = now + window;
+            NoteType(type);
+        }
+        currentWindow = window;
+        nextAttackAt = lastHit + Mathf.Lerp(gapStart, gapEnd, p);
+    }
+
+    private int PickType()
+    {
+        int type = Random.Range(0, 3);
+        if (type == lastType && sameTypeRun >= 2) type = (type + Random.Range(1, 3)) % 3;
+        return type;
+    }
+
+    private void NoteType(int type)
+    {
+        sameTypeRun = type == lastType ? sameTypeRun + 1 : 1;
+        lastType = type;
+    }
+
+    private SlipGateArm PickSideArm()
+    {
+        if (leftArm == null) return rightArm;
+        if (rightArm == null) return leftArm;
+        return Random.value < 0.5f ? leftArm : rightArm;
+    }
+
+    private float ChainChance()
+    {
+        if (chainChanceByRound == null || chainChanceByRound.Length == 0) return 0f;
+        int i = Mathf.Clamp(round - 1, 0, chainChanceByRound.Length - 1);
+        return chainChanceByRound[i];
+    }
+
+    private float RunProgress(float now)
+    {
+        int rounds = Mathf.Max(roundCount, 1);
+        float inRound = roundDuration > 0f ? Mathf.Clamp01((now - roundStartedAt) / roundDuration) : 1f;
+        return Mathf.Clamp01((round - 1 + inRound) / rounds);
+    }
+
+    public float WindowAt(float progress)
+    {
+        float k = progress;
+        if (windowCurve != null && windowCurve.length > 0) k = Mathf.Clamp01(windowCurve.Evaluate(progress));
+        return Mathf.Max(Mathf.Lerp(windowStart, windowEnd, k), WINDOW_FLOOR);
+    }
+
+    private bool AnyArmBusy()
+    {
+        for (int i = 0; i < arms.Length; i++)
+            if (arms[i] != null && arms[i].IsBusy()) return true;
+        return false;
+    }
+
+    public void OnWeaveBarResolved(bool hit)
+    {
+        if (state != STATE_ROUND) return;
+        Resolve(hit);
+    }
+
+    private void Resolve(bool hit)
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (hit)
+        {
+            hits++;
+            roundHits++;
+            hearts--;
+            streak = 0;
+            lastCall = "HIT";
+            Flash(hitFlash);
+            PlayFeedback(hitClip, 1f);
+            if (player != null)
+            {
+                player.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.2f, 1f, 0.5f);
+                player.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 1f, 0.5f);
+            }
+            if (hearts <= 0)
+            {
+                hearts = 0;
+                FinishRun(false);
+                return;
+            }
+        }
+        else
+        {
+            dodges++;
+            streak++;
+            if (streak > bestStreak) bestStreak = streak;
+            lastCall = "DODGE";
+            Flash(dodgeFlash);
+            PlayFeedback(dodgeClip, 0.6f);
+            if (!streakEventFired && streak >= streakEventThreshold)
+            {
+                streakEventFired = true;
+                FireProgression(streakEvent, string.Format("{0}-dodge streak", streak));
+            }
+        }
+        UpdateScoreboard();
+    }
+
+    public bool HeadInsideBox(BoxCollider box, float margin)
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (box == null || player == null) return false;
+        Transform t = box.transform;
+        Vector3 local = t.InverseTransformPoint(HeadPosition(player)) - box.center;
+        Vector3 s = t.lossyScale;
+        Vector3 half = box.size * 0.5f;
+        return Mathf.Abs(local.x) <= half.x + margin / Mathf.Max(Mathf.Abs(s.x), 0.0001f)
+            && Mathf.Abs(local.y) <= half.y + margin / Mathf.Max(Mathf.Abs(s.y), 0.0001f)
+            && Mathf.Abs(local.z) <= half.z + margin / Mathf.Max(Mathf.Abs(s.z), 0.0001f);
+    }
+
+    private Vector3 HeadPosition(VRCPlayerApi player)
+    {
+        return player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
+    }
+
+    public void OnStartPadHit()
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (player == null || !player.IsUserInVR() || !inLane) return;
+        if (startPad != null && startPad.LastPunchSpeed < minPadPunchSpeed) return;
+        float now = Time.time;
+        if (now < restartArmedAt) return;
+        StartRun(now);
+    }
+
+    private void StartRun(float now)
+    {
+        StopHazards();
+        round = 1;
+        hearts = maxHearts;
+        dodges = 0;
+        hits = 0;
+        streak = 0;
+        bestStreak = 0;
+        cleanRounds = 0;
+        roundHits = 0;
+        roundsCompleted = 0;
+        streakEventFired = false;
+        lastType = -1;
+        sameTypeRun = 0;
+        currentWindow = windowStart;
+        lastCall = "";
+        flashUntil = 0f;
+        restartArmedAt = now + restartDebounce;
+        EnterReady(now);
+    }
+
+    private void EnterReady(float now)
+    {
+        StopHazards();
+        state = STATE_READY;
+        readyEndsAt = now + readyDuration;
+        UpdateScoreboard();
+    }
+
+    private void BeginRound(float now)
+    {
+        state = STATE_ROUND;
+        roundHits = 0;
+        roundStartedAt = now;
+        roundEndsAt = now + roundDuration;
+        nextAttackAt = now + firstAttackDelay;
+        currentWindow = WindowAt(RunProgress(now));
+        PlayFeedback(roundStartClip, 0.8f);
+        if (WeaveRoundActive() && !comfortMode && weaveBars != null) weaveBars.Begin(zoneCenter, transform.forward);
+        UpdateScoreboard();
+    }
+
+    private void EndRound(float now)
+    {
+        if (roundHits == 0) cleanRounds++;
+        roundsCompleted = round;
+        if (round >= roundCount)
+        {
+            FinishRun(true);
+            return;
+        }
+        round++;
+        EnterReady(now);
+    }
+
+    private void FinishRun(bool completed)
+    {
+        StopHazards();
+        int total = dodges + hits;
+        lastCompleted = completed;
+        lastDodges = dodges;
+        lastHits = hits;
+        lastDodgeRate = total > 0 ? (float)dodges / total : 0f;
+        lastBestStreak = bestStreak;
+        lastCleanRounds = cleanRounds;
+        lastRoundsCompleted = roundsCompleted;
+        lastGrade = GradeFor(lastDodgeRate, bestStreak, cleanRounds);
+        hasResults = true;
+        state = STATE_RESULTS;
+        restartArmedAt = Time.time + restartDebounce;
+        PlayFeedback(runEndClip, 1f);
+        UpdateScoreboard();
+        FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, clean rounds {4}, completed {5}",
+            lastGrade, lastDodges, total, lastBestStreak, lastCleanRounds, lastCompleted));
+    }
+
+    private void AbortRun()
+    {
+        StopHazards();
+        state = STATE_IDLE;
+        lastCall = "";
+        UpdateScoreboard();
+    }
+
+    private void StopHazards()
+    {
+        if (arms != null)
+            for (int i = 0; i < arms.Length; i++)
+                if (arms[i] != null) arms[i].Stop();
+        if (weaveBars != null) weaveBars.Clear();
+    }
+
+    public string GradeFor(float rate, int longestStreak, int clean)
+    {
+        if (rate >= gradeSRate && longestStreak >= gradeSStreak && clean >= gradeSClean) return "S";
+        if (rate >= gradeARate && longestStreak >= gradeAStreak && clean >= gradeAClean) return "A";
+        if (rate >= gradeBRate && longestStreak >= gradeBStreak) return "B";
+        return "C";
+    }
+
+    private void FireProgression(string eventName, string description)
+    {
+        if (progressionHook != null && !string.IsNullOrEmpty(eventName))
+            progressionHook.SendCustomEvent(eventName);
+        else
+            Debug.Log("[SlipGate] progression stub " + eventName + ": " + description);
+    }
+
+    private bool WeaveRoundActive()
+    {
+        return state == STATE_ROUND && round >= weaveFromRound && Time.time < roundEndsAt;
+    }
+
+    private void UpdateLane(VRCPlayerApi player, float now)
+    {
+        Vector3 local = transform.InverseTransformPoint(player.GetPosition());
+        bool inside = Mathf.Abs(local.x) <= laneHalfWidth && local.z >= laneMinZ && local.z <= laneMaxZ && Mathf.Abs(local.y) < 1.5f;
+        if (inside)
+        {
+            inLane = true;
+            offLaneSince = -1f;
+            return;
+        }
+        if (!inLane) return;
+        // a deep slip can swing the player capsule over the fence line for a moment
+        if (offLaneSince < 0f) offLaneSince = now;
+        if (now - offLaneSince >= laneExitGrace) inLane = false;
+    }
+
+    private void UpdateComfortButton(VRCPlayerApi player)
+    {
+        if (comfortButton == null) return;
+        Vector3 d = player.GetPosition() - comfortButton.position;
+        bool on = Mathf.Abs(d.y) < 0.5f && new Vector2(d.x, d.z).magnitude <= comfortButtonRadius;
+        if (on && !onComfortButton) SetComfort(!comfortMode);
+        onComfortButton = on;
+    }
+
+    private void SetComfort(bool on)
+    {
+        comfortMode = on;
+        if (weaveBars != null)
+        {
+            if (on) weaveBars.Clear();
+            else if (WeaveRoundActive() && !weaveBars.IsRunning()) weaveBars.Begin(zoneCenter, transform.forward);
+        }
+        PlayFeedback(dodgeClip, 0.4f);
+        UpdateComfortLabel();
+        UpdateScoreboard();
+    }
+
+    private void UpdateComfortLabel()
+    {
+        if (comfortLabel != null) comfortLabel.text = comfortMode ? "WEAVE BARS\nOFF" : "WEAVE BARS\nON";
+    }
+
+    private void ApplyZone()
+    {
+        if (headZone == null) return;
+        Transform t = headZone.transform;
+        t.position = zoneCenter;
+        t.rotation = transform.rotation;
+        t.localScale = headZoneSize;
+    }
+
+    private void PlayFeedback(AudioClip clip, float volume)
+    {
+        if (feedbackSource != null && clip != null) feedbackSource.PlayOneShot(clip, volume);
+    }
+
+    private void Flash(Color c)
+    {
+        flashColor = c;
+        flashUntil = Time.time + flashDuration;
+        if (scoreboard != null) scoreboard.color = c;
+    }
+
+    private void UpdateFlash(float now)
+    {
+        if (flashUntil <= 0f || scoreboard == null) return;
+        if (now >= flashUntil)
+        {
+            flashUntil = 0f;
+            scoreboard.color = textColor;
+            return;
+        }
+        scoreboard.color = Color.Lerp(textColor, flashColor, (flashUntil - now) / Mathf.Max(flashDuration, 0.001f));
+    }
+
+    private string Hex(int type)
+    {
+        if (telegraphColors == null || type >= telegraphColors.Length) return "FFFFFF";
+        Color c = telegraphColors[type];
+        return string.Format("{0:X2}{1:X2}{2:X2}",
+            Mathf.RoundToInt(Mathf.Clamp01(c.r) * 255f), Mathf.RoundToInt(Mathf.Clamp01(c.g) * 255f), Mathf.RoundToInt(Mathf.Clamp01(c.b) * 255f));
+    }
+
+    private string HeartBar()
+    {
+        string s = "";
+        for (int i = 0; i < maxHearts; i++) s += i < hearts ? "#" : "-";
+        return "[" + s + "]";
+    }
+
+    private void UpdateScoreboard()
+    {
+        if (scoreboard == null) return;
+        if (state == STATE_IDLE)
+        {
+            VRCPlayerApi p = Networking.LocalPlayer;
+            string prompt = inLane && p != null && !p.IsUserInVR() ? "VR ONLY" : "PUNCH START";
+            string legend = string.Format("<color=#{0}>SLIP</color>  <color=#{1}>DUCK</color>  <color=#{2}>LEAN BACK</color>",
+                Hex(ATTACK_STRAIGHT), Hex(ATTACK_HOOK), Hex(ATTACK_UPPERCUT));
+            string last = hasResults
+                ? string.Format("\nLAST  GRADE {0}  {1}/{2}  BEST STREAK {3}", lastGrade, lastDodges, lastDodges + lastHits, lastBestStreak)
+                : "";
+            scoreboard.text = "SLIP GATE\n" + legend + "\n" + prompt + last;
+        }
+        else if (state == STATE_READY)
+        {
+            scoreboard.text = string.Format("ROUND {0}/{1}\nGET SET {2:0.0}\nHEARTS {3}\nDODGE {4}  HIT {5}  BEST {6}",
+                round, roundCount, Mathf.Max(0f, readyEndsAt - Time.time), HeartBar(), dodges, hits, bestStreak);
+        }
+        else if (state == STATE_ROUND)
+        {
+            float left = Mathf.Max(0f, roundEndsAt - Time.time);
+            string weave = round >= weaveFromRound ? (comfortMode ? "  WEAVE OFF" : "  WEAVE ON") : "";
+            scoreboard.text = string.Format("ROUND {0}/{1}   {2}:{3:00}\nHEARTS {4}\nDODGE {5}  HIT {6}  STREAK {7}  BEST {8}\nWINDOW {9:0.00}s{10}\n{11}",
+                round, roundCount, Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f), HeartBar(),
+                dodges, hits, streak, bestStreak, currentWindow, weave, lastCall);
+        }
+        else
+        {
+            int total = lastDodges + lastHits;
+            string outcome = lastCompleted ? "RUN COMPLETE" : string.Format("DOWN IN ROUND {0}", round);
+            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nBEST STREAK {5}  CLEAN ROUNDS {6}\nPUNCH START TO RUN AGAIN",
+                lastGrade, outcome, lastDodges, total, lastDodgeRate * 100f, lastBestStreak, lastCleanRounds);
+        }
+    }
+}
