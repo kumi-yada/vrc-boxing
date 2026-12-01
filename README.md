@@ -10,3 +10,4 @@
 - SFX: https://soundeffect-lab.info/
 - Materials: https://freestylized.com/
 - Auto Adjust Chair: https://booth.pm/en/items/3052333
+- Gym Mat Leather: https://www.poliigon.com/texture/cowhide-leather-texture-black/4334
