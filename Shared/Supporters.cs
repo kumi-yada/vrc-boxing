@@ -12,7 +12,9 @@ using VRC.Udon.Common.Interfaces;
 /// Expected gist content, one display name per line:
 /// ChouKuma
 /// Mikan
-/// Udon cannot access account IDs at runtime, so supporter checks match by
+/// __HiddenName__
+/// Names wrapped in double underscores count as supporters but are hidden
+/// from the displayed list. Udon cannot access account IDs at runtime, so supporter checks match by
 /// display name.
 /// </summary>
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
@@ -46,7 +48,10 @@ public class Supporters : UdonSharpBehaviour
     private const float RetryDelaySeconds = 6f; // string downloads are limited to one per 5s
     private const string SupporterInInstanceTextKey = "SUPPORTER_IN_INSTANCE";
 
+    private const string HiddenMarker = "__";
+
     private string[] _names = new string[0];
+    private bool[] _hidden = new bool[0];
     private int _count;
     private int _retryCount;
     private bool _loaded;
@@ -216,12 +221,20 @@ public class Supporters : UdonSharpBehaviour
         if (content == null) content = "";
         string[] lines = content.Replace("\r\n", "\n").Replace("\t", " ").Split('\n');
         _names = new string[lines.Length];
+        _hidden = new bool[lines.Length];
         _count = 0;
         for (int i = 0; i < lines.Length; i++)
         {
             string name = lines[i].Trim();
+            bool hidden = false;
+            if (name.Length > HiddenMarker.Length * 2 && name.StartsWith(HiddenMarker) && name.EndsWith(HiddenMarker))
+            {
+                name = name.Substring(HiddenMarker.Length, name.Length - HiddenMarker.Length * 2).Trim();
+                hidden = true;
+            }
             if (name == "") continue;
             _names[_count] = name;
+            _hidden[_count] = hidden;
             _count++;
         }
     }
@@ -242,16 +255,11 @@ public class Supporters : UdonSharpBehaviour
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < _count; i++)
         {
-            if (_IsHiddenFromList(_names[i])) continue;
+            if (_hidden[i]) continue;
             if (builder.Length > 0) builder.Append("\n");
             builder.Append(_names[i]);
         }
         listText.text = builder.ToString();
-    }
-
-    private bool _IsHiddenFromList(string name)
-    {
-        return name.StartsWith("[1] Local Player") || name == "ChouKuma";
     }
 
     private void _UpdateSupporterObjects()
