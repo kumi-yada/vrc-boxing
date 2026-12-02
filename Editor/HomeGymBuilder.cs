@@ -259,12 +259,12 @@ public static class HomeGymBuilder
             content.layer = UiLayer;
             content.transform.SetParent(root.transform, false);
 
-            RectTransform title = NewHudCanvas("TitleCanvas", content.transform, new Vector2(150f, 24f), new Vector2(0f, 0.13f), distance);
+            RectTransform title = NewHudCanvas("TitleCanvas", content.transform, new Vector2(150f, 24f), new Vector2(0f, 0.2f), distance);
             AddPanel(Stretch(NewUi("Background", title)), overlay, rounded, panelColor);
             TextMeshProUGUI exerciseLabel = AddText(Stretch(NewUi("Exercise", title)), font, textMaterial, 13f, new Color(1f, 1f, 1f, 0.85f));
             exerciseLabel.fontStyle = FontStyles.Bold;
 
-            RectTransform side = NewHudCanvas("GaugeCanvas", content.transform, new Vector2(90f, 230f), new Vector2(0.21f, -0.02f), distance);
+            RectTransform side = NewHudCanvas("GaugeCanvas", content.transform, new Vector2(90f, 230f), new Vector2(0.3f, -0.02f), distance);
             AddPanel(Stretch(NewUi("Background", side)), overlay, rounded, panelColor);
             TextMeshProUGUI countLabel = AddText(TopBand(NewUi("Count", side), -8f, 46f), font, textMaterial, 42f, Color.white);
             countLabel.fontStyle = FontStyles.Bold;
@@ -297,7 +297,7 @@ public static class HomeGymBuilder
             Image markerImage = AddImage(marker, overlay, Color.white);
             markerImage.sprite = knob;
 
-            RectTransform prompt = NewHudCanvas("PromptCanvas", content.transform, new Vector2(170f, 32f), new Vector2(0f, -0.08f), distance);
+            RectTransform prompt = NewHudCanvas("PromptCanvas", content.transform, new Vector2(170f, 32f), new Vector2(0f, -0.15f), distance);
             AddPanel(Stretch(NewUi("Background", prompt)), overlay, rounded, panelColor);
             TextMeshProUGUI promptLabel = AddText(Stretch(NewUi("Prompt", prompt)), font, textMaterial, 18f, Color.white);
             promptLabel.fontStyle = FontStyles.Bold;
