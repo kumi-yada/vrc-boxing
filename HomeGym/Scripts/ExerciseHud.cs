@@ -145,17 +145,18 @@ public class ExerciseHud : UdonSharpBehaviour
             return;
         }
 
-        SetZone(0f, yA);
-
         bool reachedBottom = tracker.GetIsInDownPhase();
+        if (reachedBottom) SetZone(yB, height - yB);
+        else SetZone(0f, yA);
+
         lineAImage.color = reachedBottom ? dimColor : goodColor;
-        lineBImage.color = reachedBottom ? activeColor : dimColor;
-        zoneImage.color = WithAlpha(goodColor, reachedBottom ? 0.4f : 0.18f);
+        lineBImage.color = reachedBottom ? goodColor : dimColor;
+        zoneImage.color = WithAlpha(goodColor, 0.3f);
 
         if (reachedBottom)
         {
             markerImage.color = goodColor;
-            SetPrompt("COME UP", activeColor);
+            SetPrompt("COME UP", goodColor);
         }
         else if (angleHint != "")
         {
