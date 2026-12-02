@@ -11,6 +11,7 @@ public class ExerciseScores : UdonSharpBehaviour
 {
 
     private bool restored = false;
+    private DataDictionary pendingScores = new DataDictionary();
 
     void Start()
     {
@@ -21,7 +22,11 @@ public class ExerciseScores : UdonSharpBehaviour
     {
         if (!restored)
         {
-            Debug.LogWarning("Setting exercise score before player data is restored.", this);
+            if (!pendingScores.TryGetValue(exerciseId, out DataToken pending) || score > pending.Int)
+            {
+                pendingScores[exerciseId] = score;
+            }
+            Debug.LogWarning($"Player data not restored yet, queued score {score} for exercise {exerciseId}.", this);
             return;
         }
 
@@ -51,6 +56,14 @@ public class ExerciseScores : UdonSharpBehaviour
         if (!player.isLocal) return;
         restored = true;
         Debug.Log("Player restored, exercise scores", this);
+
+        DataList pendingIds = pendingScores.GetKeys();
+        for (int i = 0; i < pendingIds.Count; i++)
+        {
+            int exerciseId = pendingIds[i].Int;
+            SetExerciseScore(exerciseId, pendingScores[exerciseId].Int);
+        }
+        pendingScores.Clear();
     }
 
 }

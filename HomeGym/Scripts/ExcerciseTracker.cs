@@ -36,8 +36,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // ── Tracking mode constants ──────────────────────────────────────
     // Determines how head position is evaluated for each exercise.
-    private const int TRACK_RATIO_REP = 0;  // absolute-height based rep counting
-    private const int TRACK_DELTA_REP = 1;  // absolute-delta based rep counting
+    private const int TRACK_RATIO_REP = 0;  // rep counting on head height / calibrated standing height
+    private const int TRACK_DELTA_REP = 1;  // rep counting on head height - calibrated standing height (m)
     private const int TRACK_HOLD      = 2;  // hold position for time
 
     // ── Exercise groups ──────────────────────────────────────────────
@@ -63,8 +63,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
     // ── Exercise Config (populated in InitExercises) ────────────────
     private string[] _names;
     private int[]    _modes;
-    private float[]  _threshA;  // down height | max height | jump-up delta
-    private float[]  _threshB;  // up height   | min height | jump-down delta
+    private float[]  _threshA;  // down ratio | min ratio | jump-up delta (m)
+    private float[]  _threshB;  // up ratio   | max ratio | jump-down delta (m)
     private float[]  _pitch;    // min pitch (0 = no pitch check)
     private float[]  _maxPitch; // max pitch (> min pitch = enabled)
     private float[]  _sidePitch;    // min sideways pitch/roll (0 = no check)
@@ -138,13 +138,15 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _sideMaxPitch = new float[EXERCISE_COUNT];
         _groups  = new string[EXERCISE_COUNT];
 
-        //       ID                     Name            Group             Mode             A (m)     B (m)    MinPitch   MaxPitch   MinSidePitch MaxSidePitch
-        Register(EXERCISE_PUSHUP,       "Push-Up",      GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.24f,    0.40f,   20f,       MIN_PITCH);
-        Register(EXERCISE_SITUP,        "Sit-Up",       GROUP_CORE,       TRACK_RATIO_REP, 0.35f,    0.40f,   MIN_PITCH, MIN_PITCH);
-        Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.32f,    0.48f,   20f,       MIN_PITCH);
-        Register(EXERCISE_SQUAT_HOLD,   "Squat Hold",   GROUP_LEGS,       TRACK_HOLD,      1.12f,    1.41f,   MIN_PITCH, MIN_PITCH);
-        Register(EXERCISE_SQUAT,        "Squat",        GROUP_LEGS,       TRACK_RATIO_REP, 1.23f,    1.41f,   MIN_PITCH, MIN_PITCH);
-        Register(EXERCISE_JUMPING_ROPE, "Jumping Rope", GROUP_CARDIO,     TRACK_RATIO_REP, 1.65f,    1.70f,   MIN_PITCH, MIN_PITCH);
+        // A/B are fractions of the calibrated standing head height, derived from the
+        // original metre values tuned for a ~1.65 m standing eye height.
+        //       ID                     Name            Group             Mode             A        B        MinPitch   MaxPitch   MinSidePitch MaxSidePitch
+        Register(EXERCISE_PUSHUP,       "Push-Up",      GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f,   0.24f,   20f,       MIN_PITCH);
+        Register(EXERCISE_SITUP,        "Sit-Up",       GROUP_CORE,       TRACK_RATIO_REP, 0.21f,   0.24f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.19f,   0.29f,   20f,       MIN_PITCH);
+        Register(EXERCISE_SQUAT_HOLD,   "Squat Hold",   GROUP_LEGS,       TRACK_HOLD,      0.68f,   0.85f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SQUAT,        "Squat",        GROUP_LEGS,       TRACK_RATIO_REP, 0.75f,   0.85f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_JUMPING_ROPE, "Jumping Rope", GROUP_CARDIO,     TRACK_RATIO_REP, 1.00f,   1.03f,   MIN_PITCH, MIN_PITCH);
     }
 
     private void Register(
@@ -185,6 +187,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     public void ResetExercise()
     {
+        _currentState = STATE_IDLE;
         _selectedExercise = EXERCISE_NONE;
         _repCount = 0;
         _isInDownPhase = false;
@@ -202,6 +205,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public void SelectExercise(int exercise)
     {
         if (exercise < 0 || exercise >= EXERCISE_COUNT) return;
+        _currentState = STATE_IDLE;
         _selectedExercise = exercise;
         _repCount = 0;
         _isInDownPhase = false;
@@ -255,7 +259,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public float GetCalibratedHeight()          { return _calibratedHeight; }
     public float GetRemainingCalibrationTime()  { return Mathf.Max(0f, calibrationDuration - _calibrationTimer); }
     public float GetSmoothedHeadHeight()        { return _smoothedHeadHeight; }
-    public float GetHeadHeightPercentage()        { return (_calibratedHeight > 0) ? _smoothedHeadHeight / _calibratedHeight : 0f; }
+    public float GetHeadHeightPercentage()      { return (_calibratedHeight > 0f) ? _smoothedHeadHeight / _calibratedHeight : 0f; }
     public float GetHeadPitch()                 { return _headPitch; }
     public float GetHeadSidePitch()             { return _headSidePitch; }
     public float GetHoldTime()                  { return _holdTime; }
@@ -300,10 +304,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     private void ProcessCalibration()
     {
-        VRCPlayerApi.TrackingData headData =
-            _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
-
-        _calibrationPosAccum += headData.position;
+        _calibrationPosAccum += GetHeadPositionAboveFeet();
         _calibrationSampleCount++;
         _calibrationTimer += Time.deltaTime;
 
@@ -326,16 +327,32 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _repCount = 0;
         _lastRepTime = Time.time;
         _smoothedInitialized = false;
+        _holdTime = 0f;
+        _isInHoldPosition = false;
+    }
+
+    // Measured from the player's feet so the thresholds don't depend on where the floor is in world space.
+    private Vector3 GetHeadPositionAboveFeet()
+    {
+        Vector3 head = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
+        head.y -= _localPlayer.GetPosition().y;
+        return head;
     }
 
     // ── Tracking Engine ──────────────────────────────────────────────
 
     private void ProcessTracking()
     {
+        if (_selectedExercise < 0 || _selectedExercise >= EXERCISE_COUNT || _calibratedHeight <= 0f)
+        {
+            _currentState = STATE_IDLE;
+            return;
+        }
+
         VRCPlayerApi.TrackingData headData =
             _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
 
-        float rawHeight = headData.position.y;
+        float rawHeight = headData.position.y - _localPlayer.GetPosition().y;
 
         if (!_smoothedInitialized)
         {
@@ -363,13 +380,13 @@ public class ExcerciseTracker : UdonSharpBehaviour
         switch (mode)
         {
             case TRACK_RATIO_REP:
-                TrackRatioRep(_smoothedHeadHeight, a, b, p, pMax, sp, spMax);
+                TrackRatioRep(_smoothedHeadHeight / _calibratedHeight, a, b, p, pMax, sp, spMax);
                 break;
             case TRACK_DELTA_REP:
                 TrackDeltaRep(_smoothedHeadHeight, a, b, p, pMax, sp, spMax);
                 break;
             case TRACK_HOLD:
-                TrackHold(_smoothedHeadHeight, a, b, p, pMax, sp, spMax);
+                TrackHold(_smoothedHeadHeight / _calibratedHeight, a, b, p, pMax, sp, spMax);
                 break;
         }
     }
@@ -392,26 +409,23 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // ── Generic Tracking Methods ─────────────────────────────────────
     private void TrackRatioRep(
-        float headHeight,
-        float downHeight,
-        float upHeight,
+        float headRatio,
+        float downRatio,
+        float upRatio,
         float minPitch,
         float maxPitch,
         float minSidePitch,
         float maxSidePitch)
     {
-        float downThreshold = downHeight;
-        float upThreshold   = upHeight;
-        bool  pitchOk       = IsPitchInRange(minPitch, maxPitch);
-        bool  sidePitchOk   = IsSidePitchInRange(minSidePitch, maxSidePitch);
+        bool pitchOk     = IsPitchInRange(minPitch, maxPitch);
+        bool sidePitchOk = IsSidePitchInRange(minSidePitch, maxSidePitch);
 
         if (!_isInDownPhase)
         {
-            bool belowDown = headHeight < downThreshold;
-            if (belowDown && pitchOk && sidePitchOk)
+            if (headRatio < downRatio && pitchOk && sidePitchOk)
                 _isInDownPhase = true;
         }
-        else if (headHeight > upThreshold)
+        else if (headRatio > upRatio)
         {
             _isInDownPhase = false;
             CountRep();
@@ -444,16 +458,16 @@ public class ExcerciseTracker : UdonSharpBehaviour
     }
 
     private void TrackHold(
-        float headHeight,
-        float minHeight,
-        float maxHeight,
+        float headRatio,
+        float minRatio,
+        float maxRatio,
         float minPitch,
         float maxPitch,
         float minSidePitch,
         float maxSidePitch)
     {
-        bool  belowMax  = headHeight < maxHeight;
-        bool  aboveMin  = headHeight > minHeight;
+        bool  belowMax  = headRatio < maxRatio;
+        bool  aboveMin  = headRatio > minRatio;
         bool  pitchOk   = IsPitchInRange(minPitch, maxPitch);
         bool  sidePitchOk = IsSidePitchInRange(minSidePitch, maxSidePitch);
 

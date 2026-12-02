@@ -4,16 +4,23 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using VRC.SDKBase;
+using VRC.Udon.Common;
 
 /// <summary>
-/// In-world UI panel for the exercise tracker.
-/// Shows/hides when the local player enters/exits the WorkoutArea trigger collider.
+/// Per-player exercise menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
+/// While inside a WorkoutArea, holding the right stick down toggles the menu in front of the player.
 /// Provides exercise selection buttons, calibration, rep display, and stop/reset controls.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class ExcerciseUI : UdonSharpBehaviour
 {
+    [Header("Menu Gesture")]
+    [SerializeField] private float holdToToggleSeconds = 2f;
+    [Range(0.1f, 1f)]
+    [SerializeField] private float stickDownThreshold = 0.7f;
+    [Tooltip("Horizontal distance in metres the menu spawns in front of the player.")]
+    [SerializeField] private float menuDistance = 0.6f;
 
     [Header("UI Root")]
     [Tooltip("The Canvas or root GameObject to show/hide when the player enters the workout area.")]
@@ -63,7 +70,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI sliderSideMaxPitchLabel;
 
     // ── Internal ─────────────────────────────────────────────────────
-    private bool _playerInArea;
+    private bool _menuOpen;
+    private bool _initialized;
+    private int _workoutAreaCount;
+    private bool _stickDown;
+    private float _holdTimer;
+    private bool _holdConsumed;
     private int _lastTrackerState = -1;
     private int _lastRepCount = -1;
     private int _lastExercise = -1;
@@ -79,16 +91,21 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     void Start()
     {
+        _menuOpen = false;
+        HideUI();
+    }
+
+    // Deferred until first open: the tracker is a sibling player object whose Start
+    // (which registers the exercises) is not guaranteed to have run before ours.
+    private bool EnsureInitialized()
+    {
+        if (_initialized) return true;
         scores = FindScores(Networking.LocalPlayer);
         tracker = FindTracker(Networking.LocalPlayer);
+        if (tracker == null) return false;
         BuildDynamicExerciseButtons();
-
-        if (uiPanel != null)
-        {
-            uiPanel.SetActive(false);
-        }
-        _playerInArea = false;
-        RefreshPanels();
+        _initialized = true;
+        return true;
     }
 
     private void BuildDynamicExerciseButtons()
@@ -248,7 +265,10 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     void Update()
     {
-        if (!_playerInArea || tracker == null) return;
+        if (!Networking.IsOwner(gameObject)) return;
+        UpdateHoldGesture();
+
+        if (!_menuOpen || tracker == null) return;
 
         // Poll the tracker state each frame and refresh UI when it changes
         int state = tracker.GetCurrentState();
@@ -275,20 +295,81 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
     }
 
-    // ── Trigger Enter / Exit (WorkoutArea collider) ──────────────────
+    // ── Workout Area (called by WorkoutArea triggers) ────────────────
 
-    public override void OnPlayerTriggerEnter(VRCPlayerApi player)
+    public void EnterWorkoutArea()
     {
-        if (player == null || !player.isLocal) return;
-        _playerInArea = true;
-        ShowUI();
+        if (!Networking.IsOwner(gameObject)) return;
+        _workoutAreaCount++;
     }
 
-    public override void OnPlayerTriggerExit(VRCPlayerApi player)
+    public void ExitWorkoutArea()
     {
-        if (player == null || !player.isLocal) return;
-        _playerInArea = false;
+        if (!Networking.IsOwner(gameObject)) return;
+        _workoutAreaCount = Mathf.Max(0, _workoutAreaCount - 1);
+        if (_workoutAreaCount == 0) CloseMenu();
+    }
+
+    // ── Menu Gesture (hold right stick down) ─────────────────────────
+
+    public override void InputLookVertical(float value, UdonInputEventArgs args)
+    {
+        if (!Networking.IsOwner(gameObject)) return;
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (player == null || !player.IsUserInVR()) return;
+        _stickDown = value < -stickDownThreshold;
+    }
+
+    private void UpdateHoldGesture()
+    {
+        if (!_stickDown || _workoutAreaCount == 0)
+        {
+            _holdTimer = 0f;
+            _holdConsumed = false;
+            return;
+        }
+        if (_holdConsumed) return;
+
+        _holdTimer += Time.deltaTime;
+        if (_holdTimer < holdToToggleSeconds) return;
+
+        _holdConsumed = true;
+        if (_menuOpen) CloseMenu();
+        else OpenMenu();
+    }
+
+    private void OpenMenu()
+    {
+        if (_workoutAreaCount == 0 || !EnsureInitialized()) return;
+
+        PlaceInFrontOfPlayer();
+        _menuOpen = true;
+        ShowUI();
+        Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
+    }
+
+    private void CloseMenu()
+    {
+        if (!_menuOpen) return;
+        _menuOpen = false;
         HideUI();
+    }
+
+    private void PlaceInFrontOfPlayer()
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        Vector3 forward = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).rotation * Vector3.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            forward = player.GetRotation() * Vector3.forward;
+            forward.y = 0f;
+        }
+        forward.Normalize();
+
+        transform.SetPositionAndRotation(
+            player.GetPosition() + forward * menuDistance,
+            Quaternion.LookRotation(forward, Vector3.up));
     }
 
     /// <summary>Called by the Stop button.</summary>
@@ -308,7 +389,10 @@ public class ExcerciseUI : UdonSharpBehaviour
         int score = tracker.IsHoldExercise(exercise)
             ? Mathf.FloorToInt(tracker.GetHoldTime())
             : tracker.GetRepCount();
-        scores.SetExerciseScore(exercise, score);
+        if (scores != null && exercise != ExcerciseTracker.EXERCISE_NONE)
+        {
+            scores.SetExerciseScore(exercise, score);
+        }
         RefreshPanels();
     }
 
@@ -405,6 +489,11 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         if (scoreLabel != null)
         {
+            if (scores == null || exercise == ExcerciseTracker.EXERCISE_NONE)
+            {
+                scoreLabel.text = "";
+                return;
+            }
             int score = scores.GetExerciseScore(exercise);
             scoreLabel.text = isHold
                 ? $"Best: {FormatTime(score)}"

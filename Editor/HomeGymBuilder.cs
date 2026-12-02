@@ -9,9 +9,11 @@ using UnityEngine;
 using VRC.SDK3.Components;
 using VRC.Udon;
 
-// Builds Assets/HomeGym/HomeGymPlayerObjects.prefab. In the original home-gym world this
-// hierarchy only existed in the scene; ExcerciseUI/DebugView locate the tracker via
-// Networking.GetPlayerObjects, so it must live under a VRCPlayerObject.
+// Builds the home gym prefabs:
+//  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, debug view and the
+//    exercise menu. ExcerciseUI/DebugView/WorkoutArea locate these via Networking.GetPlayerObjects.
+//  - WorkoutArea.prefab: trigger volume in which players may open their exercise menu.
+// The first run also migrates the menu UI that used to live on GymMat into ExerciseMenu.prefab.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -21,12 +23,18 @@ public static class HomeGymBuilder
     private const string Root = "Assets/HomeGym";
     private const string PrefabPath = Root + "/HomeGymPlayerObjects.prefab";
     private const string DebugWorldPrefabPath = Root + "/DebugWorld.prefab";
+    private const string GymMatPrefabPath = Root + "/GymMat.prefab";
+    private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
+    private const string WorkoutAreaPrefabPath = Root + "/WorkoutArea.prefab";
 
-    [MenuItem("Tools/Home Gym/Build Player Objects Prefab")]
+    private static readonly Vector3 MatAreaSize = new Vector3(1.5f, 3f, 3f);
+    private static readonly Vector3 StandaloneAreaSize = new Vector3(4f, 3f, 4f);
+
+    [MenuItem("Tools/Home Gym/Build Prefabs")]
     public static void BuildMenu()
     {
         RelinkSerializedPrograms();
-        Build();
+        BuildAll();
     }
 
     public static void BuildFromCommandLine()
@@ -36,7 +44,7 @@ public static class HomeGymBuilder
             EnsureProgramAssets();
             UdonSharpCompilerV1.CompileSync();
             RelinkSerializedPrograms();
-            Build();
+            BuildAll();
             AssetDatabase.SaveAssets();
             Debug.Log("[HomeGymBuilder] Build finished.");
             EditorApplication.Exit(0);
@@ -48,13 +56,20 @@ public static class HomeGymBuilder
         }
     }
 
+    private static void BuildAll()
+    {
+        MigrateGymMatMenu();
+        BuildWorkoutAreaPrefab();
+        BuildPlayerObjects();
+    }
+
     private static void EnsureProgramAssets()
     {
         Type[] types =
         {
             typeof(ExcerciseTracker), typeof(ExcerciseUI), typeof(ExerciseScores), typeof(ExerciseButton),
             typeof(TouchButton), typeof(AnimationButton), typeof(HudFollower), typeof(UiShapeFix),
-            typeof(DebugView), typeof(DebugViewToggle),
+            typeof(DebugView), typeof(DebugViewToggle), typeof(WorkoutArea),
         };
         bool created = false;
         foreach (Type t in types)
@@ -96,16 +111,84 @@ public static class HomeGymBuilder
         }
     }
 
-    private static void Build()
+    // Moves GymMat's WorkoutArea subtree (ExcerciseUI + canvases + rep sound) into its own prefab,
+    // keeping all button/slider event wiring, and leaves GymMat with just a trigger area.
+    private static void MigrateGymMatMenu()
+    {
+        GameObject mat = PrefabUtility.LoadPrefabContents(GymMatPrefabPath);
+        try
+        {
+            Transform area = mat.transform.Find("WorkoutArea");
+            if (area == null || area.GetComponent<ExcerciseUI>() == null)
+            {
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(MenuPrefabPath) == null)
+                    throw new Exception("GymMat has no menu to migrate and ExerciseMenu.prefab is missing");
+                return;
+            }
+
+            GameObject matArea = new GameObject("WorkoutArea");
+            matArea.transform.SetParent(mat.transform, false);
+            AddWorkoutArea(matArea, MatAreaSize);
+
+            GameObject menu = area.gameObject;
+            UnityEngine.Object.DestroyImmediate(menu.GetComponent<BoxCollider>());
+            menu.name = "ExerciseMenu";
+            menu.transform.SetParent(null, false);
+            menu.transform.localPosition = Vector3.zero;
+            menu.transform.localRotation = Quaternion.identity;
+
+            // The menu root is placed menuDistance in front of the player, so the canvases sit on it
+            // instead of 1.07 m ahead of the mat centre.
+            foreach (string canvasName in new[] { "Canvas", "ExerciseSettings" })
+            {
+                Transform canvas = menu.transform.Find(canvasName);
+                if (canvas == null) throw new Exception("ExerciseMenu is missing " + canvasName);
+                Vector3 p = canvas.localPosition;
+                canvas.localPosition = new Vector3(p.x, p.y, 0f);
+                canvas.gameObject.SetActive(false);
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(menu, MenuPrefabPath);
+            PrefabUtility.SaveAsPrefabAsset(mat, GymMatPrefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(mat);
+        }
+    }
+
+    private static void BuildWorkoutAreaPrefab()
+    {
+        GameObject area = new GameObject("WorkoutArea");
+        try
+        {
+            AddWorkoutArea(area, StandaloneAreaSize);
+            PrefabUtility.SaveAsPrefabAsset(area, WorkoutAreaPrefabPath);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(area);
+        }
+    }
+
+    private static void AddWorkoutArea(GameObject go, Vector3 size)
+    {
+        BoxCollider box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = size;
+        box.center = new Vector3(0f, size.y * 0.5f, 0f);
+        UdonSharpUndo.AddComponent<WorkoutArea>(go);
+    }
+
+    private static void BuildPlayerObjects()
     {
         GameObject root = new GameObject("HomeGymPlayerObjects");
         try
         {
             root.AddComponent<VRCPlayerObject>();
 
-            GameObject debugPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DebugWorldPrefabPath);
-            if (debugPrefab == null) throw new Exception("Missing prefab " + DebugWorldPrefabPath);
-            PrefabUtility.InstantiatePrefab(debugPrefab, root.transform);
+            InstantiatePrefab(DebugWorldPrefabPath, root.transform);
+            GameObject menu = InstantiatePrefab(MenuPrefabPath, root.transform);
 
             GameObject scoresGo = new GameObject("ExerciseScores");
             scoresGo.transform.SetParent(root.transform, false);
@@ -115,10 +198,14 @@ public static class HomeGymBuilder
             trackerGo.transform.SetParent(root.transform, false);
             ExcerciseTracker tracker = UdonSharpUndo.AddComponent<ExcerciseTracker>(trackerGo);
 
+            Transform repSound = menu.transform.Find("RepSound");
+            if (repSound == null) throw new Exception("ExerciseMenu is missing RepSound");
+
             // Values tuned in the home-gym scene, which override the script defaults.
             SerializedObject so = new SerializedObject(tracker);
             so.FindProperty("calibrationDuration").floatValue = 2f;
             so.FindProperty("positionSmoothing").floatValue = 5f;
+            so.FindProperty("repCompleteSFX").objectReferenceValue = repSound.GetComponent<AudioSource>();
             so.ApplyModifiedPropertiesWithoutUndo();
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -127,6 +214,13 @@ public static class HomeGymBuilder
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+    }
+
+    private static GameObject InstantiatePrefab(string path, Transform parent)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null) throw new Exception("Missing prefab " + path);
+        return (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
     }
 }
 #endif
