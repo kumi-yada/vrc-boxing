@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: ChangelogView
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: 0d7341c13aed97a33966b3d294832681,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: dbe63cae6302b385fbb163a7ab0a932b,
     type: 2}
   udonAssembly: 
   assemblyError: 
@@ -101,8 +101,9 @@ MonoBehaviour:
       Data: 6|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: Default (fallback) changelog URL, e.g. https://raw.githubusercontent.com/<user>/<repo>/<branch>/CHANGELOG.md.
-        Must be a VRCUrl because Udon blocks building URLs from runtime strings.
+      Data: "Default (fallback) changelog URL \u2014 the small English file loaded
+        in-world, e.g. https://raw.githubusercontent.com/<user>/<repo>/<branch>/CHANGELOG-en.md.
+        Must be a VRCUrl because Udon blocks building URLs from runtime strings."
     - Name: 
       Entry: 8
       Data: 

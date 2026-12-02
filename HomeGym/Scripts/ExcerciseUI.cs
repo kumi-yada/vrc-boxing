@@ -50,6 +50,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // ── Threshold Sliders ────────────────────────────────────────────
     [Header("Threshold Sliders")]
+    [Tooltip("Only supporters get the threshold slider panel. Leave empty to hide it for everyone.")]
+    [SerializeField] private Supporters supporters;
     [SerializeField] private GameObject sliderPanel;
     [SerializeField] private Slider sliderA;
     [SerializeField] private TextMeshProUGUI sliderALabel;
@@ -80,6 +82,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     private int _lastRepCount = -1;
     private int _lastExercise = -1;
     private int _lastSliderExercise = -2; // tracks which exercise the sliders were last seeded for
+    private bool _supporterResolved;
+    private bool _isSupporter;
     private string[] _exerciseGroups;
     private string _selectedGroup = "";
     private bool _showingGroupButtons = true;
@@ -270,6 +274,12 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         if (!_menuOpen || tracker == null) return;
 
+        if (ResolveSupporterStatus())
+        {
+            RefreshPanels();
+            return;
+        }
+
         // Poll the tracker state each frame and refresh UI when it changes
         int state = tracker.GetCurrentState();
         int reps = tracker.GetRepCount();
@@ -449,7 +459,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (sliderPanel != null)
         {
             bool uiVisible = uiPanel == null || uiPanel.activeSelf;
-            sliderPanel.SetActive(uiVisible && !isNone);
+            sliderPanel.SetActive(uiVisible && !isNone && IsLocalSupporter());
         }
 
         // Re-seed sliders when the exercise changes
@@ -665,6 +675,21 @@ public class ExcerciseUI : UdonSharpBehaviour
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
+
+    private bool IsLocalSupporter()
+    {
+        ResolveSupporterStatus();
+        return _isSupporter;
+    }
+
+    // Returns true only on the call that resolves the status, so the caller knows to refresh.
+    private bool ResolveSupporterStatus()
+    {
+        if (_supporterResolved || supporters == null || !supporters.IsLoaded()) return false;
+        _supporterResolved = true;
+        _isSupporter = supporters.IsSupporter(Networking.LocalPlayer);
+        return true;
+    }
 
     /// <summary>Formats seconds into M:SS display.</summary>
     private string FormatTime(float seconds)
