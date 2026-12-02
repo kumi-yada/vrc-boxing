@@ -46,7 +46,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public const string GROUP_LEGS       = "Legs";
     public const string GROUP_CARDIO     = "Cardio";
 
-    private const float MIN_PITCH = -60f; // Minimum possible pitch (looking straight down)
+    public const float MIN_PITCH = -60f; // Minimum possible pitch (looking straight down)
 
     // ── General Settings ─────────────────────────────────────────────
     [Header("General")]
@@ -264,6 +264,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public float GetHeadSidePitch()             { return _headSidePitch; }
     public float GetHoldTime()                  { return _holdTime; }
     public bool GetIsInHoldPosition()           { return _isInHoldPosition; }
+    public bool GetIsInDownPhase()              { return _isInDownPhase; }
     public float GetExerciseValueA(int exercise) { return (exercise >= 0 && exercise < EXERCISE_COUNT) ? _threshA[exercise] : 0f; }
     public float GetExerciseValueB(int exercise) { return (exercise >= 0 && exercise < EXERCISE_COUNT) ? _threshB[exercise] : 0f; }
     public float GetExercisePitch(int exercise)  { return (exercise >= 0 && exercise < EXERCISE_COUNT) ? _pitch[exercise]   : 0f; }

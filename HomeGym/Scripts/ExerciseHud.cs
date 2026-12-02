@@ -1,0 +1,220 @@
+using TMPro;
+using UdonSharp;
+using UnityEngine;
+using UnityEngine.UI;
+using VRC.SDKBase;
+
+[AddComponentMenu("HomeGym/Exercise HUD")]
+[UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
+public class ExerciseHud : UdonSharpBehaviour
+{
+    [SerializeField] private ExcerciseTracker tracker;
+
+    [Header("Layout")]
+    [SerializeField] private GameObject content;
+    [SerializeField] private GameObject gauge;
+    [SerializeField] private GameObject promptPanel;
+    [SerializeField] private RectTransform track;
+    [SerializeField] private RectTransform zone;
+    [SerializeField] private RectTransform lineA;
+    [SerializeField] private RectTransform lineB;
+    [SerializeField] private RectTransform marker;
+
+    [Header("Graphics")]
+    [SerializeField] private Image zoneImage;
+    [SerializeField] private Image lineAImage;
+    [SerializeField] private Image lineBImage;
+    [SerializeField] private Image markerImage;
+
+    [Header("Text")]
+    [SerializeField] private TextMeshProUGUI exerciseLabel;
+    [SerializeField] private TextMeshProUGUI countLabel;
+    [SerializeField] private TextMeshProUGUI unitLabel;
+    [SerializeField] private TextMeshProUGUI promptLabel;
+
+    [Header("Colors")]
+    [SerializeField] private Color goodColor = new Color(0.35f, 0.95f, 0.55f, 1f);
+    [SerializeField] private Color activeColor = new Color(1f, 1f, 1f, 1f);
+    [SerializeField] private Color dimColor = new Color(1f, 1f, 1f, 0.3f);
+    [SerializeField] private Color warnColor = new Color(1f, 0.65f, 0.2f, 1f);
+
+    [Header("Gauge")]
+    [Tooltip("Minimum headroom shown above and below the thresholds, as a fraction of standing head height.")]
+    [SerializeField] private float minPadding = 0.12f;
+    [SerializeField] private float repPunchScale = 0.35f;
+    [SerializeField] private float repPunchDecay = 6f;
+
+    private int _lastCount = -1;
+    private int _lastExercise = -2;
+    private int _lastState = -1;
+    private string _lastPrompt = "";
+    private float _punch;
+
+    void Start()
+    {
+        if (!Networking.IsOwner(gameObject))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+        content.SetActive(false);
+    }
+
+    void Update()
+    {
+        if (tracker == null) return;
+
+        int state = tracker.GetCurrentState();
+        int exercise = tracker.GetSelectedExercise();
+        bool visible = exercise != ExcerciseTracker.EXERCISE_NONE && state != ExcerciseTracker.STATE_IDLE;
+        if (content.activeSelf != visible) content.SetActive(visible);
+        if (!visible)
+        {
+            _lastState = -1;
+            return;
+        }
+
+        if (exercise != _lastExercise)
+        {
+            _lastExercise = exercise;
+            exerciseLabel.text = tracker.GetExerciseName(exercise).ToUpper();
+        }
+
+        if (state != _lastState)
+        {
+            _lastState = state;
+            _lastCount = -1;
+            gauge.SetActive(state == ExcerciseTracker.STATE_TRACKING);
+        }
+
+        if (state == ExcerciseTracker.STATE_CALIBRATING)
+        {
+            SetCount(Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()), "GET READY");
+            SetPrompt("STAND TALL", activeColor);
+            return;
+        }
+
+        bool hold = tracker.IsHoldExercise(exercise);
+        int count = hold ? Mathf.FloorToInt(tracker.GetHoldTime()) : tracker.GetRepCount();
+        if (count > _lastCount && _lastCount >= 0 && !hold) _punch = 1f;
+        SetCount(count, hold ? "SECONDS" : "REPS");
+
+        _punch = Mathf.Max(0f, _punch - Time.deltaTime * repPunchDecay);
+        countLabel.transform.localScale = Vector3.one * (1f + _punch * repPunchScale);
+
+        UpdateGauge(exercise, hold);
+    }
+
+    private void UpdateGauge(int exercise, bool hold)
+    {
+        float a = tracker.GetExerciseValueA(exercise);
+        float b = tracker.GetExerciseValueB(exercise);
+        float lo = Mathf.Min(a, b);
+        float hi = Mathf.Max(a, b);
+        float pad = Mathf.Max(minPadding, hi - lo);
+        lo = Mathf.Max(0f, lo - pad);
+        hi = hi + pad;
+
+        float height = track.rect.height;
+        float ratio = tracker.GetHeadHeightPercentage();
+        float yA = Mathf.InverseLerp(lo, hi, a) * height;
+        float yB = Mathf.InverseLerp(lo, hi, b) * height;
+
+        SetY(lineA, yA);
+        SetY(lineB, yB);
+        SetY(marker, Mathf.InverseLerp(lo, hi, ratio) * height);
+
+        string angleHint = GetAngleHint(exercise);
+
+        if (hold)
+        {
+            float bottom = Mathf.Min(yA, yB);
+            SetZone(bottom, Mathf.Abs(yB - yA));
+
+            bool holding = tracker.GetIsInHoldPosition();
+            Color edge = holding ? goodColor : activeColor;
+            lineAImage.color = edge;
+            lineBImage.color = edge;
+            zoneImage.color = WithAlpha(goodColor, holding ? 0.45f : 0.2f);
+            markerImage.color = holding ? goodColor : warnColor;
+
+            if (holding) SetPrompt("HOLD", goodColor);
+            else if (ratio >= b) SetPrompt("GO LOWER", warnColor);
+            else if (ratio <= a) SetPrompt("GO HIGHER", warnColor);
+            else SetPrompt(angleHint, warnColor);
+            return;
+        }
+
+        SetZone(0f, yA);
+
+        bool reachedBottom = tracker.GetIsInDownPhase();
+        lineAImage.color = reachedBottom ? dimColor : goodColor;
+        lineBImage.color = reachedBottom ? activeColor : dimColor;
+        zoneImage.color = WithAlpha(goodColor, reachedBottom ? 0.4f : 0.18f);
+
+        if (reachedBottom)
+        {
+            markerImage.color = goodColor;
+            SetPrompt("COME UP", activeColor);
+        }
+        else if (angleHint != "")
+        {
+            markerImage.color = warnColor;
+            SetPrompt(angleHint, warnColor);
+        }
+        else
+        {
+            markerImage.color = activeColor;
+            SetPrompt("GO DOWN", goodColor);
+        }
+    }
+
+    private string GetAngleHint(int exercise)
+    {
+        float pitch = tracker.GetHeadPitch();
+        float minPitch = tracker.GetExercisePitch(exercise);
+        float maxPitch = tracker.GetExerciseMaxPitch(exercise);
+        if (minPitch > ExcerciseTracker.MIN_PITCH && pitch < minPitch) return "LOOK DOWN";
+        if (maxPitch > ExcerciseTracker.MIN_PITCH && pitch > maxPitch) return "LOOK UP";
+
+        float side = tracker.GetHeadSidePitch();
+        float minSide = tracker.GetExerciseSidePitch(exercise);
+        float maxSide = tracker.GetExerciseSideMaxPitch(exercise);
+        if (minSide > ExcerciseTracker.MIN_PITCH && side < minSide) return "LEVEL YOUR HEAD";
+        if (maxSide > ExcerciseTracker.MIN_PITCH && side > maxSide) return "LEVEL YOUR HEAD";
+        return "";
+    }
+
+    private void SetCount(int count, string unit)
+    {
+        if (count == _lastCount) return;
+        _lastCount = count;
+        countLabel.text = count.ToString();
+        unitLabel.text = unit;
+    }
+
+    private void SetPrompt(string prompt, Color color)
+    {
+        promptLabel.color = color;
+        if (prompt == _lastPrompt) return;
+        _lastPrompt = prompt;
+        promptLabel.text = prompt;
+        promptPanel.SetActive(prompt != "");
+    }
+
+    private void SetZone(float bottom, float size)
+    {
+        zone.anchoredPosition = new Vector2(zone.anchoredPosition.x, bottom);
+        zone.sizeDelta = new Vector2(zone.sizeDelta.x, size);
+    }
+
+    private static void SetY(RectTransform rt, float y)
+    {
+        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, y);
+    }
+
+    private static Color WithAlpha(Color c, float alpha)
+    {
+        return new Color(c.r, c.g, c.b, alpha);
+    }
+}
