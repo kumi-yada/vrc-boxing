@@ -49,6 +49,7 @@ public class ExerciseHud : UdonSharpBehaviour
     private int _lastState = -1;
     private string _lastPrompt = "";
     private float _punch;
+    private bool _hudEnabled = true;
 
     void Start()
     {
@@ -63,6 +64,11 @@ public class ExerciseHud : UdonSharpBehaviour
     void Update()
     {
         if (tracker == null) return;
+        if (!_hudEnabled)
+        {
+            if (content.activeSelf) content.SetActive(false);
+            return;
+        }
 
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
@@ -103,6 +109,13 @@ public class ExerciseHud : UdonSharpBehaviour
         countLabel.transform.localScale = Vector3.one * (1f + _punch * repPunchScale);
 
         UpdateGauge(exercise, hold);
+    }
+
+    public void SetHudEnabled(bool hudEnabled)
+    {
+        _hudEnabled = hudEnabled;
+        _lastState = -1;
+        _lastExercise = -2;
     }
 
     private void UpdateGauge(int exercise, bool hold)

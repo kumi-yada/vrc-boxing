@@ -1,26 +1,37 @@
-﻿
+﻿using TMPro;
 using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
+using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 using VRC.Udon.Common;
 
 /// <summary>
-/// Per-player exercise menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
-/// While inside a WorkoutArea, holding the right stick down toggles the menu in front of the player.
-/// Provides exercise selection buttons, calibration, rep display, and stop/reset controls.
+/// "Wrap Deck" hand menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
+/// While inside a WorkoutArea, holding the right stick down unfolds a deck of physical push pads above
+/// the off-hand wrist. The other hand's index fingertip presses the pads; there is no pointer interaction.
+/// Lowering the wrist out of view tucks the deck away until it is raised again.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class ExcerciseUI : UdonSharpBehaviour
 {
+    private const int TAB_TRAIN = 0;
+    private const int TAB_SETTINGS = 1;
+
+    private const int SETTING_HAND = 0;
+    private const int SETTING_HUD = 1;
+    private const int SETTING_REP_SOUND = 2;
+    private const int SETTING_HAPTICS = 3;
+    private const int SETTING_TUCK = 4;
+    private const int SETTING_COUNT = 5;
+
+    private const int TUNE_COUNT = 6;
+
     [Header("Menu Gesture")]
     [SerializeField] private float holdToToggleSeconds = 2f;
     [Range(0.1f, 1f)]
     [SerializeField] private float stickDownThreshold = 0.7f;
-    [Tooltip("Horizontal distance in metres the menu spawns in front of the player.")]
-    [SerializeField] private float menuDistance = 0.6f;
 
     [Header("Hold Indicator")]
     [SerializeField] private GameObject holdIndicator;
@@ -29,82 +40,121 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float holdIndicatorDelay = 0.15f;
     [SerializeField] private Vector3 holdIndicatorOffset = new Vector3(0f, 0.08f, 0f);
 
-    [Header("UI Root")]
-    [Tooltip("The Canvas or root GameObject to show/hide when the player enters the workout area.")]
-    [SerializeField] private GameObject uiPanel;
+    [Header("Deck")]
+    [SerializeField] private Transform deck;
+    [SerializeField] private Transform deckBody;
+    [SerializeField] private Transform tape;
+    [SerializeField] private Transform tuneDeck;
+    [SerializeField] private float wristLift = 0.06f;
+    [Tooltip("Shifts the deck toward the body midline so it doesn't sit over the outside of the wrist.")]
+    [SerializeField] private float midlineShift = 0.04f;
+    [SerializeField] private float followSharpness = 30f;
+    [SerializeField] private float unfoldSeconds = 0.22f;
+    [SerializeField] private float revealAngle = 35f;
+    [SerializeField] private float tuckAngle = 55f;
+    [SerializeField] private float tapeWidth = 0.035f;
 
-    // ── Exercise Selection Panel ─────────────────────────────────────
-    [Header("Selection Panel")]
-    [Tooltip("Root object for the exercise-selection buttons. Hidden during tracking.")]
-    [SerializeField] private GameObject selectionPanel;
-    [Tooltip("Parent transform where exercise buttons will be instantiated.")]
-    [SerializeField] private Transform exerciseButtonContainer;
-    [Tooltip("Button prefab used for dynamic exercise buttons (must include Button + TMP text).")]
-    [SerializeField] private GameObject exerciseButtonPrefab;
+    [Header("Fingertip")]
+    [SerializeField] private float fingerRadius = 0.008f;
+    [Tooltip("Distance past the distal index joint to the fingertip.")]
+    [SerializeField] private float fingerTipExtension = 0.018f;
 
-    // ── Tracking Panel ───────────────────────────────────────────────
-    [Header("Tracking Panel")]
-    [Tooltip("Root object for the active-tracking display. Hidden during selection.")]
-    [SerializeField] private GameObject trackingPanel;
-    [SerializeField] private GameObject startButton;
-    [SerializeField] private GameObject finishButton;
-    [SerializeField] private GameObject backButton;
+    [Header("Audio")]
+    [SerializeField] private AudioSource clickSound;
+    [SerializeField] private AudioSource repSound;
 
-    [SerializeField] private TextMeshProUGUI exerciseLabel;
-    [SerializeField] private TextMeshProUGUI repCountLabel;
-    [SerializeField] private TextMeshProUGUI statusLabel;
-    [SerializeField] private TextMeshProUGUI scoreLabel;
+    [Header("Tabs")]
+    [SerializeField] private MenuPad trainTab;
+    [SerializeField] private MenuPad settingsTab;
+    [SerializeField] private TextMeshPro headerLabel;
 
-    // ── Threshold Sliders ────────────────────────────────────────────
-    [Header("Threshold Sliders")]
-    [Tooltip("Only supporters get the threshold slider panel. Leave empty to hide it for everyone.")]
+    [Header("Train Pages")]
+    [SerializeField] private GameObject listPage;
+    [SerializeField] private MenuPad[] listPads;
+    [SerializeField] private GameObject sessionPage;
+    [SerializeField] private MenuPad startPad;
+    [SerializeField] private MenuPad finishPad;
+    [SerializeField] private MenuPad backPad;
+    [SerializeField] private TextMeshPro countLabel;
+    [SerializeField] private TextMeshPro unitLabel;
+    [SerializeField] private TextMeshPro bestLabel;
+    [SerializeField] private TextMeshPro statusLabel;
+
+    [Header("Settings Page")]
+    [SerializeField] private GameObject settingsPage;
+    [SerializeField] private MenuPad[] settingPads;
+
+    [Header("Threshold Tuning")]
+    [Tooltip("Only supporters get the tuning deck. Falls back to the scene object named 'Supporters'.")]
     [SerializeField] private Supporters supporters;
-    [SerializeField] private GameObject sliderPanel;
-    [SerializeField] private Slider sliderA;
-    [SerializeField] private TextMeshProUGUI sliderALabel;
+    [Tooltip("Per parameter: minus pad then plus pad.")]
+    [SerializeField] private MenuPad[] tunePads;
+    [SerializeField] private TextMeshPro[] tuneLabels;
 
-    [SerializeField] private Slider sliderB;
-    [SerializeField] private TextMeshProUGUI sliderBLabel;
-
-    [SerializeField] private Slider sliderPitch;
-    [SerializeField] private TextMeshProUGUI sliderPitchLabel;
-
-    [SerializeField] private Slider sliderMaxPitch;
-    [SerializeField] private TextMeshProUGUI sliderMaxPitchLabel;
-
-    [SerializeField] private Slider sliderSidePitch;
-    [SerializeField] private TextMeshProUGUI sliderSidePitchLabel;
-
-    [SerializeField] private Slider sliderSideMaxPitch;
-    [SerializeField] private TextMeshProUGUI sliderSideMaxPitchLabel;
-
-    // ── Internal ─────────────────────────────────────────────────────
     private bool _menuOpen;
     private bool _initialized;
     private int _workoutAreaCount;
     private bool _stickDown;
     private float _holdTimer;
     private bool _holdConsumed;
-    private int _lastTrackerState = -1;
-    private int _lastRepCount = -1;
-    private int _lastExercise = -1;
-    private int _lastSliderExercise = -2; // tracks which exercise the sliders were last seeded for
-    private bool _supporterResolved;
-    private bool _isSupporter;
+
+    private int _tab = TAB_TRAIN;
     private string[] _exerciseGroups;
     private string _selectedGroup = "";
-    private bool _showingGroupButtons = true;
+    private int[] _slotExercise;
+    private int _lastTrackerState = -1;
+    private int _lastRepCount = -1;
+    private int _lastExercise = -2;
+    private int _lastTuneExercise = -2;
+
+    private MenuPad[] _pads;
+    private int _padArg;
+    private float _unfold;
+    private bool _revealed = true;
+    private bool _interactive;
+    private float _recoil;
+    private bool _snapNextFrame;
+    private float _tuneDeckX;
+
+    private bool _rightHanded;
+    private bool _hudOn = true;
+    private bool _repSoundOn = true;
+    private bool _hapticsOn = true;
+    private bool _tuckOn = true;
+    private bool _restored;
+
+    private bool _supportersLookedUp;
+    private bool _supporterResolved;
+    private bool _isSupporter;
 
     private ExerciseScores scores;
     private ExcerciseTracker tracker;
-
-    // ── Lifecycle ────────────────────────────────────────────────────
+    private ExerciseHud hud;
 
     void Start()
     {
+        if (tuneDeck != null) _tuneDeckX = Mathf.Abs(tuneDeck.localPosition.x);
         _menuOpen = false;
-        HideUI();
+        _unfold = 0f;
+        if (deck != null) deck.gameObject.SetActive(false);
+        if (tape != null) tape.gameObject.SetActive(false);
         SetHoldIndicatorVisible(false);
+        CollectPads();
+    }
+
+    private void CollectPads()
+    {
+        int count = 2 + 3 + listPads.Length + settingPads.Length + tunePads.Length;
+        _pads = new MenuPad[count];
+        int n = 0;
+        _pads[n++] = trainTab;
+        _pads[n++] = settingsTab;
+        _pads[n++] = startPad;
+        _pads[n++] = finishPad;
+        _pads[n++] = backPad;
+        for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
+        for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
+        for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
     }
 
     // Deferred until first open: the tracker is a sibling player object whose Start
@@ -112,19 +162,21 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool EnsureInitialized()
     {
         if (_initialized) return true;
-        scores = FindScores(Networking.LocalPlayer);
-        tracker = FindTracker(Networking.LocalPlayer);
+        VRCPlayerApi player = Networking.LocalPlayer;
+        GameObject[] objects = Networking.GetPlayerObjects(player);
+        for (int i = 0; i < objects.Length; i++)
+        {
+            if (!Utilities.IsValid(objects[i])) continue;
+            if (tracker == null) tracker = objects[i].GetComponentInChildren<ExcerciseTracker>();
+            if (scores == null) scores = objects[i].GetComponentInChildren<ExerciseScores>();
+            if (hud == null) hud = objects[i].GetComponentInChildren<ExerciseHud>();
+        }
         if (tracker == null) return false;
-        BuildDynamicExerciseButtons();
+        CacheExerciseGroups();
+        _slotExercise = new int[listPads.Length];
+        ApplySettings();
         _initialized = true;
         return true;
-    }
-
-    private void BuildDynamicExerciseButtons()
-    {
-        if (tracker == null || exerciseButtonContainer == null || exerciseButtonPrefab == null) return;
-        CacheExerciseGroups();
-        RebuildSelectionButtons();
     }
 
     private void CacheExerciseGroups()
@@ -132,7 +184,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         int count = ExcerciseTracker.EXERCISE_COUNT;
         string[] groups = new string[count];
         int groupCount = 0;
-
         for (int i = 0; i < count; i++)
         {
             string group = tracker.GetExerciseGroup(i);
@@ -145,134 +196,11 @@ public class ExcerciseUI : UdonSharpBehaviour
                     break;
                 }
             }
-
-            if (!exists)
-            {
-                groups[groupCount] = group;
-                groupCount++;
-            }
+            if (!exists) groups[groupCount++] = group;
         }
 
         _exerciseGroups = new string[groupCount];
-        for (int i = 0; i < groupCount; i++)
-        {
-            _exerciseGroups[i] = groups[i];
-        }
-    }
-
-    private void ClearSelectionButtons()
-    {
-        if (exerciseButtonContainer == null) return;
-
-        for (int i = exerciseButtonContainer.childCount - 1; i >= 0; i--)
-        {
-            Transform child = exerciseButtonContainer.GetChild(i);
-            if (child != null)
-            {
-                Destroy(child.gameObject);
-            }
-        }
-    }
-
-    private void RebuildSelectionButtons()
-    {
-        if (tracker == null || exerciseButtonContainer == null || exerciseButtonPrefab == null) return;
-
-        ClearSelectionButtons();
-
-        if (_showingGroupButtons)
-        {
-            BuildGroupButtons();
-        }
-        else
-        {
-            BuildExerciseButtonsForGroup(_selectedGroup);
-        }
-    }
-
-    private void BuildGroupButtons()
-    {
-        if (_exerciseGroups == null) return;
-
-        for (int i = 0; i < _exerciseGroups.Length; i++)
-        {
-            string group = _exerciseGroups[i];
-            GameObject buttonObj = Instantiate(exerciseButtonPrefab, exerciseButtonContainer);
-            buttonObj.name = $"ExerciseGroupButton_{i}_{group}";
-
-            ExerciseButton button = buttonObj.GetComponent<ExerciseButton>();
-            if (button != null)
-            {
-                button.SetGroupButton(group, this, i);
-            }
-        }
-    }
-
-    private void BuildExerciseButtonsForGroup(string group)
-    {
-        GameObject backButtonObj = Instantiate(exerciseButtonPrefab, exerciseButtonContainer);
-        backButtonObj.name = "ExerciseGroupBackButton";
-        ExerciseButton backButtonComponent = backButtonObj.GetComponent<ExerciseButton>();
-        if (backButtonComponent != null)
-        {
-            backButtonComponent.SetBackButton(this, "← Back to Groups", 0);
-        }
-
-        int count = ExcerciseTracker.EXERCISE_COUNT;
-        int buttonIndex = 1;
-        for (int i = 0; i < count; i++)
-        {
-            if (tracker.GetExerciseGroup(i) != group) continue;
-
-            GameObject buttonObj = Instantiate(exerciseButtonPrefab, exerciseButtonContainer);
-            buttonObj.name = $"ExerciseButton_{buttonIndex}_{tracker.GetExerciseName(i)}";
-
-            ExerciseButton button = buttonObj.GetComponent<ExerciseButton>();
-            if (button != null)
-            {
-                button.SetExerciseId(i, tracker, buttonIndex);
-            }
-            buttonIndex++;
-        }
-    }
-
-    public void OnExerciseGroupSelected(string group)
-    {
-        _selectedGroup = group;
-        _showingGroupButtons = false;
-        RebuildSelectionButtons();
-    }
-
-    public void OnBackToExerciseGroups()
-    {
-        _selectedGroup = "";
-        _showingGroupButtons = true;
-        RebuildSelectionButtons();
-    }
-
-
-    private ExerciseScores FindScores(VRCPlayerApi player)
-    {
-        var objects = Networking.GetPlayerObjects(player);
-        for (int i = 0; i < objects.Length; i++)
-        {
-            if (!Utilities.IsValid(objects[i])) continue;
-            ExerciseScores foundScript = objects[i].GetComponentInChildren<ExerciseScores>();
-            if (Utilities.IsValid(foundScript)) return foundScript;
-        }
-        return null;
-    }
-
-    private ExcerciseTracker FindTracker(VRCPlayerApi player)
-    {
-        var objects = Networking.GetPlayerObjects(player);
-        for (int i = 0; i < objects.Length; i++)
-        {
-            if (!Utilities.IsValid(objects[i])) continue;
-            ExcerciseTracker foundScript = objects[i].GetComponentInChildren<ExcerciseTracker>();
-            if (Utilities.IsValid(foundScript)) return foundScript;
-        }
-        return null;
+        for (int i = 0; i < groupCount; i++) _exerciseGroups[i] = groups[i];
     }
 
     void Update()
@@ -284,33 +212,179 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         if (ResolveSupporterStatus())
         {
-            RefreshPanels();
+            RefreshPage();
             return;
         }
 
-        // Poll the tracker state each frame and refresh UI when it changes
         int state = tracker.GetCurrentState();
         int reps = tracker.GetRepCount();
         int exercise = tracker.GetSelectedExercise();
-
         if (state != _lastTrackerState || reps != _lastRepCount || exercise != _lastExercise)
         {
             _lastTrackerState = state;
             _lastRepCount = reps;
             _lastExercise = exercise;
-            RefreshPanels();
+            RefreshPage();
         }
-        else if (state == ExcerciseTracker.STATE_CALIBRATING)
+        else if (state == ExcerciseTracker.STATE_CALIBRATING
+                 || (state == ExcerciseTracker.STATE_TRACKING && tracker.IsHoldExercise(exercise)))
         {
-            UpdateStatus(state);
+            UpdateSessionText();
         }
-        else if (state == ExcerciseTracker.STATE_TRACKING
-                 && tracker.IsHoldExercise(exercise))
+    }
+
+    public override void PostLateUpdate()
+    {
+        if (!Networking.IsOwner(gameObject) || deck == null) return;
+        if (!_menuOpen && _unfold <= 0f) return;
+
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (!Utilities.IsValid(player)) return;
+        float dt = Time.deltaTime;
+
+        VRCPlayerApi.TrackingData hand = player.GetTrackingData(_rightHanded
+            ? VRCPlayerApi.TrackingDataType.RightHand
+            : VRCPlayerApi.TrackingDataType.LeftHand);
+        VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+        Vector3 tip = GetFingertip(player, !_rightHanded);
+
+        FollowHand(hand.position, head, tip, dt);
+        UpdateUnfold(dt);
+        UpdateTape(hand.position);
+        UpdatePads(tip, dt);
+    }
+
+    private void FollowHand(Vector3 handPos, VRCPlayerApi.TrackingData head, Vector3 tip, float dt)
+    {
+        Vector3 anchor = handPos + Vector3.up * wristLift;
+        Vector3 toAnchor = anchor - head.position;
+        if (toAnchor.sqrMagnitude < 0.0001f) return;
+        Quaternion rot = Quaternion.LookRotation(toAnchor, Vector3.up);
+        anchor += rot * new Vector3(_rightHanded ? -midlineShift : midlineShift, 0f, 0f);
+
+        if (_snapNextFrame)
         {
-            // Hold exercises need continuous updates for the timer display
-            UpdateTrackingDisplay();
-            UpdateStatus(state);
+            _snapNextFrame = false;
+            deck.SetPositionAndRotation(anchor, rot);
         }
+        else
+        {
+            float k = 1f - Mathf.Exp(-followSharpness * dt);
+            deck.SetPositionAndRotation(
+                Vector3.Lerp(deck.position, anchor, k),
+                Quaternion.Slerp(deck.rotation, rot, k));
+        }
+
+        _recoil = Mathf.MoveTowards(_recoil, 0f, dt * 8f);
+        if (_recoil > 0f) deck.position += deck.forward * (_recoil * 0.004f);
+
+        if (!_tuckOn)
+        {
+            _revealed = true;
+            return;
+        }
+        float angle = Vector3.Angle(head.rotation * Vector3.forward, toAnchor);
+        bool fingerNear = (tip - anchor).sqrMagnitude < 0.04f;
+        if (_revealed && angle > tuckAngle && !fingerNear) _revealed = false;
+        else if (!_revealed && angle < revealAngle) _revealed = true;
+    }
+
+    private void UpdateUnfold(float dt)
+    {
+        float target = _menuOpen && _revealed ? 1f : 0f;
+        _unfold = Mathf.MoveTowards(_unfold, target, dt / Mathf.Max(0.01f, unfoldSeconds));
+
+        if (_unfold <= 0f)
+        {
+            if (deck.gameObject.activeSelf) deck.gameObject.SetActive(false);
+            if (tape != null && tape.gameObject.activeSelf) tape.gameObject.SetActive(false);
+            return;
+        }
+        if (!deck.gameObject.activeSelf) deck.gameObject.SetActive(true);
+
+        if (deckBody != null)
+        {
+            float rise = target > 0f ? EaseOutBack(_unfold) : _unfold * _unfold;
+            deckBody.localScale = new Vector3(Mathf.Lerp(0.55f, 1f, _unfold), Mathf.Max(0.001f, rise), 1f);
+        }
+    }
+
+    // A strip of wrap tape runs from the wrist into the deck's cuff, unwinding with the deck.
+    private void UpdateTape(Vector3 handPos)
+    {
+        if (tape == null) return;
+        Vector3 end = Vector3.Lerp(handPos, deck.position, Mathf.Clamp01(_unfold * 1.3f));
+        Vector3 span = end - handPos;
+        float length = span.magnitude;
+        if (length < 0.002f)
+        {
+            if (tape.gameObject.activeSelf) tape.gameObject.SetActive(false);
+            return;
+        }
+        if (!tape.gameObject.activeSelf) tape.gameObject.SetActive(true);
+        tape.SetPositionAndRotation(handPos + span * 0.5f, Quaternion.LookRotation(span, deck.forward));
+        tape.localScale = new Vector3(tapeWidth * Mathf.Lerp(0.6f, 1f, _unfold), 0.003f, length);
+    }
+
+    private void UpdatePads(Vector3 tip, float dt)
+    {
+        bool interactive = _menuOpen && _unfold >= 1f;
+        if (interactive != _interactive)
+        {
+            _interactive = interactive;
+            for (int i = 0; i < _pads.Length; i++)
+            {
+                if (_pads[i] != null) _pads[i].Idle(dt);
+            }
+        }
+        if (!interactive) return;
+
+        MenuPad pressed = null;
+        for (int i = 0; i < _pads.Length; i++)
+        {
+            MenuPad pad = _pads[i];
+            if (pad == null || !pad.gameObject.activeInHierarchy) continue;
+            if (pad.Probe(tip, fingerRadius, dt) && pressed == null) pressed = pad;
+        }
+        if (pressed != null) OnPadPressed(pressed);
+    }
+
+    private Vector3 GetFingertip(VRCPlayerApi player, bool right)
+    {
+        Vector3 distal = player.GetBonePosition(right ? HumanBodyBones.RightIndexDistal : HumanBodyBones.LeftIndexDistal);
+        if (distal == Vector3.zero)
+        {
+            // Avatars without finger bones: approximate the fingertip ahead of the controller.
+            VRCPlayerApi.TrackingData hand = player.GetTrackingData(right
+                ? VRCPlayerApi.TrackingDataType.RightHand
+                : VRCPlayerApi.TrackingDataType.LeftHand);
+            return hand.position + hand.rotation * new Vector3(0f, 0f, 0.07f);
+        }
+        Vector3 middle = player.GetBonePosition(right ? HumanBodyBones.RightIndexIntermediate : HumanBodyBones.LeftIndexIntermediate);
+        Vector3 dir = distal - middle;
+        if (middle == Vector3.zero || dir.sqrMagnitude < 0.000001f) return distal;
+        return distal + dir.normalized * fingerTipExtension;
+    }
+
+    private void OnPadPressed(MenuPad pad)
+    {
+        if (clickSound != null) clickSound.Play();
+        if (_hapticsOn)
+        {
+            Networking.LocalPlayer.PlayHapticEventInHand(
+                _rightHanded ? VRC_Pickup.PickupHand.Left : VRC_Pickup.PickupHand.Right, 0.06f, 0.7f, 180f);
+        }
+        _recoil = 1f;
+        _padArg = pad.argument;
+        SendCustomEvent(pad.eventName);
+    }
+
+    private static float EaseOutBack(float x)
+    {
+        const float c1 = 1.70158f;
+        const float c3 = c1 + 1f;
+        float t = x - 1f;
+        return 1f + c3 * t * t * t + c1 * t * t;
     }
 
     // ── Workout Area (called by WorkoutArea triggers) ────────────────
@@ -394,49 +468,60 @@ public class ExcerciseUI : UdonSharpBehaviour
     private void OpenMenu()
     {
         if (_workoutAreaCount == 0 || !EnsureInitialized()) return;
-
-        PlaceInFrontOfPlayer();
         _menuOpen = true;
-        ShowUI();
+        _revealed = true;
+        if (_unfold <= 0f) _snapNextFrame = true;
+        _lastTrackerState = -1;
+        _lastExercise = -2;
+        RefreshPage();
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
     }
 
     private void CloseMenu()
     {
-        if (!_menuOpen) return;
         _menuOpen = false;
-        HideUI();
     }
 
-    private void PlaceInFrontOfPlayer()
+    // ── Pad events (dispatched by OnPadPressed) ──────────────────────
+
+    public void _OnTrainTab()
     {
-        VRCPlayerApi player = Networking.LocalPlayer;
-        Vector3 forward = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).rotation * Vector3.forward;
-        forward.y = 0f;
-        if (forward.sqrMagnitude < 0.0001f)
+        _tab = TAB_TRAIN;
+        RefreshPage();
+    }
+
+    public void _OnSettingsTab()
+    {
+        _tab = TAB_SETTINGS;
+        RefreshPage();
+    }
+
+    public void _OnListPad()
+    {
+        if (_selectedGroup == "")
         {
-            forward = player.GetRotation() * Vector3.forward;
-            forward.y = 0f;
+            if (_padArg < _exerciseGroups.Length) _selectedGroup = _exerciseGroups[_padArg];
         }
-        forward.Normalize();
-
-        transform.SetPositionAndRotation(
-            player.GetPosition() + forward * menuDistance,
-            Quaternion.LookRotation(forward, Vector3.up));
+        else if (_padArg == 0)
+        {
+            _selectedGroup = "";
+        }
+        else if (_slotExercise[_padArg] >= 0)
+        {
+            tracker.SelectExercise(_slotExercise[_padArg]);
+        }
+        RefreshPage();
     }
 
-    /// <summary>Called by the Stop button.</summary>
-    public void OnStop()
+    public void _OnStart()
     {
-        if (tracker == null) return;
-        tracker.ResetExercise();
-        OnBackToExerciseGroups();
-        RefreshPanels();
+        tracker.ResetReps();
+        tracker.Recalibrate();
+        RefreshPage();
     }
 
-    public void OnExerciseFinished()
+    public void _OnFinish()
     {
-        if (tracker == null) return;
         tracker.StopTracking();
         int exercise = tracker.GetSelectedExercise();
         int score = tracker.IsHoldExercise(exercise)
@@ -446,278 +531,282 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             scores.SetExerciseScore(exercise, score);
         }
-        RefreshPanels();
+        RefreshPage();
     }
 
-    public void OnStart()
+    public void _OnBack()
+    {
+        tracker.ResetExercise();
+        RefreshPage();
+    }
+
+    public void _OnSettingPad()
+    {
+        switch (_padArg)
+        {
+            case SETTING_HAND: _rightHanded = !_rightHanded; break;
+            case SETTING_HUD: _hudOn = !_hudOn; break;
+            case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
+            case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
+            case SETTING_TUCK: _tuckOn = !_tuckOn; break;
+        }
+        ApplySettings();
+        SaveSettings();
+        if (_padArg == SETTING_HAND) _snapNextFrame = true;
+        RefreshPage();
+    }
+
+    public void _OnTunePad()
+    {
+        int exercise = tracker.GetSelectedExercise();
+        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        int param = _padArg / 2;
+        float direction = _padArg % 2 == 0 ? -1f : 1f;
+        bool ratio = param < 2;
+        float value = GetTuneValue(exercise, param) + direction * (ratio ? 0.01f : 5f);
+        value = ratio ? Mathf.Clamp(value, 0f, 2f) : Mathf.Clamp(value, ExcerciseTracker.MIN_PITCH, 60f);
+        SetTuneValue(exercise, param, value);
+        RefreshTune(exercise);
+    }
+
+    // ── Page Refresh ─────────────────────────────────────────────────
+
+    private void RefreshPage()
     {
         if (tracker == null) return;
-        tracker.ResetReps();
-        tracker.Recalibrate();
-        RefreshPanels();
-    }
-
-    // ── UI Visibility ────────────────────────────────────────────────
-
-    private void ShowUI()
-    {
-        if (uiPanel != null)
-        {
-            uiPanel.SetActive(true);
-        }
-        _lastTrackerState = -1; // force refresh
-        _lastRepCount = -1;
-        RefreshPanels();
-    }
-
-    private void HideUI()
-    {
-        if (uiPanel != null)
-        {
-            uiPanel.SetActive(false);
-        }
-
-        if (sliderPanel != null)
-        {
-            sliderPanel.SetActive(false);
-        }
-    }
-
-    // ── Panel Refresh ────────────────────────────────────────────────
-
-    private void RefreshPanels()
-    {
-        if (tracker == null) return;
-
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
-        bool isNone = exercise == ExcerciseTracker.EXERCISE_NONE;
+        bool train = _tab == TAB_TRAIN;
+        bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
 
-        // Toggle selection vs tracking panels
-        if (selectionPanel != null) selectionPanel.SetActive(isNone);
-        if (trackingPanel != null) trackingPanel.SetActive(!isNone);
-        if (startButton != null) startButton.SetActive(state == ExcerciseTracker.STATE_IDLE);
-        if (backButton != null) backButton.SetActive(state == ExcerciseTracker.STATE_IDLE);
-        if (finishButton != null) finishButton.SetActive(state == ExcerciseTracker.STATE_TRACKING);
-        if (sliderPanel != null)
+        SetLatched(trainTab, train);
+        SetLatched(settingsTab, !train);
+        SetActive(listPage, train && none);
+        SetActive(sessionPage, train && !none);
+        SetActive(settingsPage, !train);
+
+        bool tune = train && !none && IsLocalSupporter();
+        if (tuneDeck != null)
         {
-            bool uiVisible = uiPanel == null || uiPanel.activeSelf;
-            sliderPanel.SetActive(uiVisible && !isNone && IsLocalSupporter());
+            SetActive(tuneDeck.gameObject, tune);
+            Vector3 p = tuneDeck.localPosition;
+            tuneDeck.localPosition = new Vector3(_rightHanded ? -_tuneDeckX : _tuneDeckX, p.y, p.z);
+        }
+        if (tune && exercise != _lastTuneExercise)
+        {
+            _lastTuneExercise = exercise;
+            RefreshTune(exercise);
         }
 
-        // Re-seed sliders when the exercise changes
-        if (exercise != _lastSliderExercise)
+        if (!train)
         {
-            _lastSliderExercise = exercise;
-            RefreshSliders(exercise);
+            SetHeader("SETTINGS");
+            RefreshSettingPads();
+            return;
+        }
+        if (none)
+        {
+            SetHeader(_selectedGroup == "" ? "TRAIN" : _selectedGroup.ToUpper());
+            RefreshListPads();
+            return;
         }
 
-        UpdateTrackingDisplay();
-        UpdateStatus(state);
+        SetHeader(tracker.GetExerciseName(exercise).ToUpper());
+        SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
+        SetActive(backPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
+        SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
+        UpdateSessionText();
     }
 
-    private void UpdateTrackingDisplay()
+    private void RefreshListPads()
     {
-        int exercise = tracker.GetSelectedExercise();
-        bool isHold = tracker.IsHoldExercise(exercise);
+        for (int i = 0; i < listPads.Length; i++) _slotExercise[i] = ExcerciseTracker.EXERCISE_NONE;
 
-        // Exercise name
-        if (exerciseLabel != null)
+        if (_selectedGroup == "")
         {
-            exerciseLabel.text = tracker.GetExerciseName(exercise);
+            for (int i = 0; i < listPads.Length; i++)
+            {
+                bool used = i < _exerciseGroups.Length;
+                SetActive(listPads[i].gameObject, used);
+                if (used) listPads[i].SetLabel(_exerciseGroups[i]);
+            }
+            return;
         }
 
-        // Rep count or hold time
-        if (repCountLabel != null)
+        listPads[0].SetLabel("< BACK");
+        SetActive(listPads[0].gameObject, true);
+        int slot = 1;
+        for (int e = 0; e < ExcerciseTracker.EXERCISE_COUNT && slot < listPads.Length; e++)
         {
-            if (isHold)
-            {
-                repCountLabel.text = FormatTime(tracker.GetHoldTime());
-            }
-            else
-            {
-                repCountLabel.text = tracker.GetRepCount().ToString();
-            }
+            if (tracker.GetExerciseGroup(e) != _selectedGroup) continue;
+            _slotExercise[slot] = e;
+            listPads[slot].SetLabel(tracker.GetExerciseName(e));
+            SetActive(listPads[slot].gameObject, true);
+            slot++;
         }
-
-        if (scoreLabel != null)
-        {
-            if (scores == null || exercise == ExcerciseTracker.EXERCISE_NONE)
-            {
-                scoreLabel.text = "";
-                return;
-            }
-            int score = scores.GetExerciseScore(exercise);
-            scoreLabel.text = isHold
-                ? $"Best: {FormatTime(score)}"
-                : $"Best: {score}";
-        }
+        for (; slot < listPads.Length; slot++) SetActive(listPads[slot].gameObject, false);
     }
 
-    private void UpdateStatus(int state)
+    private void RefreshSettingPads()
     {
-        if (statusLabel != null)
-        {
-            switch (state)
-            {
-                case ExcerciseTracker.STATE_CALIBRATING:
-                    statusLabel.text = "Stand still — calibrating... " + Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()) + "s";
-                    break;
-                case ExcerciseTracker.STATE_TRACKING:
-                    int currentExercise = tracker.GetSelectedExercise();
-                    if (tracker.IsHoldExercise(currentExercise))
-                    {
-                        string exerciseName = tracker.GetExerciseName(currentExercise).ToLower();
-                        statusLabel.text = tracker.GetIsInHoldPosition()
-                            ? $"Holding {exerciseName} — keep going!"
-                            : $"Get into {exerciseName} position!";
-                    }
-                    else
-                    {
-                        statusLabel.text = "Ready — start exercising!";
-                    }
-                    break;
-                default:
-                    statusLabel.text = "";
-                    break;
-            }
-        }
+        settingPads[SETTING_HAND].SetLabel(_rightHanded ? "RIGHT" : "LEFT");
+        SetToggle(settingPads[SETTING_HUD], _hudOn);
+        SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
+        SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
+        SetToggle(settingPads[SETTING_TUCK], _tuckOn);
     }
 
-    // ── Slider Callbacks (wire Slider.OnValueChanged → these methods) ──
-
-    /// <summary>Called by the A-slider's OnValueChanged event.</summary>
-    public void OnSliderAChanged()
+    private void UpdateSessionText()
     {
-        if (tracker == null || sliderA == null) return;
         int exercise = tracker.GetSelectedExercise();
         if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
-        tracker.SetExerciseValueA(exercise, sliderA.value);
-        if (sliderALabel != null) sliderALabel.text = $"A: {sliderA.value:F2}";
-    }
+        int state = tracker.GetCurrentState();
+        bool hold = tracker.IsHoldExercise(exercise);
 
-    /// <summary>Called by the B-slider's OnValueChanged event.</summary>
-    public void OnSliderBChanged()
-    {
-        if (tracker == null || sliderB == null) return;
-        int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
-        tracker.SetExerciseValueB(exercise, sliderB.value);
-        if (sliderBLabel != null) sliderBLabel.text = $"B: {sliderB.value:F2}";
-    }
-
-    /// <summary>Called by the Pitch-slider's OnValueChanged event.</summary>
-    public void OnSliderPitchChanged()
-    {
-        if (tracker == null || sliderPitch == null) return;
-        int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
-        tracker.SetExercisePitch(exercise, sliderPitch.value);
-        if (sliderPitchLabel != null) sliderPitchLabel.text = $"P: {sliderPitch.value:F1}°";
-    }
-
-    /// <summary>Called by the Max-Pitch-slider's OnValueChanged event.</summary>
-    public void OnSliderMaxPitchChanged()
-    {
-        if (tracker == null || sliderMaxPitch == null) return;
-        int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
-
-        float maxPitch = sliderMaxPitch.value;
-        tracker.SetExerciseMaxPitch(exercise, maxPitch);
-
-        if (sliderMaxPitchLabel != null)
+        if (state == ExcerciseTracker.STATE_CALIBRATING)
         {
-            sliderMaxPitchLabel.text = $"Max P: {maxPitch:F1}°";
+            SetText(countLabel, Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()).ToString());
+            SetText(unitLabel, "GET READY");
+            SetText(statusLabel, "Stand tall and still");
         }
+        else
+        {
+            SetText(countLabel, hold ? FormatTime(tracker.GetHoldTime()) : tracker.GetRepCount().ToString());
+            SetText(unitLabel, hold ? "TIME" : "REPS");
+            SetText(statusLabel, GetStatusText(state, exercise, hold));
+        }
+
+        if (scores == null)
+        {
+            SetText(bestLabel, "");
+            return;
+        }
+        int best = scores.GetExerciseScore(exercise);
+        SetText(bestLabel, hold ? "BEST " + FormatTime(best) : "BEST " + best);
     }
 
-    /// <summary>Called by the Side-Pitch-slider's OnValueChanged event.</summary>
-    public void OnSliderSidePitchChanged()
+    private string GetStatusText(int state, int exercise, bool hold)
     {
-        if (tracker == null || sliderSidePitch == null) return;
-        int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        if (state == ExcerciseTracker.STATE_IDLE) return "Press START when ready";
+        if (!hold) return "Go!";
+        string name = tracker.GetExerciseName(exercise).ToLower();
+        return tracker.GetIsInHoldPosition() ? "Holding " + name : "Get into " + name + " position";
+    }
 
-        float sidePitch = sliderSidePitch.value;
-        tracker.SetExerciseSidePitch(exercise, sidePitch);
+    // ── Threshold Tuning ─────────────────────────────────────────────
 
-        if (sliderSidePitchLabel != null)
+    private void RefreshTune(int exercise)
+    {
+        if (tuneLabels == null) return;
+        for (int i = 0; i < TUNE_COUNT && i < tuneLabels.Length; i++)
         {
-            sliderSidePitchLabel.text = $"Side P: {sidePitch:F1}°";
+            float v = GetTuneValue(exercise, i);
+            SetText(tuneLabels[i], GetTuneName(i) + "  " + (i < 2 ? $"{v:F2}" : $"{v:F0}°"));
         }
     }
 
-    /// <summary>Called by the Side-Max-Pitch-slider's OnValueChanged event.</summary>
-    public void OnSliderSideMaxPitchChanged()
+    private string GetTuneName(int param)
     {
-        if (tracker == null || sliderSideMaxPitch == null) return;
-        int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
-
-        float sideMaxPitch = sliderSideMaxPitch.value;
-        tracker.SetExerciseSideMaxPitch(exercise, sideMaxPitch);
-
-        if (sliderSideMaxPitchLabel != null)
+        switch (param)
         {
-            sliderSideMaxPitchLabel.text = $"Max Side P: {sideMaxPitch:F1}°";
+            case 0: return "A";
+            case 1: return "B";
+            case 2: return "Pitch";
+            case 3: return "Max P";
+            case 4: return "Side";
+            default: return "Max Side";
         }
     }
 
-    /// <summary>Seeds the sliders with the current exercise thresholds.</summary>
-    private void RefreshSliders(int exercise)
+    private float GetTuneValue(int exercise, int param)
     {
-        if (tracker == null || exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        switch (param)
+        {
+            case 0: return tracker.GetExerciseValueA(exercise);
+            case 1: return tracker.GetExerciseValueB(exercise);
+            case 2: return tracker.GetExercisePitch(exercise);
+            case 3: return tracker.GetExerciseMaxPitch(exercise);
+            case 4: return tracker.GetExerciseSidePitch(exercise);
+            default: return tracker.GetExerciseSideMaxPitch(exercise);
+        }
+    }
 
-        float a     = tracker.GetExerciseValueA(exercise);
-        float b     = tracker.GetExerciseValueB(exercise);
-        float pitch = tracker.GetExercisePitch(exercise);
-        float maxPitch = tracker.GetExerciseMaxPitch(exercise);
-        float sidePitch = tracker.GetExerciseSidePitch(exercise);
-        float sideMaxPitch = tracker.GetExerciseSideMaxPitch(exercise);
+    private void SetTuneValue(int exercise, int param, float value)
+    {
+        switch (param)
+        {
+            case 0: tracker.SetExerciseValueA(exercise, value); break;
+            case 1: tracker.SetExerciseValueB(exercise, value); break;
+            case 2: tracker.SetExercisePitch(exercise, value); break;
+            case 3: tracker.SetExerciseMaxPitch(exercise, value); break;
+            case 4: tracker.SetExerciseSidePitch(exercise, value); break;
+            default: tracker.SetExerciseSideMaxPitch(exercise, value); break;
+        }
+    }
 
-        if (sliderA != null)
-        {
-            sliderA.SetValueWithoutNotify(a);
-            if (sliderALabel != null) sliderALabel.text = $"A: {a:F2}";
-        }
-        if (sliderB != null)
-        {
-            sliderB.SetValueWithoutNotify(b);
-            if (sliderBLabel != null) sliderBLabel.text = $"B: {b:F2}";
-        }
-        if (sliderPitch != null)
-        {
-            sliderPitch.SetValueWithoutNotify(pitch);
-            if (sliderPitchLabel != null) sliderPitchLabel.text = $"P: {pitch:F1}°";
-        }
-        if (sliderMaxPitch != null)
-        {
-            sliderMaxPitch.SetValueWithoutNotify(maxPitch);
-            if (sliderMaxPitchLabel != null)
-            {
-                sliderMaxPitchLabel.text = $"Max P: {maxPitch:F1}°";
-            }
-        }
-        if (sliderSidePitch != null)
-        {
-            sliderSidePitch.SetValueWithoutNotify(sidePitch);
-            if (sliderSidePitchLabel != null)
-            {
-                sliderSidePitchLabel.text = $"Side: {sidePitch:F1}°";
-            }
-        }
-        if (sliderSideMaxPitch != null)
-        {
-            sliderSideMaxPitch.SetValueWithoutNotify(sideMaxPitch);
-            if (sliderSideMaxPitchLabel != null)
-            {
-                sliderSideMaxPitchLabel.text = $"Max Side: {sideMaxPitch:F1}°";
-            }
-        }
+    // ── Settings ─────────────────────────────────────────────────────
+
+    private void ApplySettings()
+    {
+        if (hud != null) hud.SetHudEnabled(_hudOn);
+        if (repSound != null) repSound.mute = !_repSoundOn;
+        if (!_tuckOn) _revealed = true;
+    }
+
+    private void SaveSettings()
+    {
+        // Writing before restore would be overwritten by the restored data anyway.
+        if (!_restored) return;
+        PlayerData.SetBool("HandMenu.RightHand", _rightHanded);
+        PlayerData.SetBool("HandMenu.Hud", _hudOn);
+        PlayerData.SetBool("HandMenu.RepSound", _repSoundOn);
+        PlayerData.SetBool("HandMenu.Haptics", _hapticsOn);
+        PlayerData.SetBool("HandMenu.Tuck", _tuckOn);
+    }
+
+    public override void OnPlayerRestored(VRCPlayerApi player)
+    {
+        if (!player.isLocal || !Networking.IsOwner(gameObject)) return;
+        _restored = true;
+        bool value;
+        if (PlayerData.TryGetBool(player, "HandMenu.RightHand", out value)) _rightHanded = value;
+        if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
+        if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
+        if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
+        if (PlayerData.TryGetBool(player, "HandMenu.Tuck", out value)) _tuckOn = value;
+        if (_initialized) ApplySettings();
+        if (_menuOpen) RefreshPage();
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
+
+    private void SetHeader(string text)
+    {
+        SetText(headerLabel, text);
+    }
+
+    private void SetToggle(MenuPad pad, bool on)
+    {
+        pad.SetLabel(on ? "ON" : "OFF");
+        SetLatched(pad, on);
+    }
+
+    private void SetLatched(MenuPad pad, bool latched)
+    {
+        if (pad == null || pad.latched == latched) return;
+        pad.latched = latched;
+        pad.RefreshLook();
+    }
+
+    private void SetActive(GameObject go, bool active)
+    {
+        if (go != null && go.activeSelf != active) go.SetActive(active);
+    }
+
+    private void SetText(TextMeshPro label, string text)
+    {
+        if (label != null && label.text != text) label.text = text;
+    }
 
     private bool IsLocalSupporter()
     {
@@ -728,13 +817,19 @@ public class ExcerciseUI : UdonSharpBehaviour
     // Returns true only on the call that resolves the status, so the caller knows to refresh.
     private bool ResolveSupporterStatus()
     {
-        if (_supporterResolved || supporters == null || !supporters.IsLoaded()) return false;
+        if (_supporterResolved) return false;
+        if (supporters == null && !_supportersLookedUp)
+        {
+            _supportersLookedUp = true;
+            GameObject found = GameObject.Find("Supporters");
+            if (found != null) supporters = found.GetComponent<Supporters>();
+        }
+        if (supporters == null || !supporters.IsLoaded()) return false;
         _supporterResolved = true;
         _isSupporter = supporters.IsSupporter(Networking.LocalPlayer);
         return true;
     }
 
-    /// <summary>Formats seconds into M:SS display.</summary>
     private string FormatTime(float seconds)
     {
         int totalSeconds = Mathf.FloorToInt(seconds);

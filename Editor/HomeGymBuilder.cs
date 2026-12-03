@@ -16,7 +16,7 @@ using VRC.Udon;
 //    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
 //  - WorkoutArea.prefab: trigger volume in which players may open their exercise menu.
 //  - ExerciseHud.prefab: head-locked, always-on-top gauge showing head height against the thresholds.
-// The first run also migrates the menu UI that used to live on GymMat into ExerciseMenu.prefab.
+//  - ExerciseMenu.prefab: the "Wrap Deck" hand menu of physical push pads worn above the off-hand wrist.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -25,21 +25,25 @@ public static class HomeGymBuilder
 {
     private const string Root = "Assets/HomeGym";
     private const string PrefabPath = Root + "/HomeGymPlayerObjects.prefab";
-    private const string GymMatPrefabPath = Root + "/GymMat.prefab";
     private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
     private const string WorkoutAreaPrefabPath = Root + "/WorkoutArea.prefab";
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
     private const string HudTextMaterialPath = Root + "/HudTextOverlay.mat";
     private const string OverlayMaterialPath = "Assets/Shared/Notification/AlwaysOnTopUI.mat";
+    private const string MaterialsRoot = Root + "/Materials";
+    private const string LeatherMaterialPath = Root + "/Models/Leather.mat";
+    private const string RepSoundPath = Root + "/Sounds/pickupCoin.wav";
+    private const string ClickSoundPath = Root + "/Sounds/Press.mp3";
     private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
     private const int UiLayer = 5;
 
-    private static readonly Vector3 MatAreaSize = new Vector3(1.5f, 3f, 3f);
     private static readonly Vector3 StandaloneAreaSize = new Vector3(4f, 3f, 4f);
 
     [MenuItem("Tools/Home Gym/Build Prefabs")]
     public static void BuildMenu()
     {
+        EnsureProgramAssets();
+        UdonSharpCompilerV1.CompileSync();
         RelinkSerializedPrograms();
         BuildAll();
     }
@@ -65,8 +69,8 @@ public static class HomeGymBuilder
 
     private static void BuildAll()
     {
-        MigrateGymMatMenu();
         BuildWorkoutAreaPrefab();
+        BuildMenuPrefab();
         BuildHudPrefab();
         BuildPlayerObjects();
     }
@@ -75,9 +79,8 @@ public static class HomeGymBuilder
     {
         Type[] types =
         {
-            typeof(ExcerciseTracker), typeof(ExcerciseUI), typeof(ExerciseScores), typeof(ExerciseButton),
-            typeof(TouchButton), typeof(AnimationButton), typeof(HudFollower), typeof(UiShapeFix),
-            typeof(WorkoutArea), typeof(ExerciseHud),
+            typeof(ExcerciseTracker), typeof(ExcerciseUI), typeof(ExerciseScores), typeof(MenuPad),
+            typeof(HudFollower), typeof(WorkoutArea), typeof(ExerciseHud),
         };
         bool created = false;
         foreach (Type t in types)
@@ -116,52 +119,6 @@ public static class HomeGymBuilder
             }
             if (changed) PrefabUtility.SaveAsPrefabAsset(contents, path);
             PrefabUtility.UnloadPrefabContents(contents);
-        }
-    }
-
-    // Moves GymMat's WorkoutArea subtree (ExcerciseUI + canvases + rep sound) into its own prefab,
-    // keeping all button/slider event wiring, and leaves GymMat with just a trigger area.
-    private static void MigrateGymMatMenu()
-    {
-        GameObject mat = PrefabUtility.LoadPrefabContents(GymMatPrefabPath);
-        try
-        {
-            Transform area = mat.transform.Find("WorkoutArea");
-            if (area == null || area.GetComponent<ExcerciseUI>() == null)
-            {
-                if (AssetDatabase.LoadAssetAtPath<GameObject>(MenuPrefabPath) == null)
-                    throw new Exception("GymMat has no menu to migrate and ExerciseMenu.prefab is missing");
-                return;
-            }
-
-            GameObject matArea = new GameObject("WorkoutArea");
-            matArea.transform.SetParent(mat.transform, false);
-            AddWorkoutArea(matArea, MatAreaSize);
-
-            GameObject menu = area.gameObject;
-            UnityEngine.Object.DestroyImmediate(menu.GetComponent<BoxCollider>());
-            menu.name = "ExerciseMenu";
-            menu.transform.SetParent(null, false);
-            menu.transform.localPosition = Vector3.zero;
-            menu.transform.localRotation = Quaternion.identity;
-
-            // The menu root is placed menuDistance in front of the player, so the canvases sit on it
-            // instead of 1.07 m ahead of the mat centre.
-            foreach (string canvasName in new[] { "Canvas", "ExerciseSettings" })
-            {
-                Transform canvas = menu.transform.Find(canvasName);
-                if (canvas == null) throw new Exception("ExerciseMenu is missing " + canvasName);
-                Vector3 p = canvas.localPosition;
-                canvas.localPosition = new Vector3(p.x, p.y, 0f);
-                canvas.gameObject.SetActive(false);
-            }
-
-            PrefabUtility.SaveAsPrefabAsset(menu, MenuPrefabPath);
-            PrefabUtility.SaveAsPrefabAsset(mat, GymMatPrefabPath);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(mat);
         }
     }
 
@@ -236,6 +193,277 @@ public static class HomeGymBuilder
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+    }
+
+    // ── Wrap Deck hand menu ─────────────────────────────────────────
+    // Deck space: origin at the bottom edge (the wrist cuff), +y up, the pads face the player along -z.
+    private const float DeckWidth = 0.24f;
+    private const float DeckHeight = 0.22f;
+    private const float TuneWidth = 0.15f;
+    private const float PadRestHeight = 0.012f;
+    private const float PadTravel = 0.008f;
+
+    private static readonly Color PlateColor = new Color(0.08f, 0.085f, 0.1f, 1f);
+    private static readonly Color TrimColor = new Color(0.95f, 0.72f, 0.25f, 1f);
+    private static readonly Color TapeColor = new Color(0.9f, 0.88f, 0.82f, 1f);
+    private static readonly Color RedPadColor = new Color(0.72f, 0.08f, 0.08f, 1f);
+    private static readonly Color DarkPadColor = new Color(0.17f, 0.18f, 0.21f, 1f);
+    private static readonly Color GlowColor = new Color(1f, 0.75f, 0.25f, 1f);
+    private static readonly Color InkColor = new Color(0.12f, 0.12f, 0.14f, 1f);
+    private static readonly Color TextColor = new Color(1f, 1f, 1f, 0.95f);
+    private static readonly Color DimTextColor = new Color(1f, 1f, 1f, 0.6f);
+
+    private class DeckKit
+    {
+        public TMP_FontAsset Font;
+        public Material Plate, Trim, Tape, RedPad, DarkPad;
+    }
+
+    private static void BuildMenuPrefab()
+    {
+        DeckKit kit = new DeckKit
+        {
+            Font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath),
+            Plate = GetDeckMaterial("MenuPlate", PlateColor, false, 0.45f),
+            Trim = GetDeckMaterial("MenuTrim", TrimColor, false, 0.7f),
+            Tape = GetDeckMaterial("MenuTape", TapeColor, true, 0.15f),
+            RedPad = GetDeckMaterial("MenuPadRed", RedPadColor, true, 0.35f),
+            DarkPad = GetDeckMaterial("MenuPadDark", DarkPadColor, true, 0.35f),
+        };
+        if (kit.Font == null) throw new Exception("Missing " + FontPath);
+        kit.Trim.SetColor("_EmissionColor", TrimColor * 0.4f);
+
+        GameObject root = new GameObject("ExerciseMenu");
+        try
+        {
+            AudioSource repSound = AddAudio(root.transform, "RepSound", RepSoundPath, 0.6f);
+            AudioSource clickSound = AddAudio(root.transform, "ClickSound", ClickSoundPath, 0.5f);
+
+            Transform tape = NewBox("Tape", root.transform, Vector3.zero, Vector3.one, kit.Tape);
+            tape.gameObject.SetActive(false);
+
+            Transform deck = NewChild("Deck", root.transform, Vector3.zero);
+            Transform body = NewChild("Body", deck, Vector3.zero);
+            NewBox("Plate", body, new Vector3(0f, DeckHeight * 0.5f, 0.004f), new Vector3(DeckWidth, DeckHeight, 0.008f), kit.Plate);
+            NewBox("Cuff", body, new Vector3(0f, 0.008f, 0.001f), new Vector3(DeckWidth + 0.012f, 0.016f, 0.016f), kit.Tape);
+            NewBox("Trim", body, new Vector3(0f, DeckHeight - 0.0015f, -0.001f), new Vector3(DeckWidth, 0.003f, 0.01f), kit.Trim);
+
+            float tabY = DeckHeight - 0.024f;
+            MenuPad trainTab = NewPad(kit, body, "TrainTab", new Vector2(-0.0575f, tabY), new Vector2(0.105f, 0.03f), kit.Tape, TapeColor, InkColor, "TRAIN", 0.13f, "_OnTrainTab", 0);
+            MenuPad settingsTab = NewPad(kit, body, "SettingsTab", new Vector2(0.0575f, tabY), new Vector2(0.105f, 0.03f), kit.Tape, TapeColor, InkColor, "SETTINGS", 0.13f, "_OnSettingsTab", 0);
+            TextMeshPro header = NewText(kit, body, "Header", new Vector2(0f, DeckHeight - 0.058f), new Vector2(DeckWidth - 0.02f, 0.022f), 0.15f, TrimColor, TextAlignmentOptions.Center);
+            header.fontStyle = FontStyles.Bold;
+
+            Transform listPage = NewChild("ListPage", body, Vector3.zero);
+            MenuPad[] listPads = new MenuPad[6];
+            for (int i = 0; i < listPads.Length; i++)
+            {
+                Vector2 pos = new Vector2(i % 2 == 0 ? -0.0575f : 0.0575f, 0.125f - (i / 2) * 0.04f);
+                listPads[i] = NewPad(kit, listPage, "Slot" + i, pos, new Vector2(0.105f, 0.032f), kit.DarkPad, DarkPadColor, TextColor, "", 0.12f, "_OnListPad", i);
+            }
+
+            Transform sessionPage = NewChild("SessionPage", body, Vector3.zero);
+            TextMeshPro count = NewText(kit, sessionPage, "Count", new Vector2(-0.05f, 0.112f), new Vector2(0.12f, 0.05f), 0.45f, TextColor, TextAlignmentOptions.Center);
+            count.fontStyle = FontStyles.Bold;
+            TextMeshPro unit = NewText(kit, sessionPage, "Unit", new Vector2(-0.05f, 0.08f), new Vector2(0.12f, 0.012f), 0.08f, DimTextColor, TextAlignmentOptions.Center);
+            TextMeshPro best = NewText(kit, sessionPage, "Best", new Vector2(0.06f, 0.12f), new Vector2(0.1f, 0.016f), 0.1f, TrimColor, TextAlignmentOptions.Center);
+            TextMeshPro status = NewText(kit, sessionPage, "Status", new Vector2(0.06f, 0.092f), new Vector2(0.1f, 0.03f), 0.075f, DimTextColor, TextAlignmentOptions.Center);
+            status.enableWordWrapping = true;
+            MenuPad start = NewPad(kit, sessionPage, "Start", new Vector2(-0.0575f, 0.04f), new Vector2(0.105f, 0.034f), kit.RedPad, RedPadColor, TextColor, "START", 0.14f, "_OnStart", 0);
+            MenuPad back = NewPad(kit, sessionPage, "Back", new Vector2(0.0575f, 0.04f), new Vector2(0.105f, 0.034f), kit.DarkPad, DarkPadColor, TextColor, "< BACK", 0.12f, "_OnBack", 0);
+            MenuPad finish = NewPad(kit, sessionPage, "Finish", new Vector2(0f, 0.04f), new Vector2(0.15f, 0.034f), kit.RedPad, RedPadColor, TextColor, "FINISH", 0.14f, "_OnFinish", 0);
+
+            Transform settingsPage = NewChild("SettingsPage", body, Vector3.zero);
+            string[] settingNames = { "Menu hand", "Exercise HUD", "Rep sound", "Haptics", "Wrist tuck" };
+            MenuPad[] settingPads = new MenuPad[settingNames.Length];
+            for (int i = 0; i < settingNames.Length; i++)
+            {
+                float y = 0.13f - i * 0.027f;
+                NewText(kit, settingsPage, "Label" + i, new Vector2(-0.045f, y), new Vector2(0.13f, 0.02f), 0.11f, TextColor, TextAlignmentOptions.Left).text = settingNames[i];
+                settingPads[i] = NewPad(kit, settingsPage, "Setting" + i, new Vector2(0.07f, y), new Vector2(0.07f, 0.022f), kit.DarkPad, DarkPadColor, TextColor, "", 0.1f, "_OnSettingPad", i);
+            }
+
+            float tuneX = DeckWidth * 0.5f + 0.012f + TuneWidth * 0.5f;
+            Transform tuneDeck = NewChild("TuneDeck", body, new Vector3(tuneX, 0f, 0f));
+            NewBox("Plate", tuneDeck, new Vector3(0f, DeckHeight * 0.5f, 0.004f), new Vector3(TuneWidth, DeckHeight, 0.008f), kit.Plate);
+            NewBox("Trim", tuneDeck, new Vector3(0f, DeckHeight - 0.0015f, -0.001f), new Vector3(TuneWidth, 0.003f, 0.01f), kit.Trim);
+            TextMeshPro tuneTitle = NewText(kit, tuneDeck, "Title", new Vector2(0f, DeckHeight - 0.02f), new Vector2(TuneWidth - 0.02f, 0.018f), 0.11f, TrimColor, TextAlignmentOptions.Center);
+            tuneTitle.text = "TUNE (SUPPORTER)";
+            MenuPad[] tunePads = new MenuPad[12];
+            TextMeshPro[] tuneLabels = new TextMeshPro[6];
+            for (int i = 0; i < tuneLabels.Length; i++)
+            {
+                float y = DeckHeight - 0.048f - i * 0.028f;
+                tuneLabels[i] = NewText(kit, tuneDeck, "Value" + i, new Vector2(-0.025f, y), new Vector2(0.09f, 0.02f), 0.09f, TextColor, TextAlignmentOptions.Left);
+                tunePads[i * 2] = NewPad(kit, tuneDeck, "Minus" + i, new Vector2(0.035f, y), new Vector2(0.024f, 0.022f), kit.DarkPad, DarkPadColor, TextColor, "-", 0.16f, "_OnTunePad", i * 2);
+                tunePads[i * 2 + 1] = NewPad(kit, tuneDeck, "Plus" + i, new Vector2(0.063f, y), new Vector2(0.024f, 0.022f), kit.DarkPad, DarkPadColor, TextColor, "+", 0.16f, "_OnTunePad", i * 2 + 1);
+            }
+
+            // TextMeshPro only initialises on active objects, so pages are hidden after their text exists.
+            sessionPage.gameObject.SetActive(false);
+            settingsPage.gameObject.SetActive(false);
+            tuneDeck.gameObject.SetActive(false);
+            deck.gameObject.SetActive(false);
+
+            ExcerciseUI ui = UdonSharpUndo.AddComponent<ExcerciseUI>(root);
+            SerializedObject so = new SerializedObject(ui);
+            so.FindProperty("deck").objectReferenceValue = deck;
+            so.FindProperty("deckBody").objectReferenceValue = body;
+            so.FindProperty("tape").objectReferenceValue = tape;
+            so.FindProperty("tuneDeck").objectReferenceValue = tuneDeck;
+            so.FindProperty("clickSound").objectReferenceValue = clickSound;
+            so.FindProperty("repSound").objectReferenceValue = repSound;
+            so.FindProperty("trainTab").objectReferenceValue = trainTab;
+            so.FindProperty("settingsTab").objectReferenceValue = settingsTab;
+            so.FindProperty("headerLabel").objectReferenceValue = header;
+            so.FindProperty("listPage").objectReferenceValue = listPage.gameObject;
+            SetArray(so.FindProperty("listPads"), listPads);
+            so.FindProperty("sessionPage").objectReferenceValue = sessionPage.gameObject;
+            so.FindProperty("startPad").objectReferenceValue = start;
+            so.FindProperty("finishPad").objectReferenceValue = finish;
+            so.FindProperty("backPad").objectReferenceValue = back;
+            so.FindProperty("countLabel").objectReferenceValue = count;
+            so.FindProperty("unitLabel").objectReferenceValue = unit;
+            so.FindProperty("bestLabel").objectReferenceValue = best;
+            so.FindProperty("statusLabel").objectReferenceValue = status;
+            so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
+            SetArray(so.FindProperty("settingPads"), settingPads);
+            SetArray(so.FindProperty("tunePads"), tunePads);
+            SetArray(so.FindProperty("tuneLabels"), tuneLabels);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            UdonSharpEditorUtility.CopyProxyToUdon(ui);
+
+            PrefabUtility.SaveAsPrefabAsset(root, MenuPrefabPath);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    private static MenuPad NewPad(DeckKit kit, Transform parent, string name, Vector2 pos, Vector2 size, Material material,
+        Color baseColor, Color textColor, string text, float fontSize, string eventName, int argument)
+    {
+        const float capDepth = 0.012f;
+        Transform root = NewChild(name, parent, new Vector3(pos.x, pos.y, 0f));
+        Transform mover = NewChild("Mover", root, Vector3.zero);
+        Transform cap = NewBox("Cap", mover, new Vector3(0f, 0f, -PadRestHeight + capDepth * 0.5f), new Vector3(size.x, size.y, capDepth), material);
+        TextMeshPro label = NewText(kit, mover, "Label", Vector2.zero, size * 0.9f, fontSize, textColor, TextAlignmentOptions.Center);
+        label.transform.localPosition = new Vector3(0f, 0f, -PadRestHeight - 0.0005f);
+        label.text = text;
+        label.fontStyle = FontStyles.Bold;
+
+        MenuPad pad = UdonSharpUndo.AddComponent<MenuPad>(root.gameObject);
+        pad.eventName = eventName;
+        pad.argument = argument;
+        pad.mover = mover;
+        pad.capRenderer = cap.GetComponent<Renderer>();
+        pad.label = label;
+        pad.size = size;
+        pad.restHeight = PadRestHeight;
+        pad.travel = PadTravel;
+        pad.baseColor = baseColor;
+        pad.glowColor = GlowColor;
+        UdonSharpEditorUtility.CopyProxyToUdon(pad);
+        return pad;
+    }
+
+    // TextMeshPro (3D) font size is a tenth of the em height in metres, so 0.1 ≈ 1 cm.
+    private static TextMeshPro NewText(DeckKit kit, Transform parent, string name, Vector2 pos, Vector2 size, float fontSize,
+        Color color, TextAlignmentOptions alignment)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(pos.x, pos.y, -0.001f);
+        TextMeshPro text = go.AddComponent<TextMeshPro>();
+        text.font = kit.Font;
+        text.rectTransform.sizeDelta = size;
+        text.enableAutoSizing = true;
+        text.fontSizeMax = fontSize;
+        text.fontSizeMin = fontSize * 0.5f;
+        text.fontSize = fontSize;
+        text.color = color;
+        text.alignment = alignment;
+        text.enableWordWrapping = false;
+        text.overflowMode = TextOverflowModes.Overflow;
+        text.text = "";
+        return text;
+    }
+
+    private static Transform NewChild(string name, Transform parent, Vector3 localPosition)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        return go.transform;
+    }
+
+    // Colliders are stripped: pads are pressed by fingertip tests in ExcerciseUI, and colliders would let the pointer and physics interfere.
+    private static Transform NewBox(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        go.transform.localScale = scale;
+        MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        return go.transform;
+    }
+
+    private static AudioSource AddAudio(Transform parent, string name, string clipPath, float volume)
+    {
+        AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
+        if (clip == null) throw new Exception("Missing " + clipPath);
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        AudioSource source = go.AddComponent<AudioSource>();
+        source.clip = clip;
+        source.playOnAwake = false;
+        source.volume = volume;
+        source.spatialBlend = 0f;
+        return source;
+    }
+
+    // Pads borrow only the gym mat's leather normal map: its albedo is black and would swallow the tint.
+    private static Material GetDeckMaterial(string name, Color color, bool leatherGrain, float smoothness)
+    {
+        if (!AssetDatabase.IsValidFolder(MaterialsRoot)) AssetDatabase.CreateFolder(Root, "Materials");
+        string path = $"{MaterialsRoot}/{name}.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Standard")) { name = name };
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.SetColor("_Color", color);
+        material.SetFloat("_Glossiness", smoothness);
+        material.EnableKeyword("_EMISSION");
+        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        material.SetColor("_EmissionColor", Color.black);
+
+        Texture normal = null;
+        if (leatherGrain)
+        {
+            Material leather = AssetDatabase.LoadAssetAtPath<Material>(LeatherMaterialPath);
+            if (leather == null) throw new Exception("Missing " + LeatherMaterialPath);
+            normal = leather.GetTexture("_BumpMap");
+        }
+        material.SetTexture("_BumpMap", normal);
+        material.SetTextureScale("_MainTex", new Vector2(0.15f, 0.15f));
+        if (normal != null) material.EnableKeyword("_NORMALMAP");
+        else material.DisableKeyword("_NORMALMAP");
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    private static void SetArray(SerializedProperty property, UnityEngine.Object[] values)
+    {
+        property.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++) property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
     }
 
     // One head-locked anchor carries three canvases spread across the view, each turned to face the eye.
