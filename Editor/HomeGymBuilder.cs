@@ -222,6 +222,14 @@ public static class HomeGymBuilder
             hudSo.ApplyModifiedPropertiesWithoutUndo();
             UdonSharpEditorUtility.CopyProxyToUdon(hudScript);
 
+            GameObject indicator = BuildHoldIndicator(root.transform, out Image indicatorFill);
+            ExcerciseUI menuScript = menu.GetComponent<ExcerciseUI>();
+            SerializedObject menuSo = new SerializedObject(menuScript);
+            menuSo.FindProperty("holdIndicator").objectReferenceValue = indicator;
+            menuSo.FindProperty("holdIndicatorFill").objectReferenceValue = indicatorFill;
+            menuSo.ApplyModifiedPropertiesWithoutUndo();
+            UdonSharpEditorUtility.CopyProxyToUdon(menuScript);
+
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
         finally
@@ -329,6 +337,36 @@ public static class HomeGymBuilder
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+    }
+
+    // Radial ring shown at the right hand while the menu gesture is held; ExcerciseUI positions it and drives the fill.
+    private static GameObject BuildHoldIndicator(Transform parent, out Image fill)
+    {
+        Material overlay = AssetDatabase.LoadAssetAtPath<Material>(OverlayMaterialPath);
+        if (overlay == null) throw new Exception("Missing " + OverlayMaterialPath);
+        Sprite knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+
+        RectTransform canvas = NewUi("MenuHoldIndicator", parent);
+        canvas.sizeDelta = new Vector2(50f, 50f);
+        canvas.localScale = Vector3.one * 0.001f;
+        canvas.gameObject.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+
+        AddImage(Stretch(NewUi("Background", canvas)), overlay, new Color(0.04f, 0.05f, 0.08f, 0.6f)).sprite = knob;
+
+        fill = AddImage(Stretch(NewUi("Fill", canvas)), overlay, new Color(0.35f, 0.95f, 0.55f, 1f));
+        fill.sprite = knob;
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Radial360;
+        fill.fillOrigin = (int)Image.Origin360.Top;
+        fill.fillClockwise = true;
+        fill.fillAmount = 0f;
+
+        RectTransform hole = NewUi("Hole", canvas);
+        hole.sizeDelta = new Vector2(34f, 34f);
+        AddImage(hole, overlay, new Color(0.04f, 0.05f, 0.08f, 0.85f)).sprite = knob;
+
+        canvas.gameObject.SetActive(false);
+        return canvas.gameObject;
     }
 
     // The anchor sits `distance` ahead of the eye, so offset canvases are rotated to face back along the eye ray.

@@ -22,6 +22,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("Horizontal distance in metres the menu spawns in front of the player.")]
     [SerializeField] private float menuDistance = 0.6f;
 
+    [Header("Hold Indicator")]
+    [SerializeField] private GameObject holdIndicator;
+    [SerializeField] private Image holdIndicatorFill;
+    [Tooltip("Seconds the stick must be held before the indicator appears, so quick flicks don't flash it.")]
+    [SerializeField] private float holdIndicatorDelay = 0.15f;
+    [SerializeField] private Vector3 holdIndicatorOffset = new Vector3(0f, 0.08f, 0f);
+
     [Header("UI Root")]
     [Tooltip("The Canvas or root GameObject to show/hide when the player enters the workout area.")]
     [SerializeField] private GameObject uiPanel;
@@ -97,6 +104,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         _menuOpen = false;
         HideUI();
+        SetHoldIndicatorVisible(false);
     }
 
     // Deferred until first open: the tracker is a sibling player object whose Start
@@ -336,16 +344,51 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             _holdTimer = 0f;
             _holdConsumed = false;
+            SetHoldIndicatorVisible(false);
             return;
         }
         if (_holdConsumed) return;
 
         _holdTimer += Time.deltaTime;
-        if (_holdTimer < holdToToggleSeconds) return;
+        if (_holdTimer < holdToToggleSeconds)
+        {
+            UpdateHoldIndicator();
+            return;
+        }
 
         _holdConsumed = true;
+        SetHoldIndicatorVisible(false);
         if (_menuOpen) CloseMenu();
         else OpenMenu();
+    }
+
+    private void UpdateHoldIndicator()
+    {
+        if (holdIndicator == null || _holdTimer < holdIndicatorDelay)
+        {
+            SetHoldIndicatorVisible(false);
+            return;
+        }
+
+        VRCPlayerApi player = Networking.LocalPlayer;
+        Vector3 hand = player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position + holdIndicatorOffset;
+        Vector3 head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
+        Vector3 toHand = hand - head;
+        if (toHand.sqrMagnitude > 0.0001f)
+        {
+            holdIndicator.transform.SetPositionAndRotation(hand, Quaternion.LookRotation(toHand, Vector3.up));
+        }
+
+        if (holdIndicatorFill != null)
+        {
+            holdIndicatorFill.fillAmount = Mathf.InverseLerp(holdIndicatorDelay, holdToToggleSeconds, _holdTimer);
+        }
+        SetHoldIndicatorVisible(true);
+    }
+
+    private void SetHoldIndicatorVisible(bool visible)
+    {
+        if (holdIndicator != null && holdIndicator.activeSelf != visible) holdIndicator.SetActive(visible);
     }
 
     private void OpenMenu()
