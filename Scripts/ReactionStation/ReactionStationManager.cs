@@ -30,6 +30,8 @@ public class ReactionStationManager : UdonSharpBehaviour
     public float nextPadDelay = 0.25f;      // s between a hit and the next pad lighting
     public float minGlobalHitInterval = 0.1f; // s; hits register at most this often
     public int recentPadCount = 2;          // never reuse one of the last N pads
+    public float guardRadius = 0.2f;        // m; the next pad lights only once both hands are back in the calibrated guard
+    public float minPadPunchSpeed = 1.5f;   // m/s; slower contacts on a lit pad are ignored
 
     [Header("Scoring (by reaction time, s)")]
     public float fastReaction = 0.35f;      // <= this scores maxPoints
@@ -112,6 +114,7 @@ public class ReactionStationManager : UdonSharpBehaviour
             // strictly greater: a punch on the run's final frame still counts,
             // discarding happens only after the punch checks
             if (Time.time > runEndTime) { EndRun(); return; }
+            if (activePad < 0 && Time.time >= nextPadAt && HandsInGuard()) ActivateNextPad();
             if (Time.frameCount % 6 == 0) UpdateHud();
         }
     }
@@ -165,6 +168,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         // arc pad marked isStartPad still scores normally when it lights up
         if (activePad < 0 || pad.padIndex != activePad) return;
         if (pad.WasScored()) return;                 // same pad scores at most once
+        if (pad.punchTarget != null && pad.punchTarget.LastPunchSpeed < minPadPunchSpeed) return;
         float now = Time.time;
         if (now - lastAcceptedHitTime < minGlobalHitInterval) return;
 
@@ -183,7 +187,6 @@ public class ReactionStationManager : UdonSharpBehaviour
         FireEvent(hitTarget, hitEvent);
         UpdateHud();
         nextPadAt = now + nextPadDelay;
-        SendCustomEventDelayedSeconds("_ActivateNextPad", nextPadDelay);
     }
 
     private void StartRun()
@@ -220,16 +223,14 @@ public class ReactionStationManager : UdonSharpBehaviour
         if (Time.time < readyEndTime - 0.001f) return;
         state = STATE_RUNNING;
         runEndTime = Time.time + runRemaining;
-        ActivateNextPad();
+        nextPadAt = Time.time;
         UpdateHud();
     }
 
-    // delayed by nextPadDelay after each hit; same stale-event guard
-    public void _ActivateNextPad()
+    private bool HandsInGuard()
     {
-        if (state != STATE_RUNNING || activePad >= 0) return;
-        if (Time.time < nextPadAt - 0.001f) return;
-        ActivateNextPad();
+        VRCPlayerApi player = Networking.LocalPlayer;
+        return playArea == null || (Utilities.IsValid(player) && playArea.InGuard(player, guardRadius));
     }
 
     private void ActivateNextPad()
@@ -360,8 +361,9 @@ public class ReactionStationManager : UdonSharpBehaviour
         }
         else
         {
-            hud.text = string.Format("TIME {0:0.0}  SCORE {1}  HITS {2}",
-                Mathf.Max(0f, runEndTime - Time.time), runScore, runHits);
+            hud.text = string.Format("TIME {0:0.0}  SCORE {1}  HITS {2}{3}",
+                Mathf.Max(0f, runEndTime - Time.time), runScore, runHits,
+                activePad < 0 && Time.time >= nextPadAt ? "\nGUARD UP" : "");
         }
     }
 }

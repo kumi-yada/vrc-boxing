@@ -66,6 +66,8 @@ public class SlipGateWeaveBars : UdonSharpBehaviour
 
     public void StopSpawning() { running = false; }
 
+    public void DelaySpawning(float seconds) { nextSpawnAt += seconds; }
+
     public bool IsRunning() { return running; }
 
     public bool AnyLive()

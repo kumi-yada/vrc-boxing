@@ -38,6 +38,8 @@ public class StationPlayArea : UdonSharpBehaviour
     public float handTolerance = 0.1f;
     public float headTolerance = 0.06f;
     public float guardMaxDrop = 0.6f;
+    [Tooltip("Tracked head height must reach this fraction of the avatar eye height, so a crouch is not calibrated as standing. 0 disables.")]
+    public float minUprightRatio = 0.8f;
 
     [Header("Pause")]
     public float pauseTimeout = 60f;
@@ -163,6 +165,12 @@ public class StationPlayArea : UdonSharpBehaviour
         return inside ? "PUNCH START" : "STEP INTO THE PLAY AREA";
     }
 
+    public bool InGuard(VRCPlayerApi player, float radius)
+    {
+        if (!SampleGuard(player)) return false;
+        return Vector3.Distance(sampleL, guardL) <= radius && Vector3.Distance(sampleR, guardR) <= radius;
+    }
+
     // head-relative hand offsets in the player's yaw frame, so guard checks
     // survive the player turning in place
     public bool SampleGuard(VRCPlayerApi player)
@@ -240,6 +248,7 @@ public class StationPlayArea : UdonSharpBehaviour
     {
         float head = HeadHeight(player);
         if (head <= 0.05f || !SampleGuard(player)) { RestartCapture(player, "TRACKING LOST"); return; }
+        if (head < player.GetAvatarEyeHeightAsMeters() * minUprightRatio) { RestartCapture(player, "STAND UP STRAIGHT"); return; }
 
         // tolerances are tuned for a play-height body, so scale them to the current one
         float k = Mathf.Clamp(head / PLAY_EYE_HEIGHT, 0.25f, 4f);

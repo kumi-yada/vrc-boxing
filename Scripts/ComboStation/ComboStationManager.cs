@@ -36,8 +36,9 @@ public class ComboStationManager : UdonSharpBehaviour
     public TMP_Text scoreboard;
     public StationPlayArea playArea;
 
-    [Header("Guard")]
+    [Header("Guard (m from the calibrated guard; a combo opens from guardRadius, later steps from chainGuardRadius)")]
     public float guardRadius = 0.15f;
+    public float chainGuardRadius = 0.25f;
 
     [Header("Ladder (J = jab, H = hook, U = uppercut)")]
     public string[] comboNames = { "Jab-Hook", "Jab-Uppercut", "Hook-Uppercut", "Jab-Hook-Uppercut", "Uppercut-Hook-Jab", "Hook-Jab-Uppercut" };
@@ -87,6 +88,8 @@ public class ComboStationManager : UdonSharpBehaviour
     private Vector3 guardL;
     private Vector3 guardR;
     private bool outOfGuard;
+    private bool inGuard;
+    private bool inChainGuard;
     private int lastAreaState = -1;
     private float lastGuardBob = -999f;
 
@@ -184,7 +187,7 @@ public class ComboStationManager : UdonSharpBehaviour
 
         if (state == STATE_ANNOUNCE)
         {
-            if (now >= phaseEndsAt) LightStep();
+            if (now >= phaseEndsAt && inGuard) LightStep();
         }
         else if (state == STATE_STEP)
         {
@@ -197,7 +200,7 @@ public class ComboStationManager : UdonSharpBehaviour
         }
         else if (state == STATE_GAP)
         {
-            if (now >= phaseEndsAt) LightStep();
+            if (now >= phaseEndsAt && inChainGuard) LightStep();
         }
         else if (state == STATE_BREAK)
         {
@@ -219,9 +222,13 @@ public class ComboStationManager : UdonSharpBehaviour
 
     private void TickGuard(VRCPlayerApi player, float now)
     {
+        inGuard = false;
+        inChainGuard = false;
         if (!guardCaptured || playArea == null || !playArea.SampleGuard(player)) return;
-        bool inGuard = Vector3.Distance(playArea.LastSampleLeft(), guardL) <= guardRadius
-                    && Vector3.Distance(playArea.LastSampleRight(), guardR) <= guardRadius;
+        float dl = Vector3.Distance(playArea.LastSampleLeft(), guardL);
+        float dr = Vector3.Distance(playArea.LastSampleRight(), guardR);
+        inGuard = dl <= guardRadius && dr <= guardRadius;
+        inChainGuard = dl <= chainGuardRadius && dr <= chainGuardRadius;
         if (!inGuard) { outOfGuard = true; return; }
         if (!outOfGuard) return;
         outOfGuard = false;
@@ -465,6 +472,14 @@ public class ComboStationManager : UdonSharpBehaviour
         UpdateScoreboard();
     }
 
+    private bool WaitingForGuard()
+    {
+        if (Time.time < phaseEndsAt) return false;
+        if (state == STATE_ANNOUNCE) return !inGuard;
+        if (state == STATE_GAP) return !inChainGuard;
+        return false;
+    }
+
     public float AccuracyPercent(int points, int punches)
     {
         if (punches <= 0) return 0f;
@@ -518,6 +533,7 @@ public class ComboStationManager : UdonSharpBehaviour
             string stall = state == STATE_STEP
                 ? string.Format("  STALL {0:0}", Mathf.Max(0f, stallTimeout - (Time.time - stepLitAt)))
                 : "";
+            if (WaitingForGuard()) stall = "  GUARD UP";
             scoreboard.text = string.Format(
                 "COMBO {0}/{1}  TRY {2}\nACCURACY {3:0.0}%  STREAK {4}{5}\n{6}",
                 comboIndex + 1, comboCount, comboTries, AccuracyPercent(runPoints, runPunches), streak, stall, lastJudgement);

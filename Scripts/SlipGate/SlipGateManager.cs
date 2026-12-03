@@ -10,8 +10,9 @@ using VRC.SDKBase;
 // fresh READY countdown. Fully local, VR-only. Every attack is resolved from the tracked
 // HMD position against a box volume: the head zone at an arm's hit moment, or
 // a weave bar's box while it passes. The head zone follows the head during the
-// READY countdown and is locked for the round, so player height and stance
-// do not matter. telegraphColors / telegraphClips here are the single source
+// READY countdown (held until the player stands upright) and is locked for the
+// round; each attack waits for the head to return to it, and a dodge must leave
+// it the way the telegraph asks. telegraphColors / telegraphClips here are the single source
 // of the telegraph language and are pushed to the arms and bars in Start.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class SlipGateManager : UdonSharpBehaviour
@@ -59,6 +60,10 @@ public class SlipGateManager : UdonSharpBehaviour
 
     [Header("Head zone")]
     public Vector3 headZoneSize = new Vector3(0.32f, 0.3f, 0.32f);
+    [Tooltip("An attack only launches once the head is back inside the zone grown by this much (m); the round clock is frozen meanwhile.")]
+    public float neutralMargin = 0.05f;
+    [Tooltip("A dodge only counts when the head left the zone the way the telegraph asks: sideways for straights, down for hooks, back for uppercuts.")]
+    public bool requireDodgeDirection = true;
 
     [Header("Run")]
     public int roundCount = 3;
@@ -145,6 +150,8 @@ public class SlipGateManager : UdonSharpBehaviour
 
     private Vector3 zoneCenter;
     private bool inLane;
+    private bool waitingForCenter;
+    private bool waitingForUpright;
     private bool onComfortButton;
     private bool comfortMode;
     private bool hasResults;
@@ -205,7 +212,10 @@ public class SlipGateManager : UdonSharpBehaviour
         {
             zoneCenter = HeadPosition(player);
             ApplyZone();
-            if (now >= readyEndsAt) BeginRound(now);
+            // the zone locks where the head is when the countdown ends, so a crouch here would become the neutral stance
+            waitingForUpright = !IsUpright(player);
+            if (waitingForUpright) readyEndsAt += Time.deltaTime;
+            else if (now >= readyEndsAt) BeginRound(now);
         }
         else if (state == STATE_ROUND)
         {
@@ -223,12 +233,17 @@ public class SlipGateManager : UdonSharpBehaviour
             SlipGateArm arm = arms[i];
             if (arm == null || !arm.NeedsResolve(now)) continue;
             arm.MarkResolved();
-            Resolve(HeadInsideBox(headZone, 0f));
+            Resolve(IsHit(arm.attackType));
             if (state != STATE_ROUND) return;
         }
 
         bool roundOver = now >= roundEndsAt;
-        if (!roundOver && now >= nextAttackAt && !AnyArmBusy()) LaunchAttack(now);
+        waitingForCenter = false;
+        if (!roundOver && now >= nextAttackAt && !AnyArmBusy())
+        {
+            if (HeadInsideBox(headZone, neutralMargin)) LaunchAttack(now);
+            else HoldForCenter();
+        }
 
         if (!roundOver) return;
         if (weaveBars != null && weaveBars.IsRunning()) weaveBars.StopSpawning();
@@ -266,6 +281,35 @@ public class SlipGateManager : UdonSharpBehaviour
         }
         currentWindow = window;
         nextAttackAt = lastHit + Mathf.Lerp(gapStart, gapEnd, p);
+    }
+
+    private void HoldForCenter()
+    {
+        waitingForCenter = true;
+        float dt = Time.deltaTime;
+        roundStartedAt += dt;
+        roundEndsAt += dt;
+        if (weaveBars != null) weaveBars.DelaySpawning(dt);
+    }
+
+    private bool IsHit(int type)
+    {
+        if (HeadInsideBox(headZone, 0f)) return true;
+        if (!requireDodgeDirection) return false;
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (player == null) return false;
+        Vector3 off = Quaternion.Inverse(transform.rotation) * (HeadPosition(player) - zoneCenter);
+        Vector3 half = headZoneSize * 0.5f;
+        if (type == ATTACK_STRAIGHT) return Mathf.Abs(off.x) <= half.x;
+        if (type == ATTACK_HOOK) return off.y >= -half.y;
+        return off.z >= -half.z;
+    }
+
+    private bool IsUpright(VRCPlayerApi player)
+    {
+        float ratio = playArea != null ? playArea.minUprightRatio : 0f;
+        float head = HeadPosition(player).y - player.GetPosition().y;
+        return head >= player.GetAvatarEyeHeightAsMeters() * ratio;
     }
 
     private int PickType()
@@ -639,8 +683,9 @@ public class SlipGateManager : UdonSharpBehaviour
         }
         else if (state == STATE_READY)
         {
-            scoreboard.text = string.Format("ROUND {0}/{1}\nGET SET {2:0.0}\nHEARTS {3}\nDODGE {4}  HIT {5}  BEST {6}",
-                round, roundCount, Mathf.Max(0f, readyEndsAt - Time.time), HeartBar(), dodges, hits, bestStreak);
+            string getSet = waitingForUpright ? "STAND UP STRAIGHT" : string.Format("GET SET {0:0.0}", Mathf.Max(0f, readyEndsAt - Time.time));
+            scoreboard.text = string.Format("ROUND {0}/{1}\n{2}\nHEARTS {3}\nDODGE {4}  HIT {5}  BEST {6}",
+                round, roundCount, getSet, HeartBar(), dodges, hits, bestStreak);
         }
         else if (state == STATE_ROUND)
         {
@@ -648,7 +693,7 @@ public class SlipGateManager : UdonSharpBehaviour
             string weave = round >= weaveFromRound ? (comfortMode ? "  WEAVE OFF" : "  WEAVE ON") : "";
             scoreboard.text = string.Format("ROUND {0}/{1}   {2}:{3:00}\nHEARTS {4}\nDODGE {5}  HIT {6}  STREAK {7}  BEST {8}\nWINDOW {9:0.00}s{10}\n{11}",
                 round, roundCount, Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f), HeartBar(),
-                dodges, hits, streak, bestStreak, currentWindow, weave, lastCall);
+                dodges, hits, streak, bestStreak, currentWindow, weave, waitingForCenter ? "BACK TO CENTER" : lastCall);
         }
         else
         {
