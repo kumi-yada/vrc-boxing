@@ -30,7 +30,7 @@ public static class SlipGateBuilder
     private static readonly Color Orange = new Color(1f, 0.5f, 0f, 1f);
     private static readonly Color Magenta = new Color(1f, 0f, 0.85f, 1f);
 
-    private const float DefaultHeadY = 1.6f;
+    private const float DefaultHeadY = StationPlayArea.PLAY_EYE_HEIGHT;
     private const int SampleRate = 44100;
 
     [MenuItem("Tools/Slip Gate/Build Prefab")]
@@ -114,9 +114,9 @@ public static class SlipGateBuilder
             GameObject zoneGo = Primitive(PrimitiveType.Cube, "HeadZone", root.transform, new Vector3(0f, DefaultHeadY, 0f), Vector3.zero, new Vector3(0.32f, 0.3f, 0.32f), zoneMat, ColliderMode.Trigger);
             zoneGo.layer = 2;
 
-            SlipGateArm left = BuildArm("ArmL", root.transform, new Vector3(-0.6f, 1.75f, 0f), rail, armMat, mittMat, bandMat);
-            SlipGateArm center = BuildArm("ArmC", root.transform, new Vector3(0f, 1.45f, 0f), rail, armMat, mittMat, bandMat);
-            SlipGateArm right = BuildArm("ArmR", root.transform, new Vector3(0.6f, 1.75f, 0f), rail, armMat, mittMat, bandMat);
+            SlipGateArm left = BuildArm("ArmL", root.transform, new Vector3(-0.6f, StationPlayAreaInstaller.SlipGateSideArmHeight, 0f), rail, armMat, mittMat, bandMat);
+            SlipGateArm center = BuildArm("ArmC", root.transform, new Vector3(0f, StationPlayAreaInstaller.SlipGateCenterArmHeight, 0f), rail, armMat, mittMat, bandMat);
+            SlipGateArm right = BuildArm("ArmR", root.transform, new Vector3(0.6f, StationPlayAreaInstaller.SlipGateSideArmHeight, 0f), rail, armMat, mittMat, bandMat);
 
             Primitive(PrimitiveType.Cube, "StartPost", root.transform, new Vector3(0.7f, 0.48f, 0.3f), Vector3.zero, new Vector3(0.08f, 0.96f, 0.08f), fence, ColliderMode.None);
             GameObject padGo = Primitive(PrimitiveType.Cylinder, "StartPad", root.transform, new Vector3(0.7f, 1f, 0.3f), Vector3.zero, new Vector3(0.3f, 0.04f, 0.3f), padMat, ColliderMode.Trigger);
@@ -170,6 +170,7 @@ public static class SlipGateBuilder
             manager.telegraphColors = new[] { Cyan, Orange, Magenta };
             manager.telegraphClips = telegraphClips;
             manager.windowCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
+            manager.playArea = StationPlayAreaInstaller.Install(root.transform, StationPlayAreaInstaller.SlipGateAreaCenter, StationPlayAreaInstaller.SlipGateAreaSize);
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }

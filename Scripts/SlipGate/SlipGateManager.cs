@@ -3,9 +3,11 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// Slip Gate Station: punch the start pad in the lane -> 3 rounds of
-// telegraphed spar-arm attacks (plus round-3 weave bars) -> grade -> punch the
-// pad again. Fully local, VR-only. Every attack is resolved from the tracked
+// Slip Gate Station: punch the start pad in the lane -> calibration via the
+// StationPlayArea -> 3 rounds of telegraphed spar-arm attacks (plus round-3
+// weave bars) -> grade -> punch the pad again. Leaving the lane pauses the run;
+// resuming restarts the interrupted round's clock where it stopped, after a
+// fresh READY countdown. Fully local, VR-only. Every attack is resolved from the tracked
 // HMD position against a box volume: the head zone at an arm's hit moment, or
 // a weave bar's box while it passes. The head zone follows the head during the
 // READY countdown and is locked for the round, so player height and stance
@@ -24,6 +26,7 @@ public class SlipGateManager : UdonSharpBehaviour
     private const int STATE_READY = 1;
     private const int STATE_ROUND = 2;
     private const int STATE_RESULTS = 3;
+    private const int STATE_PAUSED = 4;
 
     [Header("Wiring")]
     public SlipGateArm leftArm;
@@ -31,6 +34,7 @@ public class SlipGateManager : UdonSharpBehaviour
     public SlipGateArm rightArm;
     public SlipGateWeaveBars weaveBars;
     public PunchTarget startPad;
+    public StationPlayArea playArea;
     public BoxCollider headZone;
     public Transform comfortButton;
     public TMP_Text comfortLabel;
@@ -50,11 +54,7 @@ public class SlipGateManager : UdonSharpBehaviour
     };
     public AudioClip[] telegraphClips = new AudioClip[3];
 
-    [Header("Lane (local space, player faces +z)")]
-    public float laneHalfWidth = 1f;
-    public float laneMinZ = -1f;
-    public float laneMaxZ = 3f;
-    public float laneExitGrace = 1.5f;
+    [Header("Lane")]
     public float comfortButtonRadius = 0.25f;
 
     [Header("Head zone")]
@@ -136,6 +136,8 @@ public class SlipGateManager : UdonSharpBehaviour
     private float roundEndsAt;
     private float nextAttackAt;
     private float restartArmedAt;
+    private float roundRemaining;
+    private bool resumeRound;
     private float currentWindow;
     private int lastType = -1;
     private int sameTypeRun;
@@ -143,7 +145,6 @@ public class SlipGateManager : UdonSharpBehaviour
 
     private Vector3 zoneCenter;
     private bool inLane;
-    private float offLaneSince = -1f;
     private bool onComfortButton;
     private bool comfortMode;
     private bool hasResults;
@@ -177,6 +178,8 @@ public class SlipGateManager : UdonSharpBehaviour
             startPad.hitEventReceiver = this;
             startPad.hitEventName = "OnStartPadHit";
         }
+        if (playArea != null) playArea.station = this;
+        else Debug.LogWarning("[SlipGate] No StationPlayArea wired; the station cannot start");
         if (headZone != null) zoneCenter = headZone.transform.position;
         ApplyZone();
         UpdateComfortLabel();
@@ -191,10 +194,10 @@ public class SlipGateManager : UdonSharpBehaviour
         bool vr = player.IsUserInVR();
         bool wasInLane = inLane;
 
-        UpdateLane(player, now);
+        inLane = playArea != null && playArea.IsInside();
         if (vr && inLane) UpdateComfortButton(player);
 
-        if ((state == STATE_READY || state == STATE_ROUND) && (!inLane || !vr))
+        if ((state == STATE_READY || state == STATE_ROUND) && !vr)
         {
             AbortRun();
         }
@@ -380,12 +383,38 @@ public class SlipGateManager : UdonSharpBehaviour
 
     public void OnStartPadHit()
     {
-        VRCPlayerApi player = Networking.LocalPlayer;
-        if (player == null || !player.IsUserInVR() || !inLane) return;
         if (startPad != null && startPad.LastPunchSpeed < minPadPunchSpeed) return;
+        if (Time.time < restartArmedAt) return;
+        if (playArea != null) playArea.RequestStart();
+    }
+
+    public void _OnAreaGameStart()
+    {
+        StartRun(Time.time);
+    }
+
+    public void _OnAreaGameResume()
+    {
+        if (state != STATE_PAUSED) return;
+        EnterReady(Time.time);
+    }
+
+    public void _OnAreaGamePause()
+    {
+        if (state != STATE_READY && state != STATE_ROUND) return;
         float now = Time.time;
-        if (now < restartArmedAt) return;
-        StartRun(now);
+        // attacks in flight are dropped unresolved: they count as neither dodge nor hit
+        StopHazards();
+        resumeRound = state == STATE_ROUND;
+        if (resumeRound) roundRemaining = Mathf.Max(0f, roundEndsAt - now);
+        state = STATE_PAUSED;
+        lastCall = "";
+        UpdateScoreboard();
+    }
+
+    public void _OnAreaGameAbort()
+    {
+        if (state == STATE_PAUSED) AbortRun();
     }
 
     private void StartRun(float now)
@@ -404,6 +433,7 @@ public class SlipGateManager : UdonSharpBehaviour
         lastType = -1;
         sameTypeRun = 0;
         currentWindow = windowStart;
+        resumeRound = false;
         lastCall = "";
         flashUntil = 0f;
         restartArmedAt = now + restartDebounce;
@@ -421,9 +451,18 @@ public class SlipGateManager : UdonSharpBehaviour
     private void BeginRound(float now)
     {
         state = STATE_ROUND;
-        roundHits = 0;
-        roundStartedAt = now;
-        roundEndsAt = now + roundDuration;
+        if (resumeRound)
+        {
+            resumeRound = false;
+            roundStartedAt = now - (roundDuration - roundRemaining);
+            roundEndsAt = now + roundRemaining;
+        }
+        else
+        {
+            roundHits = 0;
+            roundStartedAt = now;
+            roundEndsAt = now + roundDuration;
+        }
         nextAttackAt = now + firstAttackDelay;
         currentWindow = WindowAt(RunProgress(now));
         PlayFeedback(roundStartClip, 0.8f);
@@ -459,6 +498,7 @@ public class SlipGateManager : UdonSharpBehaviour
         hasResults = true;
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
+        if (playArea != null) playArea.NotifyGameOver();
         PlayFeedback(runEndClip, 1f);
         UpdateScoreboard();
         FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, clean rounds {4}, completed {5}",
@@ -469,7 +509,9 @@ public class SlipGateManager : UdonSharpBehaviour
     {
         StopHazards();
         state = STATE_IDLE;
+        resumeRound = false;
         lastCall = "";
+        if (playArea != null) playArea.NotifyGameOver();
         UpdateScoreboard();
     }
 
@@ -500,22 +542,6 @@ public class SlipGateManager : UdonSharpBehaviour
     private bool WeaveRoundActive()
     {
         return state == STATE_ROUND && round >= weaveFromRound && Time.time < roundEndsAt;
-    }
-
-    private void UpdateLane(VRCPlayerApi player, float now)
-    {
-        Vector3 local = transform.InverseTransformPoint(player.GetPosition());
-        bool inside = Mathf.Abs(local.x) <= laneHalfWidth && local.z >= laneMinZ && local.z <= laneMaxZ && Mathf.Abs(local.y) < 1.5f;
-        if (inside)
-        {
-            inLane = true;
-            offLaneSince = -1f;
-            return;
-        }
-        if (!inLane) return;
-        // a deep slip can swing the player capsule over the fence line for a moment
-        if (offLaneSince < 0f) offLaneSince = now;
-        if (now - offLaneSince >= laneExitGrace) inLane = false;
     }
 
     private void UpdateComfortButton(VRCPlayerApi player)
@@ -596,16 +622,20 @@ public class SlipGateManager : UdonSharpBehaviour
     private void UpdateScoreboard()
     {
         if (scoreboard == null) return;
+        string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            VRCPlayerApi p = Networking.LocalPlayer;
-            string prompt = inLane && p != null && !p.IsUserInVR() ? "VR ONLY" : "PUNCH START";
             string legend = string.Format("<color=#{0}>SLIP</color>  <color=#{1}>DUCK</color>  <color=#{2}>LEAN BACK</color>",
                 Hex(ATTACK_STRAIGHT), Hex(ATTACK_HOOK), Hex(ATTACK_UPPERCUT));
             string last = hasResults
                 ? string.Format("\nLAST  GRADE {0}  {1}/{2}  BEST STREAK {3}", lastGrade, lastDodges, lastDodges + lastHits, lastBestStreak)
                 : "";
-            scoreboard.text = "SLIP GATE\n" + legend + "\n" + prompt + last;
+            scoreboard.text = "SLIP GATE\n" + legend + "\n" + status + last;
+        }
+        else if (state == STATE_PAUSED)
+        {
+            scoreboard.text = string.Format("ROUND {0}/{1}\nHEARTS {2}\nDODGE {3}  HIT {4}  BEST {5}\n{6}",
+                round, roundCount, HeartBar(), dodges, hits, bestStreak, status);
         }
         else if (state == STATE_READY)
         {
@@ -624,8 +654,8 @@ public class SlipGateManager : UdonSharpBehaviour
         {
             int total = lastDodges + lastHits;
             string outcome = lastCompleted ? "RUN COMPLETE" : string.Format("DOWN IN ROUND {0}", round);
-            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nBEST STREAK {5}  CLEAN ROUNDS {6}\nPUNCH START TO RUN AGAIN",
-                lastGrade, outcome, lastDodges, total, lastDodgeRate * 100f, lastBestStreak, lastCleanRounds);
+            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nBEST STREAK {5}  CLEAN ROUNDS {6}\n{7}",
+                lastGrade, outcome, lastDodges, total, lastDodgeRate * 100f, lastBestStreak, lastCleanRounds, status);
         }
     }
 }

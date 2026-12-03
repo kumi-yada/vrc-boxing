@@ -3,9 +3,10 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// Combo Cutter Station: step on the mat -> guard calibration -> a fixed ladder
-// of called combos punched into one cyan zone on the Holo-Coach -> accuracy %
-// and C/B/A/S grade -> punch the restart pad. Fully local (no [UdonSynced]),
+// Combo Cutter Station: step into the play area -> punch the start pad -> guard
+// calibration (StationPlayArea) -> a fixed ladder of called combos punched into
+// one cyan zone on the Holo-Coach -> accuracy % and C/B/A/S grade. Leaving the
+// area pauses the run; resuming re-announces the interrupted combo. Fully local (no [UdonSynced]),
 // VR-only; hits arrive via the zone's PunchTarget hook through
 // ComboStationTarget.OnTargetHit. Timed phases are driven from Update against
 // phaseEndsAt so a stale delayed event can never fire into a newer run.
@@ -13,16 +14,18 @@ using VRC.SDKBase;
 public class ComboStationManager : UdonSharpBehaviour
 {
     private const int STATE_IDLE = 0;
-    private const int STATE_CALIBRATING = 1;
-    private const int STATE_ANNOUNCE = 2;
-    private const int STATE_STEP = 3;
-    private const int STATE_GAP = 4;
-    private const int STATE_BREAK = 5;
-    private const int STATE_LANDED = 6;
-    private const int STATE_RESULTS = 7;
+    private const int STATE_ANNOUNCE = 1;
+    private const int STATE_STEP = 2;
+    private const int STATE_GAP = 3;
+    private const int STATE_BREAK = 4;
+    private const int STATE_LANDED = 5;
+    private const int STATE_RESULTS = 6;
+    private const int STATE_PAUSED = 7;
 
     private const int PERFECT_POINTS = 100;
     private const int GOOD_POINTS = 50;
+
+    private const string IdleMarquee = "COMBO CUTTER\nPUNCH START";
 
     [Header("Wiring")]
     public ComboStationTarget zone;
@@ -31,18 +34,9 @@ public class ComboStationManager : UdonSharpBehaviour
     public ComboMarquee marquee;
     public ComboCuePlayer cues;
     public TMP_Text scoreboard;
-    public Transform matCenter;
+    public StationPlayArea playArea;
 
-    [Header("Mat")]
-    public float matRadius = 0.6f;
-    public float matExitRadius = 0.9f;
-    public float matExitGrace = 1.5f;
-
-    [Header("Guard calibration")]
-    public float calibrationDuration = 3f;
-    public float calibrationTolerance = 0.1f;
-    public float calibrationMaxMove = 0.2f;
-    public float guardMaxDrop = 0.6f;
+    [Header("Guard")]
     public float guardRadius = 0.15f;
 
     [Header("Ladder (J = jab, H = hook, U = uppercut)")]
@@ -89,22 +83,11 @@ public class ComboStationManager : UdonSharpBehaviour
     private int[][] comboTypes;
     private int comboCount;
 
-    private bool onMat;
-    private float offMatSince = -1f;
-    private bool vrWarned;
-
     private bool guardCaptured;
     private Vector3 guardL;
     private Vector3 guardR;
-    private Vector3 sampleL;
-    private Vector3 sampleR;
-    private int calSamples;
-    private Vector3 calSumL;
-    private Vector3 calSumR;
-    private float calStartedAt;
-    private Vector3 calRootStart;
-    private string calMessage = "";
     private bool outOfGuard;
+    private int lastAreaState = -1;
     private float lastGuardBob = -999f;
 
     private int comboIndex;
@@ -126,7 +109,9 @@ public class ComboStationManager : UdonSharpBehaviour
         WireTarget(restartPad);
         if (zone != null) zone.SetLit(false);
         if (restartPad != null) restartPad.SetLit(false);
-        if (marquee != null) marquee.Clear("STEP ON THE MAT");
+        if (marquee != null) marquee.Clear(IdleMarquee);
+        if (playArea != null) playArea.station = this;
+        else Debug.LogWarning("[ComboStation] No StationPlayArea wired; the station cannot start");
         UpdateScoreboard();
     }
 
@@ -184,45 +169,17 @@ public class ComboStationManager : UdonSharpBehaviour
             return;
         }
 
-        UpdateMat(player);
         float now = Time.time;
+        RefreshStartPad(now);
 
-        if (state == STATE_IDLE)
+        if (state == STATE_IDLE || state == STATE_RESULTS || state == STATE_PAUSED)
         {
-            if (!onMat)
-            {
-                if (vrWarned) { vrWarned = false; UpdateScoreboard(); }
-                return;
-            }
-            if (player.IsUserInVR())
-            {
-                BeginCalibration(player);
-            }
-            else if (!vrWarned)
-            {
-                vrWarned = true;
-                Cue(ComboCuePlayer.CUE_VR_ONLY);
-                UpdateScoreboard();
-            }
+            FollowAreaOnMarquee();
+            if (Time.frameCount % 6 == 0) UpdateScoreboard();
             return;
         }
+        lastAreaState = -1;
 
-        if (!onMat)
-        {
-            // results stay up after a finished run; an unfinished one is dropped unpublished
-            GoIdle();
-            return;
-        }
-
-        if (state == STATE_CALIBRATING) { TickCalibration(player); return; }
-
-        if (state == STATE_RESULTS)
-        {
-            ArmRestartPadWhenReady(now);
-            return;
-        }
-
-        ArmRestartPadWhenReady(now);
         TickGuard(player, now);
 
         if (state == STATE_ANNOUNCE)
@@ -260,109 +217,11 @@ public class ComboStationManager : UdonSharpBehaviour
         if (Time.frameCount % 6 == 0) UpdateScoreboard();
     }
 
-    private void UpdateMat(VRCPlayerApi player)
-    {
-        if (matCenter == null) { onMat = false; return; }
-        Vector3 d = player.GetPosition() - matCenter.position;
-        bool vertOk = Mathf.Abs(d.y) < 1f;
-        d.y = 0f;
-        float dist = d.magnitude;
-        if (!onMat)
-        {
-            onMat = vertOk && dist <= matRadius;
-            offMatSince = -1f;
-            return;
-        }
-        // lunging into a punch can swing the player capsule past the mat edge,
-        // so only a sustained exit counts as leaving
-        if (vertOk && dist <= matExitRadius)
-        {
-            offMatSince = -1f;
-            return;
-        }
-        if (offMatSince < 0f) offMatSince = Time.time;
-        if (Time.time - offMatSince >= matExitGrace) onMat = false;
-    }
-
-    private bool SampleGuard(VRCPlayerApi player)
-    {
-        Vector3 head = player.GetBonePosition(HumanBodyBones.Head);
-        Vector3 lh = player.GetBonePosition(HumanBodyBones.LeftHand);
-        Vector3 rh = player.GetBonePosition(HumanBodyBones.RightHand);
-        if (head == Vector3.zero || lh == Vector3.zero || rh == Vector3.zero) return false;
-        Quaternion inv = Quaternion.Inverse(player.GetRotation());
-        sampleL = inv * (lh - head);
-        sampleR = inv * (rh - head);
-        return true;
-    }
-
-    private void BeginCalibration(VRCPlayerApi player)
-    {
-        state = STATE_CALIBRATING;
-        guardCaptured = false;
-        if (zone != null) zone.SetLit(false);
-        if (restartPad != null) restartPad.SetLit(false);
-        Cue(ComboCuePlayer.CUE_CALIBRATE_START);
-        if (marquee != null) marquee.Clear("RAISE YOUR GUARD");
-        RestartCapture(player, "HOLD A RELAXED GUARD");
-    }
-
-    private void RestartCapture(VRCPlayerApi player, string message)
-    {
-        // only cue when a capture in progress was thrown away, so a dropped guard
-        // that fails every frame does not spam the retry sound
-        if (calSamples > 10) Cue(ComboCuePlayer.CUE_CALIBRATE_RETRY);
-        calSamples = 0;
-        calSumL = Vector3.zero;
-        calSumR = Vector3.zero;
-        calStartedAt = Time.time;
-        calRootStart = player.GetPosition();
-        calMessage = message;
-        UpdateScoreboard();
-    }
-
-    private void TickCalibration(VRCPlayerApi player)
-    {
-        if (!SampleGuard(player)) { RestartCapture(player, "TRACKING LOST"); return; }
-
-        Vector3 moved = player.GetPosition() - calRootStart;
-        moved.y = 0f;
-        if (moved.magnitude > calibrationMaxMove) { RestartCapture(player, "STAND STILL"); return; }
-        if (sampleL.y < -guardMaxDrop || sampleR.y < -guardMaxDrop) { RestartCapture(player, "RAISE YOUR GUARD"); return; }
-
-        if (calSamples >= 10)
-        {
-            Vector3 meanL = calSumL / calSamples;
-            Vector3 meanR = calSumR / calSamples;
-            if (Vector3.Distance(sampleL, meanL) > calibrationTolerance
-                || Vector3.Distance(sampleR, meanR) > calibrationTolerance)
-            {
-                RestartCapture(player, "HOLD STILL");
-                return;
-            }
-        }
-
-        calSumL += sampleL;
-        calSumR += sampleR;
-        calSamples++;
-
-        if (Time.time - calStartedAt >= calibrationDuration && calSamples >= 10)
-        {
-            guardL = calSumL / calSamples;
-            guardR = calSumR / calSamples;
-            guardCaptured = true;
-            Cue(ComboCuePlayer.CUE_CALIBRATE_DONE);
-            StartRun();
-            return;
-        }
-        if (Time.frameCount % 6 == 0) UpdateScoreboard();
-    }
-
     private void TickGuard(VRCPlayerApi player, float now)
     {
-        if (!guardCaptured || !SampleGuard(player)) return;
-        bool inGuard = Vector3.Distance(sampleL, guardL) <= guardRadius
-                    && Vector3.Distance(sampleR, guardR) <= guardRadius;
+        if (!guardCaptured || playArea == null || !playArea.SampleGuard(player)) return;
+        bool inGuard = Vector3.Distance(playArea.LastSampleLeft(), guardL) <= guardRadius
+                    && Vector3.Distance(playArea.LastSampleRight(), guardR) <= guardRadius;
         if (!inGuard) { outOfGuard = true; return; }
         if (!outOfGuard) return;
         outOfGuard = false;
@@ -370,6 +229,49 @@ public class ComboStationManager : UdonSharpBehaviour
         lastGuardBob = now;
         Cue(ComboCuePlayer.CUE_GUARD_READY);
         if (coach != null) coach.GuardBob();
+    }
+
+    private void RefreshStartPad(float now)
+    {
+        if (restartPad == null) return;
+        bool want = playArea != null && playArea.CanStart() && now >= restartArmedAt;
+        if (restartPad.IsLit() != want) restartPad.SetLit(want);
+    }
+
+    public void _OnAreaGameStart()
+    {
+        CaptureGuard();
+        StartRun();
+    }
+
+    public void _OnAreaGameResume()
+    {
+        if (state != STATE_PAUSED) return;
+        CaptureGuard();
+        outOfGuard = false;
+        // the interrupted combo is replayed from its first step without costing a try
+        comboTries--;
+        Announce();
+    }
+
+    public void _OnAreaGamePause()
+    {
+        if (state == STATE_IDLE || state == STATE_RESULTS || state == STATE_PAUSED) return;
+        state = STATE_PAUSED;
+        if (zone != null) zone.SetLit(false);
+        UpdateScoreboard();
+    }
+
+    public void _OnAreaGameAbort()
+    {
+        if (state == STATE_PAUSED) GoIdle();
+    }
+
+    private void CaptureGuard()
+    {
+        guardL = playArea.GuardLeft();
+        guardR = playArea.GuardRight();
+        guardCaptured = true;
     }
 
     private void StartRun()
@@ -382,8 +284,6 @@ public class ComboStationManager : UdonSharpBehaviour
         comboTries = 0;
         lastJudgement = "";
         outOfGuard = false;
-        restartArmedAt = Time.time + restartDebounce;
-        if (restartPad != null) restartPad.SetLit(false);
         if (comboCount == 0) { FinishRun(); return; }
         Announce();
     }
@@ -419,7 +319,7 @@ public class ComboStationManager : UdonSharpBehaviour
         VRCPlayerApi player = Networking.LocalPlayer;
         if (player == null || !player.IsUserInVR()) return;
 
-        if (target == restartPad) { HandleRestart(); return; }
+        if (target == restartPad) { HandleStartPad(); return; }
         if (target != zone || zone.punchTarget == null) return;
 
         float speed = zone.punchTarget.LastPunchSpeed;
@@ -525,38 +425,43 @@ public class ComboStationManager : UdonSharpBehaviour
         restartArmedAt = Time.time + restartDebounce;
         if (zone != null) zone.SetLit(false);
         if (restartPad != null) restartPad.SetLit(false);
+        if (playArea != null) playArea.NotifyGameOver();
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
-        if (marquee != null) marquee.Clear("GRADE " + lastGrade + "\nPUNCH RESTART");
+        if (marquee != null) marquee.Clear("GRADE " + lastGrade + "\nPUNCH START");
         UpdateScoreboard();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
             runCompleteTarget.SendCustomEvent(runCompleteEvent);
     }
 
-    private void HandleRestart()
+    private void HandleStartPad()
     {
-        if (state == STATE_IDLE || state == STATE_CALIBRATING) return;
         if (Time.time < restartArmedAt) return;
-        if (!guardCaptured) return;
+        if (playArea == null || !playArea.RequestStart()) return;
         Cue(ComboCuePlayer.CUE_RESTART);
         if (restartPad != null) restartPad.Flash(successColor, flashDuration);
-        StartRun();
     }
 
-    private void ArmRestartPadWhenReady(float now)
+    private void FollowAreaOnMarquee()
     {
-        if (restartPad == null || restartPad.IsLit() || now < restartArmedAt) return;
-        restartPad.SetLit(true);
+        if (playArea == null || marquee == null) return;
+        int areaState = playArea.GetState();
+        if (areaState == lastAreaState) return;
+        lastAreaState = areaState;
+        if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear("RAISE YOUR GUARD\nHOLD STILL");
+        else if (areaState == StationPlayArea.AREA_SETTLING) marquee.Clear("GET READY");
+        else if (state == STATE_PAUSED) marquee.Clear("PAUSED");
+        else if (state == STATE_RESULTS) marquee.Clear("GRADE " + lastGrade + "\nPUNCH START");
+        else marquee.Clear(IdleMarquee);
     }
 
     private void GoIdle()
     {
         state = STATE_IDLE;
         guardCaptured = false;
-        calSamples = 0;
-        vrWarned = false;
         if (zone != null) zone.SetLit(false);
         if (restartPad != null) restartPad.SetLit(false);
-        if (marquee != null) marquee.Clear("STEP ON THE MAT");
+        if (marquee != null) marquee.Clear(IdleMarquee);
+        if (playArea != null) playArea.NotifyGameOver();
         UpdateScoreboard();
     }
 
@@ -592,24 +497,21 @@ public class ComboStationManager : UdonSharpBehaviour
             ? string.Format("LAST  {0:0.0}%  GRADE {1}  BEST STREAK {2}", lastAccuracy, lastGrade, lastBestStreak)
             : "";
 
+        string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            VRCPlayerApi p = Networking.LocalPlayer;
-            if (onMat && p != null && !p.IsUserInVR())
-                scoreboard.text = "COMBO CUTTER\nVR ONLY\n" + results;
-            else
-                scoreboard.text = "COMBO CUTTER\nSTEP ON THE MAT\n" + results;
-        }
-        else if (state == STATE_CALIBRATING)
-        {
-            float left = Mathf.Max(0f, calibrationDuration - (Time.time - calStartedAt));
-            scoreboard.text = string.Format("GUARD CALIBRATION\n{0}\n{1:0.0}s", calMessage, left);
+            scoreboard.text = "COMBO CUTTER\n" + status + "\n" + results;
         }
         else if (state == STATE_RESULTS)
         {
             scoreboard.text = string.Format(
-                "ACCURACY {0:0.0}%\nGRADE {1}\nPOINTS {2} / {3}  BEST STREAK {4}\nPUNCH RESTART",
-                lastAccuracy, lastGrade, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak);
+                "ACCURACY {0:0.0}%\nGRADE {1}\nPOINTS {2} / {3}  BEST STREAK {4}\n{5}",
+                lastAccuracy, lastGrade, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak, status);
+        }
+        else if (state == STATE_PAUSED)
+        {
+            scoreboard.text = string.Format("COMBO {0}/{1}  ACCURACY {2:0.0}%\n{3}",
+                comboIndex + 1, comboCount, AccuracyPercent(runPoints, runPunches), status);
         }
         else
         {

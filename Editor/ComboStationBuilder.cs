@@ -97,7 +97,7 @@ public static class ComboStationBuilder
             audio.rolloffMode = AudioRolloffMode.Linear;
             WireCues(cues, audio);
 
-            GameObject mat = Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform,
+            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform,
                 new Vector3(0f, 0.005f, 0f), Vector3.zero, new Vector3(1.2f, 0.005f, 1.2f), matMat, false);
 
             Primitive(PrimitiveType.Cylinder, "ProjectorDisc", root.transform,
@@ -133,13 +133,13 @@ public static class ComboStationBuilder
                 gloveL.GetComponent<Renderer>(), gloveR.GetComponent<Renderer>(),
             };
 
-            GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(0f, 1.3f, -0.17f), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
+            GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(0f, StationPlayArea.PUNCH_HEIGHT, -0.17f), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
             ComboStationTarget zone = PunchableTarget(zoneGo, manager);
 
             GameObject padGo = Primitive(PrimitiveType.Cylinder, "RestartPad", root.transform, new Vector3(0.85f, 1.1f, 0.45f), new Vector3(90f, 62f, 0f), new Vector3(0.28f, 0.03f, 0.28f), padMat, true);
             ComboStationTarget pad = PunchableTarget(padGo, manager);
             pad.isRestartPad = true;
-            Text("RestartLabel", root.transform, new Vector3(0.85f, 1.33f, 0.45f), new Vector3(0f, 62f, 0f), "RESTART", 0.6f, new Vector2(0.6f, 0.15f));
+            Text("RestartLabel", root.transform, new Vector3(0.85f, 1.33f, 0.45f), new Vector3(0f, 62f, 0f), "START", 0.6f, new Vector2(0.6f, 0.15f));
 
             GameObject marqueeGo = new GameObject("Marquee");
             marqueeGo.transform.SetParent(root.transform, false);
@@ -177,7 +177,7 @@ public static class ComboStationBuilder
             manager.marquee = marquee;
             manager.cues = cues;
             manager.scoreboard = scoreboard;
-            manager.matCenter = mat.transform;
+            manager.playArea = StationPlayAreaInstaller.Install(root.transform, Vector3.zero, StationPlayAreaInstaller.ComboAreaSize);
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }

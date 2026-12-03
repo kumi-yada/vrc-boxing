@@ -5,7 +5,8 @@ using VRC.SDKBase;
 
 // Reaction Station (Punch-a-Lite): 9 pads on an arc light up one at a time and
 // stay lit until punched. A 60 s run scores each hit by reaction time and ends
-// with score / hits / avg + fastest reaction / letter grade. Fully local to
+// with score / hits / avg + fastest reaction / letter grade. Starting, the
+// calibration and pausing on leaving go through the StationPlayArea. Fully local to
 // each player (no [UdonSynced] fields, no network traffic), exactly how
 // PunchTarget already works; hits arrive via the PunchTarget hit hook routed
 // through ReactionStationPad.OnPadHit.
@@ -15,11 +16,13 @@ public class ReactionStationManager : UdonSharpBehaviour
     private const int STATE_IDLE = 0;
     private const int STATE_READY = 1;
     private const int STATE_RUNNING = 2;
+    private const int STATE_PAUSED = 3;
 
     [Header("Wiring")]
     public ReactionStationPad[] pads;       // the 9 arc pads, in arc order
     public ReactionStationPad startPad;     // punching this in Idle starts a run
     public TMP_Text hud;                    // debug HUD
+    public StationPlayArea playArea;
 
     [Header("Run tuning")]
     public float runDuration = 60f;         // s
@@ -60,6 +63,7 @@ public class ReactionStationManager : UdonSharpBehaviour
     private float readyEndTime;
     private float nextPadAt;
     private float runEndTime;
+    private float runRemaining;
     private int activePad = -1;
     private float lastAcceptedHitTime = -999f;
     private int runScore;
@@ -87,17 +91,20 @@ public class ReactionStationManager : UdonSharpBehaviour
                 pads[i].SetLit(false);
             }
         }
-        if (startPad != null)
-        {
-            if (startPad.manager == null) startPad.manager = this;
-            startPad.SetLit(true);
-        }
+        if (startPad != null && startPad.manager == null) startPad.manager = this;
+        if (playArea != null) playArea.station = this;
+        else Debug.LogWarning("[ReactionStation] No StationPlayArea wired; the station cannot start");
         UpdateHud();
     }
 
     void Update()
     {
-        if (state == STATE_IDLE) return;
+        RefreshStartPad();
+        if (state == STATE_IDLE || state == STATE_PAUSED)
+        {
+            if (Time.frameCount % 6 == 0) UpdateHud();
+            return;
+        }
         // local player gone mid-run: silently abort, no results published
         if (Networking.LocalPlayer == null) { AbortRun(); return; }
         if (state == STATE_RUNNING)
@@ -109,15 +116,47 @@ public class ReactionStationManager : UdonSharpBehaviour
         }
     }
 
-    public bool IsStationBusy() { return state != STATE_IDLE; }
+    private void RefreshStartPad()
+    {
+        if (startPad == null) return;
+        bool want = playArea != null && playArea.CanStart();
+        if (startPad.IsLit() != want) startPad.SetLit(want);
+    }
+
+    public void _OnAreaGameStart()
+    {
+        if (pads == null || pads.Length == 0) { playArea.NotifyGameOver(); return; }
+        StartRun();
+    }
+
+    public void _OnAreaGameResume()
+    {
+        if (state != STATE_PAUSED) return;
+        EnterReady();
+    }
+
+    public void _OnAreaGamePause()
+    {
+        if (state != STATE_READY && state != STATE_RUNNING) return;
+        if (state == STATE_RUNNING) runRemaining = Mathf.Max(0f, runEndTime - Time.time);
+        if (activePad >= 0 && pads[activePad] != null) pads[activePad].SetLit(false);
+        activePad = -1;
+        state = STATE_PAUSED;
+        UpdateHud();
+    }
+
+    public void _OnAreaGameAbort()
+    {
+        if (state == STATE_PAUSED) AbortRun();
+    }
 
     // Entry point for every pad hit (routed from ReactionStationPad.OnPadHit).
     public void HandlePadHit(ReactionStationPad pad)
     {
         if (pad == null) return;
-        if (state == STATE_IDLE)
+        if (state == STATE_IDLE || state == STATE_PAUSED)
         {
-            if (pad.isStartPad) TryStartRun();
+            if (pad.isStartPad && playArea != null) playArea.RequestStart();
             return;
         }
         if (state != STATE_RUNNING) return;          // READY phase: ignore
@@ -147,17 +186,9 @@ public class ReactionStationManager : UdonSharpBehaviour
         SendCustomEventDelayedSeconds("_ActivateNextPad", nextPadDelay);
     }
 
-    private void TryStartRun()
-    {
-        VRCPlayerApi player = Networking.LocalPlayer;
-        if (player == null || !player.IsUserInVR()) return;  // desktop players are not playable
-        if (pads == null || pads.Length == 0) return;
-        StartRun();
-    }
-
     private void StartRun()
     {
-        state = STATE_READY;
+        runRemaining = runDuration;
         runScore = 0;
         runHits = 0;
         runReactionSum = 0f;
@@ -166,23 +197,29 @@ public class ReactionStationManager : UdonSharpBehaviour
         lastAcceptedHitTime = -999f;
         recentHead = 0;
         recentCount = 0;
+        EnterReady();
+    }
+
+    private void EnterReady()
+    {
+        state = STATE_READY;
+        activePad = -1;
         readyEndTime = Time.time + readyDuration;
         if (pads != null)
             for (int i = 0; i < pads.Length; i++)
                 if (pads[i] != null) pads[i].SetLit(false);
-        if (startPad != null) startPad.SetLit(false);
         SendCustomEventDelayedSeconds("_BeginRun", readyDuration);
         UpdateHud();
     }
 
-    // delayed by readyDuration from StartRun; the timestamp guard rejects stale
-    // events from an aborted previous run
+    // delayed by readyDuration from EnterReady; the timestamp guard rejects stale
+    // events from an aborted or paused earlier READY phase
     public void _BeginRun()
     {
         if (state != STATE_READY) return;
         if (Time.time < readyEndTime - 0.001f) return;
         state = STATE_RUNNING;
-        runEndTime = Time.time + runDuration;
+        runEndTime = Time.time + runRemaining;
         ActivateNextPad();
         UpdateHud();
     }
@@ -257,7 +294,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         lastGrade = GradeFor(lastAvgReaction, runHits);
         hasResults = true;
         state = STATE_IDLE;   // instantly back to Idle; START can be re-punched
-        if (startPad != null) startPad.SetLit(true);
+        if (playArea != null) playArea.NotifyGameOver();
         FireEvent(runCompleteTarget, runCompleteEvent);
         UpdateHud();
     }
@@ -269,7 +306,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         if (pads != null)
             for (int i = 0; i < pads.Length; i++)
                 if (pads[i] != null) pads[i].SetLit(false);
-        if (startPad != null) startPad.SetLit(true);
+        if (playArea != null) playArea.NotifyGameOver();
         UpdateHud();
     }
 
@@ -303,14 +340,19 @@ public class ReactionStationManager : UdonSharpBehaviour
     private void UpdateHud()
     {
         if (hud == null) return;
+        string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
             if (hasResults)
                 hud.text = string.Format(
-                    "SCORE {0}  HITS {1}\nAVG {2:0.000}s  BEST {3:0.000}s  GRADE {4}\nPUNCH START",
-                    lastScore, lastHits, lastAvgReaction, lastFastestReaction, lastGrade);
+                    "SCORE {0}  HITS {1}\nAVG {2:0.000}s  BEST {3:0.000}s  GRADE {4}\n{5}",
+                    lastScore, lastHits, lastAvgReaction, lastFastestReaction, lastGrade, status);
             else
-                hud.text = "PUNCH START";
+                hud.text = status;
+        }
+        else if (state == STATE_PAUSED)
+        {
+            hud.text = string.Format("TIME {0:0.0}  SCORE {1}  HITS {2}\n{3}", runRemaining, runScore, runHits, status);
         }
         else if (state == STATE_READY)
         {

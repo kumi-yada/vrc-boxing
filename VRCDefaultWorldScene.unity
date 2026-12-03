@@ -694,12 +694,6 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 168011293}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &168011304 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 151673595736421389, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
-    type: 3}
-  m_PrefabInstance: {fileID: 168011293}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &358170787
 GameObject:
   m_ObjectHideFlags: 0
@@ -1081,7 +1075,7 @@ MonoBehaviour:
   SynchronizePosition: 0
   AllowCollisionOwnershipTransfer: 0
   Reliable: 0
-  _syncMethod: 0
+  _syncMethod: 2
   serializedProgramAsset: {fileID: 11400000, guid: 271245db55b93665d94f5edd596bfd15,
     type: 2}
   programSource: {fileID: 11400000, guid: ae32f36f4006ca26c908da83d65d6f06, type: 2}
@@ -1631,6 +1625,12 @@ MonoBehaviour:
   m_Script: {fileID: 1658641376, guid: 661092b4961be7145bfbe56e1e62337b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!1 &1318197808 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7487995769159939470, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+    type: 3}
+  m_PrefabInstance: {fileID: 168011293}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1404324687
 GameObject:
   m_ObjectHideFlags: 0
@@ -3279,26 +3279,26 @@ MonoBehaviour:
   DynamicPrefabs:
   - {fileID: 2137691443806681566, guid: 81d0c19dc221c6817a595585c34c7212, type: 3}
   DynamicMaterials:
-  - {fileID: 2100000, guid: 9c5740da0ac7d7731b9a45978897139b, type: 2}
-  - {fileID: 2100000, guid: c06b38bfd6ad4acc8b85915df68f61bb, type: 2}
-  - {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  - {fileID: 2100000, guid: a2c7be6aaa8ac2b38ad1d75ddff4dffb, type: 2}
-  - {fileID: 2100000, guid: ead9cbe77a5bea9939751b9adedd293b, type: 2}
-  - {fileID: 2100000, guid: d0e51b41089e85ff1ae4f7065c746a8f, type: 2}
-  - {fileID: 2100000, guid: c6770975d5b29ee3c8dd312b21e00cc2, type: 2}
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 2100000, guid: feefaf3cfc095fbafbc04fe636707c44, type: 2}
-  - {fileID: -4565884009001823619, guid: 47fec1668dda8912f9e8b7e2f7deb097, type: 3}
-  - {fileID: 2100000, guid: 39096a66a192df1e888c0a7952b2a904, type: 2}
-  - {fileID: -840037777384891287, guid: 47fec1668dda8912f9e8b7e2f7deb097, type: 3}
   - {fileID: 2100000, guid: ce9d011d9af475be793bdf4eeb5669ac, type: 2}
   - {fileID: 2100000, guid: e981f8bd77e9893699ce162bac7deaa4, type: 2}
+  - {fileID: 2100000, guid: c06b38bfd6ad4acc8b85915df68f61bb, type: 2}
   - {fileID: 2100000, guid: d6533200a25626194a1b63cd2ab66691, type: 2}
+  - {fileID: 2100000, guid: 9c5740da0ac7d7731b9a45978897139b, type: 2}
+  - {fileID: 2100000, guid: d0e51b41089e85ff1ae4f7065c746a8f, type: 2}
   - {fileID: 2100000, guid: 20e94cfb805cfd51a89ab474560d7f77, type: 2}
   - {fileID: 2100000, guid: 780e1c9bffa3fcccea861a05a236f552, type: 2}
+  - {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   - {fileID: 2100000, guid: ac093700560e15c138defe52739ca9c9, type: 2}
+  - {fileID: 2100000, guid: c6770975d5b29ee3c8dd312b21e00cc2, type: 2}
   - {fileID: 2100000, guid: fc8efe84b6abba08380b1d759e1a6ec8, type: 2}
+  - {fileID: 2100000, guid: ead9cbe77a5bea9939751b9adedd293b, type: 2}
+  - {fileID: 2100000, guid: a2c7be6aaa8ac2b38ad1d75ddff4dffb, type: 2}
   - {fileID: 2100000, guid: e3f5cff357407317db8284d6ea3ff84b, type: 2}
+  - {fileID: -4565884009001823619, guid: 47fec1668dda8912f9e8b7e2f7deb097, type: 3}
+  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: -840037777384891287, guid: 47fec1668dda8912f9e8b7e2f7deb097, type: 3}
+  - {fileID: 2100000, guid: 39096a66a192df1e888c0a7952b2a904, type: 2}
   - {fileID: 2100000, guid: 9b2648f438b9154c79eb6109c46fde23, type: 2}
   LightMapsNear: []
   LightMapsFar: []
@@ -3477,11 +3477,6 @@ MonoBehaviour:
     ID: 39
     SerializedTypeNames:
     - VRC.SDK3.Components.VRCPlayerObject
-  - gameObject: {fileID: 168011304}
-    ID: 40
-    SerializedTypeNames:
-    - VRC.Udon.UdonBehaviour
-    - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 168011303}
     ID: 41
     SerializedTypeNames:
@@ -3519,6 +3514,15 @@ MonoBehaviour:
     - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 930217490}
     ID: 49
+    SerializedTypeNames:
+    - VRC.Udon.UdonBehaviour
+  - gameObject: {fileID: 1318197808}
+    ID: 50
+    SerializedTypeNames:
+    - VRC.Udon.UdonBehaviour
+    - VRC.Udon.UdonBehaviour
+  - gameObject: {fileID: 744671095}
+    ID: 51
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
   portraitCameraPositionOffset: {x: 0, y: 0, z: 0}
