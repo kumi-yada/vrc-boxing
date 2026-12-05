@@ -150,7 +150,7 @@ public class PunchDetector : UdonSharpBehaviour
                 PunchType type = PunchClassifier.Classify(travelWin, head, p);
                 target.latched[h] = true;
                 target.cooldownUntil[h] = now + hitCooldown;
-                target.NotifyPunchHit(player, h == 0, type, speed);
+                target.NotifyPunchHit(player, h == 0, type, speed, p, dir);
                 break;
             }
         }

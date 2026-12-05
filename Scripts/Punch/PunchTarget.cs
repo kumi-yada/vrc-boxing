@@ -19,6 +19,8 @@ public class PunchTarget : UdonSharpBehaviour
     [HideInInspector] public PunchType LastPunchType = PunchType.None; // set just before the hook fires
     [HideInInspector] public float LastPunchSpeed = 0f;
     [HideInInspector] public bool LastPunchWasLeft = false;
+    [HideInInspector] public Vector3 LastHitPoint;
+    [HideInInspector] public Vector3 LastPunchDirection;
 
     // per-hand latch/cooldown, driven by PunchDetector; one swing = one hit on this target
     [HideInInspector] public bool[] latched = new bool[2];
@@ -48,11 +50,13 @@ public class PunchTarget : UdonSharpBehaviour
     public Collider GetHitCollider() { return hitCollider; }
 
     // Called by PunchDetector when a swing connects with this target.
-    public void NotifyPunchHit(VRCPlayerApi player, bool isLeft, PunchType type, float speed)
+    public void NotifyPunchHit(VRCPlayerApi player, bool isLeft, PunchType type, float speed, Vector3 hitPoint, Vector3 direction)
     {
         LastPunchType = type;
         LastPunchSpeed = speed;
         LastPunchWasLeft = isLeft;
+        LastHitPoint = hitPoint;
+        LastPunchDirection = direction;
         if (hitEventReceiver != null && !string.IsNullOrEmpty(hitEventName))
             hitEventReceiver.SendCustomEvent(hitEventName);
         player.PlayHapticEventInHand(
