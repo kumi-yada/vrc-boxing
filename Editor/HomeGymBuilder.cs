@@ -16,7 +16,7 @@ using VRC.Udon;
 //    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
 //  - WorkoutArea.prefab: trigger volume in which players may open their exercise menu.
 //  - ExerciseHud.prefab: head-locked, always-on-top gauge showing head height against the thresholds.
-//  - ExerciseMenu.prefab: the "Wrap Deck" hand menu of physical push pads worn above the off-hand wrist.
+//  - ExerciseMenu.prefab: the holographic hand menu projected above the off-hand wrist.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -31,7 +31,6 @@ public static class HomeGymBuilder
     private const string HudTextMaterialPath = Root + "/HudTextOverlay.mat";
     private const string OverlayMaterialPath = "Assets/Shared/Notification/AlwaysOnTopUI.mat";
     private const string MaterialsRoot = Root + "/Materials";
-    private const string LeatherMaterialPath = Root + "/Models/Leather.mat";
     private const string RepSoundPath = Root + "/Sounds/pickupCoin.wav";
     private const string ClickSoundPath = Root + "/Sounds/Press.mp3";
     private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
@@ -195,43 +194,49 @@ public static class HomeGymBuilder
         }
     }
 
-    // ── Wrap Deck hand menu ─────────────────────────────────────────
-    // Deck space: origin at the bottom edge (the wrist cuff), +y up, the pads face the player along -z.
-    private const float DeckWidth = 0.24f;
-    private const float DeckHeight = 0.22f;
-    private const float TuneWidth = 0.15f;
-    private const float PadRestHeight = 0.012f;
-    private const float PadTravel = 0.008f;
+    // ── Holographic hand menu ───────────────────────────────────────
+    // Panel space is a world-space canvas in millimetres: origin at the bottom edge (the emitter above the wrist),
+    // +y up, the buttons face the player along -z.
+    private const float Mm = 0.001f;
+    private const float PanelWidth = 240f;
+    private const float PanelHeight = 220f;
+    private const float TuneWidth = 150f;
+    private const float PadRestHeight = 0.008f;
+    private const float PadTravel = 0.007f;
+    private const float PanelSliceScale = 2.5f;
+    private const float PadSliceScale = 5f;
 
-    private static readonly Color PlateColor = new Color(0.08f, 0.085f, 0.1f, 1f);
-    private static readonly Color TrimColor = new Color(0.95f, 0.72f, 0.25f, 1f);
-    private static readonly Color TapeColor = new Color(0.9f, 0.88f, 0.82f, 1f);
-    private static readonly Color RedPadColor = new Color(0.72f, 0.08f, 0.08f, 1f);
-    private static readonly Color DarkPadColor = new Color(0.17f, 0.18f, 0.21f, 1f);
-    private static readonly Color GlowColor = new Color(1f, 0.75f, 0.25f, 1f);
-    private static readonly Color InkColor = new Color(0.12f, 0.12f, 0.14f, 1f);
-    private static readonly Color TextColor = new Color(1f, 1f, 1f, 0.95f);
-    private static readonly Color DimTextColor = new Color(1f, 1f, 1f, 0.6f);
+    private static readonly Color Cyan = new Color(0.3f, 0.9f, 1f, 1f);
+    private static readonly Color PanelColor = new Color(0.015f, 0.06f, 0.1f, 0.78f);
+    private static readonly Color TextColor = new Color(0.86f, 0.97f, 1f, 1f);
+    private static readonly Color DimTextColor = new Color(0.3f, 0.9f, 1f, 0.6f);
+    private static readonly Color AccentTextColor = new Color(0.5f, 0.95f, 1f, 1f);
+    private static readonly Color GoColor = new Color(0.3f, 1f, 0.65f, 1f);
+    private static readonly Color StopColor = new Color(1f, 0.32f, 0.42f, 1f);
 
-    private class DeckKit
+    private class HoloKit
     {
         public TMP_FontAsset Font;
-        public Material Plate, Trim, Tape, RedPad, DarkPad;
+        public Material Text, Panel, Glow;
+        public Sprite Fill, Frame, Grid, Ring, Beam;
     }
 
     private static void BuildMenuPrefab()
     {
-        DeckKit kit = new DeckKit
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
+        if (font == null) throw new Exception("Missing " + FontPath);
+        HoloKit kit = new HoloKit
         {
-            Font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath),
-            Plate = GetDeckMaterial("MenuPlate", PlateColor, false, 0.45f),
-            Trim = GetDeckMaterial("MenuTrim", TrimColor, false, 0.7f),
-            Tape = GetDeckMaterial("MenuTape", TapeColor, true, 0.15f),
-            RedPad = GetDeckMaterial("MenuPadRed", RedPadColor, true, 0.35f),
-            DarkPad = GetDeckMaterial("MenuPadDark", DarkPadColor, true, 0.35f),
+            Font = font,
+            Text = GetHoloTextMaterial(font),
+            Panel = GetHoloMaterial("HoloPanel", false),
+            Glow = GetHoloMaterial("HoloGlow", true),
+            Fill = GetSprite("HoloFill", 64, (x, y) => Mathf.Clamp01(Chamfer(x, y, 64f, 14f) + 0.5f), new Vector4(20, 20, 20, 20), false),
+            Frame = GetSprite("HoloFrame", 64, FrameAlpha, new Vector4(20, 20, 20, 20), false),
+            Grid = GetSprite("HoloGrid", 32, GridAlpha, Vector4.zero, true),
+            Ring = GetSprite("HoloRing", 256, RingAlpha, Vector4.zero, false),
+            Beam = GetSprite("HoloBeam", 64, BeamAlpha, Vector4.zero, false),
         };
-        if (kit.Font == null) throw new Exception("Missing " + FontPath);
-        kit.Trim.SetColor("_EmissionColor", TrimColor * 0.4f);
 
         GameObject root = new GameObject("ExerciseMenu");
         try
@@ -239,64 +244,88 @@ public static class HomeGymBuilder
             AudioSource repSound = AddAudio(root.transform, "RepSound", RepSoundPath, 0.6f);
             AudioSource clickSound = AddAudio(root.transform, "ClickSound", ClickSoundPath, 0.5f);
 
-            Transform tape = NewBox("Tape", root.transform, Vector3.zero, Vector3.one, kit.Tape);
-            tape.gameObject.SetActive(false);
+            RectTransform beam = NewWorldCanvas("Beam", root.transform, Vector2.one, new Vector2(0.5f, 0.5f), 1f);
+            AddImage(Stretch(NewUi("Glow", beam)), kit.Glow, WithAlpha(Cyan, 0.45f)).sprite = kit.Beam;
+            beam.gameObject.SetActive(false);
 
             Transform deck = NewChild("Deck", root.transform, Vector3.zero);
             Transform body = NewChild("Body", deck, Vector3.zero);
-            NewBox("Plate", body, new Vector3(0f, DeckHeight * 0.5f, 0.004f), new Vector3(DeckWidth, DeckHeight, 0.008f), kit.Plate);
-            NewBox("Cuff", body, new Vector3(0f, 0.008f, 0.001f), new Vector3(DeckWidth + 0.012f, 0.016f, 0.016f), kit.Tape);
-            NewBox("Trim", body, new Vector3(0f, DeckHeight - 0.0015f, -0.001f), new Vector3(DeckWidth, 0.003f, 0.01f), kit.Trim);
+            RectTransform panel = NewWorldCanvas("Panel", body, new Vector2(PanelWidth, PanelHeight), new Vector2(0.5f, 0f), Mm);
+            AddPanelChrome(kit, panel);
 
-            float tabY = DeckHeight - 0.024f;
-            MenuPad trainTab = NewPad(kit, body, "TrainTab", new Vector2(-0.0575f, tabY), new Vector2(0.105f, 0.03f), kit.Tape, TapeColor, InkColor, "TRAIN", 0.13f, "_OnTrainTab", 0);
-            MenuPad settingsTab = NewPad(kit, body, "SettingsTab", new Vector2(0.0575f, tabY), new Vector2(0.105f, 0.03f), kit.Tape, TapeColor, InkColor, "SETTINGS", 0.13f, "_OnSettingsTab", 0);
-            TextMeshPro header = NewText(kit, body, "Header", new Vector2(0f, DeckHeight - 0.058f), new Vector2(DeckWidth - 0.02f, 0.022f), 0.15f, TrimColor, TextAlignmentOptions.Center);
+            Place(AddImage(NewUi("Emitter", panel), kit.Glow, Cyan).rectTransform, 0f, -3f, 64f, 1.6f);
+            Place(AddImage(NewUi("EmitterHalo", panel), kit.Glow, WithAlpha(Cyan, 0.25f)).rectTransform, 0f, -3f, 110f, 0.8f);
+
+            const float tabY = 196f;
+            MenuPad trainTab = NewPad(kit, panel, "TrainTab", -57.5f, tabY, 105f, 28f, Cyan, "TRAIN", 12f, "_OnTrainTab", 0);
+            MenuPad settingsTab = NewPad(kit, panel, "SettingsTab", 57.5f, tabY, 105f, 28f, Cyan, "SETTINGS", 12f, "_OnSettingsTab", 0);
+
+            TextMeshProUGUI header = AddLabel(kit, Place(NewUi("Header", panel), 0f, 166f, 200f, 18f), 15f, AccentTextColor, TextAlignmentOptions.Center);
             header.fontStyle = FontStyles.Bold;
+            header.characterSpacing = 12f;
+            AddDivider(kit, panel, 152f, PanelWidth - 24f);
 
-            Transform listPage = NewChild("ListPage", body, Vector3.zero);
+            TextMeshProUGUI footer = AddLabel(kit, Place(NewUi("Footer", panel), -50f, 11f, 120f, 7f), 6f, DimTextColor, TextAlignmentOptions.Left);
+            footer.characterSpacing = 8f;
+            footer.text = "HOMEGYM // HAND LINK";
+            for (int i = 0; i < 5; i++)
+            {
+                Place(AddImage(NewUi("Pip" + i, panel), kit.Glow, WithAlpha(Cyan, 0.9f - i * 0.17f)).rectTransform, 70f + i * 7f, 11f, 4f, 4f);
+            }
+
+            RectTransform listPage = Stretch(NewUi("ListPage", panel));
             MenuPad[] listPads = new MenuPad[6];
             for (int i = 0; i < listPads.Length; i++)
             {
-                Vector2 pos = new Vector2(i % 2 == 0 ? -0.0575f : 0.0575f, 0.125f - (i / 2) * 0.04f);
-                listPads[i] = NewPad(kit, listPage, "Slot" + i, pos, new Vector2(0.105f, 0.032f), kit.DarkPad, DarkPadColor, TextColor, "", 0.12f, "_OnListPad", i);
+                float x = i % 2 == 0 ? -57.5f : 57.5f;
+                float y = 125f - (i / 2) * 40f;
+                listPads[i] = NewPad(kit, listPage, "Slot" + i, x, y, 105f, 32f, Cyan, "", 12f, "_OnListPad", i);
             }
 
-            Transform sessionPage = NewChild("SessionPage", body, Vector3.zero);
-            TextMeshPro count = NewText(kit, sessionPage, "Count", new Vector2(-0.05f, 0.112f), new Vector2(0.12f, 0.05f), 0.45f, TextColor, TextAlignmentOptions.Center);
+            RectTransform sessionPage = Stretch(NewUi("SessionPage", panel));
+            Image ring = AddImage(Place(NewUi("Ring", sessionPage), -50f, 103f, 78f, 78f), kit.Glow, WithAlpha(Cyan, 0.55f));
+            ring.sprite = kit.Ring;
+            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", sessionPage), -50f, 108f, 64f, 40f), 40f, TextColor, TextAlignmentOptions.Center);
             count.fontStyle = FontStyles.Bold;
-            TextMeshPro unit = NewText(kit, sessionPage, "Unit", new Vector2(-0.05f, 0.08f), new Vector2(0.12f, 0.012f), 0.08f, DimTextColor, TextAlignmentOptions.Center);
-            TextMeshPro best = NewText(kit, sessionPage, "Best", new Vector2(0.06f, 0.12f), new Vector2(0.1f, 0.016f), 0.1f, TrimColor, TextAlignmentOptions.Center);
-            TextMeshPro status = NewText(kit, sessionPage, "Status", new Vector2(0.06f, 0.092f), new Vector2(0.1f, 0.03f), 0.075f, DimTextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", sessionPage), -50f, 84f, 50f, 9f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            unit.characterSpacing = 10f;
+            TextMeshProUGUI best = AddLabel(kit, Place(NewUi("Best", sessionPage), 58f, 124f, 104f, 14f), 11f, AccentTextColor, TextAlignmentOptions.Left);
+            best.fontStyle = FontStyles.Bold;
+            best.characterSpacing = 6f;
+            Place(AddImage(NewUi("BestRule", sessionPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, 58f, 114f, 104f, 0.6f);
+            TextMeshProUGUI status = AddLabel(kit, Place(NewUi("Status", sessionPage), 58f, 96f, 104f, 28f), 8f, TextColor, TextAlignmentOptions.TopLeft);
             status.enableWordWrapping = true;
-            MenuPad start = NewPad(kit, sessionPage, "Start", new Vector2(-0.0575f, 0.04f), new Vector2(0.105f, 0.034f), kit.RedPad, RedPadColor, TextColor, "START", 0.14f, "_OnStart", 0);
-            MenuPad back = NewPad(kit, sessionPage, "Back", new Vector2(0.0575f, 0.04f), new Vector2(0.105f, 0.034f), kit.DarkPad, DarkPadColor, TextColor, "< BACK", 0.12f, "_OnBack", 0);
-            MenuPad finish = NewPad(kit, sessionPage, "Finish", new Vector2(0f, 0.04f), new Vector2(0.15f, 0.034f), kit.RedPad, RedPadColor, TextColor, "FINISH", 0.14f, "_OnFinish", 0);
+            MenuPad start = NewPad(kit, sessionPage, "Start", -57.5f, 40f, 105f, 34f, GoColor, "START", 14f, "_OnStart", 0);
+            MenuPad back = NewPad(kit, sessionPage, "Back", 57.5f, 40f, 105f, 34f, Cyan, "< BACK", 12f, "_OnBack", 0);
+            MenuPad finish = NewPad(kit, sessionPage, "Finish", 0f, 40f, 150f, 34f, StopColor, "FINISH", 14f, "_OnFinish", 0);
 
-            Transform settingsPage = NewChild("SettingsPage", body, Vector3.zero);
+            RectTransform settingsPage = Stretch(NewUi("SettingsPage", panel));
             string[] settingNames = { "Menu hand", "Exercise HUD", "Rep sound", "Haptics", "Wrist tuck" };
             MenuPad[] settingPads = new MenuPad[settingNames.Length];
             for (int i = 0; i < settingNames.Length; i++)
             {
-                float y = 0.13f - i * 0.027f;
-                NewText(kit, settingsPage, "Label" + i, new Vector2(-0.045f, y), new Vector2(0.13f, 0.02f), 0.11f, TextColor, TextAlignmentOptions.Left).text = settingNames[i];
-                settingPads[i] = NewPad(kit, settingsPage, "Setting" + i, new Vector2(0.07f, y), new Vector2(0.07f, 0.022f), kit.DarkPad, DarkPadColor, TextColor, "", 0.1f, "_OnSettingPad", i);
+                float y = 135f - i * 26f;
+                AddLabel(kit, Place(NewUi("Label" + i, settingsPage), -45f, y, 130f, 14f), 10f, TextColor, TextAlignmentOptions.Left).text = settingNames[i].ToUpper();
+                if (i > 0) Place(AddImage(NewUi("Rule" + i, settingsPage), kit.Glow, WithAlpha(Cyan, 0.12f)).rectTransform, 0f, y + 13f, PanelWidth - 30f, 0.5f);
+                settingPads[i] = NewPad(kit, settingsPage, "Setting" + i, 70f, y, 70f, 22f, Cyan, "", 10f, "_OnSettingPad", i);
             }
 
-            float tuneX = DeckWidth * 0.5f + 0.012f + TuneWidth * 0.5f;
-            Transform tuneDeck = NewChild("TuneDeck", body, new Vector3(tuneX, 0f, 0f));
-            NewBox("Plate", tuneDeck, new Vector3(0f, DeckHeight * 0.5f, 0.004f), new Vector3(TuneWidth, DeckHeight, 0.008f), kit.Plate);
-            NewBox("Trim", tuneDeck, new Vector3(0f, DeckHeight - 0.0015f, -0.001f), new Vector3(TuneWidth, 0.003f, 0.01f), kit.Trim);
-            TextMeshPro tuneTitle = NewText(kit, tuneDeck, "Title", new Vector2(0f, DeckHeight - 0.02f), new Vector2(TuneWidth - 0.02f, 0.018f), 0.11f, TrimColor, TextAlignmentOptions.Center);
-            tuneTitle.text = "TUNE (SUPPORTER)";
+            float tuneX = PanelWidth * 0.5f + 14f + TuneWidth * 0.5f;
+            RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), tuneX, PanelHeight * 0.5f, TuneWidth, PanelHeight);
+            AddPanelChrome(kit, tuneDeck);
+            TextMeshProUGUI tuneTitle = AddLabel(kit, Place(NewUi("Title", tuneDeck), 0f, PanelHeight - 20f, TuneWidth - 20f, 12f), 9f, AccentTextColor, TextAlignmentOptions.Center);
+            tuneTitle.fontStyle = FontStyles.Bold;
+            tuneTitle.characterSpacing = 10f;
+            tuneTitle.text = "TUNE // SUPPORTER";
+            AddDivider(kit, tuneDeck, PanelHeight - 32f, TuneWidth - 20f);
             MenuPad[] tunePads = new MenuPad[12];
-            TextMeshPro[] tuneLabels = new TextMeshPro[6];
+            TextMeshProUGUI[] tuneLabels = new TextMeshProUGUI[6];
             for (int i = 0; i < tuneLabels.Length; i++)
             {
-                float y = DeckHeight - 0.048f - i * 0.028f;
-                tuneLabels[i] = NewText(kit, tuneDeck, "Value" + i, new Vector2(-0.025f, y), new Vector2(0.09f, 0.02f), 0.09f, TextColor, TextAlignmentOptions.Left);
-                tunePads[i * 2] = NewPad(kit, tuneDeck, "Minus" + i, new Vector2(0.035f, y), new Vector2(0.024f, 0.022f), kit.DarkPad, DarkPadColor, TextColor, "-", 0.16f, "_OnTunePad", i * 2);
-                tunePads[i * 2 + 1] = NewPad(kit, tuneDeck, "Plus" + i, new Vector2(0.063f, y), new Vector2(0.024f, 0.022f), kit.DarkPad, DarkPadColor, TextColor, "+", 0.16f, "_OnTunePad", i * 2 + 1);
+                float y = PanelHeight - 52f - i * 28f;
+                tuneLabels[i] = AddLabel(kit, Place(NewUi("Value" + i, tuneDeck), -25f, y, 90f, 14f), 9f, TextColor, TextAlignmentOptions.Left);
+                tunePads[i * 2] = NewPad(kit, tuneDeck, "Minus" + i, 35f, y, 24f, 22f, Cyan, "-", 16f, "_OnTunePad", i * 2);
+                tunePads[i * 2 + 1] = NewPad(kit, tuneDeck, "Plus" + i, 63f, y, 24f, 22f, Cyan, "+", 16f, "_OnTunePad", i * 2 + 1);
             }
 
             // TextMeshPro only initialises on active objects, so pages are hidden after their text exists.
@@ -309,7 +338,7 @@ public static class HomeGymBuilder
             SerializedObject so = new SerializedObject(ui);
             so.FindProperty("deck").objectReferenceValue = deck;
             so.FindProperty("deckBody").objectReferenceValue = body;
-            so.FindProperty("tape").objectReferenceValue = tape;
+            so.FindProperty("beam").objectReferenceValue = beam;
             so.FindProperty("tuneDeck").objectReferenceValue = tuneDeck;
             so.FindProperty("clickSound").objectReferenceValue = clickSound;
             so.FindProperty("repSound").objectReferenceValue = repSound;
@@ -341,53 +370,156 @@ public static class HomeGymBuilder
         }
     }
 
-    private static MenuPad NewPad(DeckKit kit, Transform parent, string name, Vector2 pos, Vector2 size, Material material,
-        Color baseColor, Color textColor, string text, float fontSize, string eventName, int argument)
+    private static void AddPanelChrome(HoloKit kit, RectTransform area)
     {
-        const float capDepth = 0.012f;
-        Transform root = NewChild(name, parent, new Vector3(pos.x, pos.y, 0f));
-        Transform mover = NewChild("Mover", root, Vector3.zero);
-        Transform cap = NewBox("Cap", mover, new Vector3(0f, 0f, -PadRestHeight + capDepth * 0.5f), new Vector3(size.x, size.y, capDepth), material);
-        TextMeshPro label = NewText(kit, mover, "Label", Vector2.zero, size * 0.9f, fontSize, textColor, TextAlignmentOptions.Center);
-        label.transform.localPosition = new Vector3(0f, 0f, -PadRestHeight - 0.0005f);
+        AddSliced(Stretch(NewUi("Background", area)), kit.Panel, kit.Fill, PanelColor, PanelSliceScale);
+        Image grid = AddImage(Inset(NewUi("Grid", area), 5f), kit.Glow, WithAlpha(Cyan, 0.05f));
+        grid.sprite = kit.Grid;
+        grid.type = Image.Type.Tiled;
+        grid.pixelsPerUnitMultiplier = 2f;
+        AddSliced(Stretch(NewUi("Frame", area)), kit.Glow, kit.Frame, WithAlpha(Cyan, 0.7f), PanelSliceScale);
+
+        const float length = 16f, thickness = 1.2f, gap = 3f;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 corner = new Vector2(i % 2, i / 2);
+            Vector2 outward = new Vector2(corner.x * 2f - 1f, corner.y * 2f - 1f) * gap;
+            AddCornerBar(kit, area, "Corner" + i + "H", corner, outward, new Vector2(length, thickness));
+            AddCornerBar(kit, area, "Corner" + i + "V", corner, outward, new Vector2(thickness, length));
+        }
+    }
+
+    private static void AddCornerBar(HoloKit kit, RectTransform area, string name, Vector2 corner, Vector2 offset, Vector2 size)
+    {
+        RectTransform bar = NewUi(name, area);
+        bar.anchorMin = corner;
+        bar.anchorMax = corner;
+        bar.pivot = corner;
+        bar.anchoredPosition = offset;
+        bar.sizeDelta = size;
+        AddImage(bar, kit.Glow, Cyan);
+    }
+
+    private static void AddDivider(HoloKit kit, RectTransform parent, float y, float width)
+    {
+        Place(AddImage(NewUi("Divider", parent), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, 0f, y, width, 0.6f);
+        Place(AddImage(NewUi("DividerCore", parent), kit.Glow, Cyan).rectTransform, 0f, y, 48f, 1.6f);
+        Place(AddImage(NewUi("DividerEndL", parent), kit.Glow, Cyan).rectTransform, -width * 0.5f, y, 3f, 3f);
+        Place(AddImage(NewUi("DividerEndR", parent), kit.Glow, Cyan).rectTransform, width * 0.5f, y, 3f, 3f);
+    }
+
+    // Root (pressed by fingertip tests) > Mover (sinks with the finger) > Face (floats PadRestHeight in front of the panel).
+    private static MenuPad NewPad(HoloKit kit, RectTransform parent, string name, float x, float y, float width, float height,
+        Color accent, string text, float fontSize, string eventName, int argument)
+    {
+        RectTransform root = Place(NewUi(name, parent), x, y, width, height);
+        RectTransform mover = Stretch(NewUi("Mover", root));
+        RectTransform face = Stretch(NewUi("Face", mover));
+        face.anchoredPosition3D = new Vector3(0f, 0f, -PadRestHeight / Mm);
+
+        Color baseColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.35f);
+        Color frameColor = WithAlpha(accent, 0.5f);
+        Image fill = AddSliced(Stretch(NewUi("Fill", face)), kit.Panel, kit.Fill, baseColor, PadSliceScale);
+        Image frame = AddSliced(Stretch(NewUi("Frame", face)), kit.Glow, kit.Frame, frameColor, PadSliceScale);
+
+        RectTransform tick = NewUi("Tick", face);
+        tick.anchorMin = new Vector2(0f, 0.25f);
+        tick.anchorMax = new Vector2(0f, 0.75f);
+        tick.pivot = new Vector2(0f, 0.5f);
+        tick.anchoredPosition = new Vector2(3f, 0f);
+        tick.sizeDelta = new Vector2(1.5f, 0f);
+        AddImage(tick, kit.Glow, WithAlpha(accent, 0.9f));
+
+        TextMeshProUGUI label = AddLabel(kit, Inset(NewUi("Label", face), 6f, 2f, 4f, 2f), fontSize, TextColor, TextAlignmentOptions.Center);
         label.text = text;
         label.fontStyle = FontStyles.Bold;
+        label.characterSpacing = 4f;
 
         MenuPad pad = UdonSharpUndo.AddComponent<MenuPad>(root.gameObject);
         pad.eventName = eventName;
         pad.argument = argument;
         pad.mover = mover;
-        pad.capRenderer = cap.GetComponent<Renderer>();
+        pad.fill = fill;
+        pad.frame = frame;
         pad.label = label;
-        pad.size = size;
+        pad.localUnitsPerMeter = 1f / Mm;
+        pad.size = new Vector2(width, height) * Mm;
         pad.restHeight = PadRestHeight;
         pad.travel = PadTravel;
         pad.baseColor = baseColor;
-        pad.glowColor = GlowColor;
+        pad.frameColor = frameColor;
+        pad.glowColor = WithAlpha(accent, 0.6f);
         UdonSharpEditorUtility.CopyProxyToUdon(pad);
         return pad;
     }
 
-    // TextMeshPro (3D) font size is a tenth of the em height in metres, so 0.1 ≈ 1 cm.
-    private static TextMeshPro NewText(DeckKit kit, Transform parent, string name, Vector2 pos, Vector2 size, float fontSize,
-        Color color, TextAlignmentOptions alignment)
+    private static RectTransform NewWorldCanvas(string name, Transform parent, Vector2 size, Vector2 pivot, float scale)
     {
-        GameObject go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(pos.x, pos.y, -0.001f);
-        TextMeshPro text = go.AddComponent<TextMeshPro>();
+        RectTransform rt = NewUi(name, parent);
+        rt.gameObject.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        rt.pivot = pivot;
+        rt.sizeDelta = size;
+        rt.localPosition = Vector3.zero;
+        rt.localRotation = Quaternion.identity;
+        rt.localScale = Vector3.one * scale;
+        return rt;
+    }
+
+    // Anchored to the parent's bottom centre so coordinates match panel space.
+    private static RectTransform Place(RectTransform rt, float x, float y, float width, float height)
+    {
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(x, y);
+        rt.sizeDelta = new Vector2(width, height);
+        return rt;
+    }
+
+    private static RectTransform Inset(RectTransform rt, float all)
+    {
+        return Inset(rt, all, all, all, all);
+    }
+
+    private static RectTransform Inset(RectTransform rt, float left, float bottom, float right, float top)
+    {
+        Stretch(rt);
+        rt.offsetMin = new Vector2(left, bottom);
+        rt.offsetMax = new Vector2(-right, -top);
+        return rt;
+    }
+
+    private static Image AddSliced(RectTransform rt, Material material, Sprite sprite, Color color, float sliceScale)
+    {
+        Image image = AddImage(rt, material, color);
+        image.sprite = sprite;
+        image.type = Image.Type.Sliced;
+        image.pixelsPerUnitMultiplier = sliceScale;
+        return image;
+    }
+
+    private static TextMeshProUGUI AddLabel(HoloKit kit, RectTransform rt, float size, Color color, TextAlignmentOptions alignment)
+    {
+        TextMeshProUGUI text = rt.gameObject.AddComponent<TextMeshProUGUI>();
         text.font = kit.Font;
-        text.rectTransform.sizeDelta = size;
+        text.fontSharedMaterial = kit.Text;
         text.enableAutoSizing = true;
-        text.fontSizeMax = fontSize;
-        text.fontSizeMin = fontSize * 0.5f;
-        text.fontSize = fontSize;
+        text.fontSizeMax = size;
+        text.fontSizeMin = size * 0.5f;
+        text.fontSize = size;
         text.color = color;
         text.alignment = alignment;
         text.enableWordWrapping = false;
         text.overflowMode = TextOverflowModes.Overflow;
+        text.raycastTarget = false;
         text.text = "";
         return text;
+    }
+
+    private static Color WithAlpha(Color color, float alpha)
+    {
+        color.a = alpha;
+        return color;
     }
 
     private static Transform NewChild(string name, Transform parent, Vector3 localPosition)
@@ -395,22 +527,6 @@ public static class HomeGymBuilder
         GameObject go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.transform.localPosition = localPosition;
-        return go.transform;
-    }
-
-    // Colliders are stripped: pads are pressed by fingertip tests in ExcerciseUI, and colliders would let the pointer and physics interfere.
-    private static Transform NewBox(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material)
-    {
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
-        go.name = name;
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = localPosition;
-        go.transform.localScale = scale;
-        MeshRenderer renderer = go.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
         return go.transform;
     }
 
@@ -428,36 +544,130 @@ public static class HomeGymBuilder
         return source;
     }
 
-    // Pads borrow only the gym mat's leather normal map: its albedo is black and would swallow the tint.
-    private static Material GetDeckMaterial(string name, Color color, bool leatherGrain, float smoothness)
+    private static Material GetHoloMaterial(string name, bool additive)
+    {
+        Shader shader = Shader.Find("HomeGym/HoloUI");
+        if (shader == null) throw new Exception("Missing shader HomeGym/HoloUI");
+        Material material = LoadOrCreateMaterial(name, () => new Material(shader));
+        material.shader = shader;
+        material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        material.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    private static Material GetHoloTextMaterial(TMP_FontAsset font)
+    {
+        Shader shader = Shader.Find("TextMeshPro/Distance Field");
+        if (shader == null) throw new Exception("Missing TMP distance field shader");
+        Material material = LoadOrCreateMaterial("HoloText", () => new Material(font.material));
+        material.shader = shader;
+        material.SetTexture("_MainTex", font.material.GetTexture("_MainTex"));
+        material.EnableKeyword("GLOW_ON");
+        material.SetColor("_GlowColor", WithAlpha(Cyan, 0.5f));
+        material.SetFloat("_GlowOffset", 0f);
+        material.SetFloat("_GlowInner", 0.05f);
+        material.SetFloat("_GlowOuter", 0.25f);
+        material.SetFloat("_GlowPower", 0.6f);
+        ShaderUtilities.UpdateShaderRatios(material);
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    private static Material LoadOrCreateMaterial(string name, Func<Material> create)
     {
         if (!AssetDatabase.IsValidFolder(MaterialsRoot)) AssetDatabase.CreateFolder(Root, "Materials");
         string path = $"{MaterialsRoot}/{name}.mat";
         Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material == null)
-        {
-            material = new Material(Shader.Find("Standard")) { name = name };
-            AssetDatabase.CreateAsset(material, path);
-        }
-        material.SetColor("_Color", color);
-        material.SetFloat("_Glossiness", smoothness);
-        material.EnableKeyword("_EMISSION");
-        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        material.SetColor("_EmissionColor", Color.black);
-
-        Texture normal = null;
-        if (leatherGrain)
-        {
-            Material leather = AssetDatabase.LoadAssetAtPath<Material>(LeatherMaterialPath);
-            if (leather == null) throw new Exception("Missing " + LeatherMaterialPath);
-            normal = leather.GetTexture("_BumpMap");
-        }
-        material.SetTexture("_BumpMap", normal);
-        material.SetTextureScale("_MainTex", new Vector2(0.15f, 0.15f));
-        if (normal != null) material.EnableKeyword("_NORMALMAP");
-        else material.DisableKeyword("_NORMALMAP");
-        EditorUtility.SetDirty(material);
+        if (material != null) return material;
+        material = create();
+        material.name = name;
+        AssetDatabase.CreateAsset(material, path);
         return material;
+    }
+
+    // Holo sprites are drawn procedurally so the look can be tuned here without an image editor.
+    private static Sprite GetSprite(string name, int size, Func<float, float, float> alpha, Vector4 border, bool tiled)
+    {
+        if (!AssetDatabase.IsValidFolder(MaterialsRoot)) AssetDatabase.CreateFolder(Root, "Materials");
+        string path = $"{MaterialsRoot}/{name}.png";
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        Color32[] pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha(x + 0.5f, y + 0.5f)) * 255f);
+                pixels[y * size + x] = new Color32(255, 255, 255, a);
+            }
+        }
+        texture.SetPixels32(pixels);
+        File.WriteAllBytes(path, texture.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+
+        TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.spriteBorder = border;
+        importer.alphaIsTransparency = true;
+        importer.mipmapEnabled = true;
+        importer.wrapMode = tiled ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+        importer.filterMode = FilterMode.Trilinear;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.SaveAndReimport();
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        if (sprite == null) throw new Exception("Failed to import " + path);
+        return sprite;
+    }
+
+    // Signed distance (pixels, positive inside) to a square with its corners cut at 45°.
+    private static float Chamfer(float x, float y, float size, float cut)
+    {
+        float dx = Mathf.Min(x - 1f, size - 1f - x);
+        float dy = Mathf.Min(y - 1f, size - 1f - y);
+        return Mathf.Min(Mathf.Min(dx, dy), (dx + dy - cut) * 0.70710678f);
+    }
+
+    private static float FrameAlpha(float x, float y)
+    {
+        const float line = 3f;
+        float d = Chamfer(x, y, 64f, 14f);
+        float inside = Mathf.Clamp01(d + 0.5f);
+        float edge = Mathf.Clamp01(line + 0.5f - d);
+        float innerGlow = 0.3f * Mathf.Exp(-(d - line) / 3f);
+        return inside * Mathf.Max(edge, innerGlow);
+    }
+
+    private static float GridAlpha(float x, float y)
+    {
+        bool line = x < 1f || y < 1f;
+        bool node = (x < 3f || x > 31f) && (y < 3f || y > 31f);
+        return node ? 1f : line ? 0.5f : 0f;
+    }
+
+    private static float RingAlpha(float x, float y)
+    {
+        Vector2 p = new Vector2(x - 128f, y - 128f) / 128f;
+        float r = p.magnitude;
+        float px = 1f / 128f;
+        float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.82f) / (px * 1.5f));
+        float inner = 0.35f * Mathf.Clamp01(1f - Mathf.Abs(r - 0.74f) / px);
+
+        float angle = Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg + 360f;
+        float minor = Mathf.Repeat(angle, 6f);
+        float major = Mathf.Repeat(angle, 30f);
+        bool majorTick = Mathf.Min(major, 30f - major) < 1f && r > 0.86f && r < 0.99f;
+        bool minorTick = Mathf.Min(minor, 6f - minor) < 0.6f && r > 0.89f && r < 0.95f;
+        float ticks = majorTick ? 1f : minorTick ? 0.55f : 0f;
+        return Mathf.Max(Mathf.Max(ring, inner), ticks);
+    }
+
+    // Brightest at the wrist (bottom), fading toward the panel.
+    private static float BeamAlpha(float x, float y)
+    {
+        float across = 1f - Mathf.Abs(x / 32f - 1f);
+        return Mathf.Pow(across, 1.5f) * Mathf.Lerp(1f, 0.25f, y / 64f);
     }
 
     private static void SetArray(SerializedProperty property, UnityEngine.Object[] values)
@@ -581,7 +791,7 @@ public static class HomeGymBuilder
 
         AddImage(Stretch(NewUi("Background", canvas)), overlay, new Color(0.04f, 0.05f, 0.08f, 0.6f)).sprite = knob;
 
-        fill = AddImage(Stretch(NewUi("Fill", canvas)), overlay, new Color(0.35f, 0.95f, 0.55f, 1f));
+        fill = AddImage(Stretch(NewUi("Fill", canvas)), overlay, Cyan);
         fill.sprite = knob;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Radial360;

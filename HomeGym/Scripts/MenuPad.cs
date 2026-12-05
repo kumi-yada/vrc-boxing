@@ -1,9 +1,10 @@
 using TMPro;
 using UdonSharp;
 using UnityEngine;
+using UnityEngine.UI;
 
-// A physical push pad on the hand menu. ExcerciseUI feeds it the pressing fingertip every frame;
-// the pad sinks with the finger and reports a press once it is pushed past the click point.
+// A holographic push button on the hand menu. ExcerciseUI feeds it the pressing fingertip every frame;
+// the button sinks with the finger and reports a press once it is pushed past the click point.
 [AddComponentMenu("HomeGym/Menu Pad")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class MenuPad : UdonSharpBehaviour
@@ -12,15 +13,20 @@ public class MenuPad : UdonSharpBehaviour
     public int argument;
 
     public Transform mover;
-    public Renderer capRenderer;
-    public TextMeshPro label;
+    public Image fill;
+    public Image frame;
+    public TextMeshProUGUI label;
+
+    [Tooltip("The button lives inside a canvas, so its local units are not metres.")]
+    public float localUnitsPerMeter = 1000f;
 
     public Vector2 size = new Vector2(0.1f, 0.03f);
     public float restHeight = 0.012f;
     public float travel = 0.008f;
 
-    public Color baseColor = new Color(0.7f, 0.1f, 0.1f, 1f);
-    public Color glowColor = new Color(1f, 0.75f, 0.25f, 1f);
+    public Color baseColor = new Color(0.1f, 0.45f, 0.6f, 0.25f);
+    public Color frameColor = new Color(0.3f, 0.9f, 1f, 0.45f);
+    public Color glowColor = new Color(0.3f, 0.9f, 1f, 0.6f);
 
     [Tooltip("Latched pads stay partly pushed in and glow, used for the active tab and ON toggles.")]
     public bool latched;
@@ -36,7 +42,6 @@ public class MenuPad : UdonSharpBehaviour
     private float _push;
     private float _shownPush = -1f;
     private float _shownGlow = -1f;
-    private Material _material;
 
     public void SetLabel(string text)
     {
@@ -53,7 +58,7 @@ public class MenuPad : UdonSharpBehaviour
 
     public bool Probe(Vector3 tipWorld, float radius, float deltaTime)
     {
-        Vector3 p = transform.InverseTransformPoint(tipWorld);
+        Vector3 p = transform.InverseTransformPoint(tipWorld) / localUnitsPerMeter;
         float hx = size.x * 0.5f + radius * 0.5f;
         float hy = size.y * 0.5f + radius * 0.5f;
         bool inFootprint = Mathf.Abs(p.x) <= hx && Mathf.Abs(p.y) <= hy;
@@ -108,15 +113,16 @@ public class MenuPad : UdonSharpBehaviour
         if (mover != null && Mathf.Abs(shown - _shownPush) > 0.00002f)
         {
             _shownPush = shown;
-            mover.localPosition = new Vector3(0f, 0f, shown);
+            mover.localPosition = new Vector3(0f, 0f, shown * localUnitsPerMeter);
         }
 
         float glow = _down ? 1f : latched ? 0.55f : _hover ? 0.25f : 0f;
-        if (Mathf.Abs(glow - _shownGlow) < 0.001f || capRenderer == null) return;
+        if (Mathf.Abs(glow - _shownGlow) < 0.001f) return;
         _shownGlow = glow;
-        if (_material == null) _material = capRenderer.material;
-        _material.SetColor("_Color", Color.Lerp(baseColor, glowColor, glow * 0.35f));
-        _material.SetColor("_EmissionColor", glowColor * (glow * 0.6f));
+        if (fill != null) fill.color = Color.Lerp(baseColor, glowColor, glow);
+        Color edge = glowColor;
+        edge.a = 1f;
+        if (frame != null) frame.color = Color.Lerp(frameColor, edge, glow);
     }
 
     public void RefreshLook()

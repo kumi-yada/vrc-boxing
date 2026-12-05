@@ -7,8 +7,8 @@ using VRC.SDKBase;
 using VRC.Udon.Common;
 
 /// <summary>
-/// "Wrap Deck" hand menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
-/// While inside a WorkoutArea, holding the right stick down unfolds a deck of physical push pads above
+/// Holographic hand menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
+/// While inside a WorkoutArea, holding the right stick down projects a panel of push buttons above
 /// the off-hand wrist, which then stays fixed in the world where it opened. The other hand's index
 /// fingertip presses the pads; there is no pointer interaction.
 /// Looking away from the deck tucks it away until it is looked at again.
@@ -44,7 +44,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Header("Deck")]
     [SerializeField] private Transform deck;
     [SerializeField] private Transform deckBody;
-    [SerializeField] private Transform tape;
+    [SerializeField] private Transform beam;
     [SerializeField] private Transform tuneDeck;
     [SerializeField] private float wristLift = 0.06f;
     [Tooltip("Shifts the deck toward the body midline so it doesn't sit over the outside of the wrist.")]
@@ -54,7 +54,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float unfoldSeconds = 0.22f;
     [SerializeField] private float revealAngle = 35f;
     [SerializeField] private float tuckAngle = 55f;
-    [SerializeField] private float tapeWidth = 0.035f;
+    [SerializeField] private float beamWidth = 0.05f;
 
     [Header("Fingertip")]
     [SerializeField] private float fingerRadius = 0.008f;
@@ -68,7 +68,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Header("Tabs")]
     [SerializeField] private MenuPad trainTab;
     [SerializeField] private MenuPad settingsTab;
-    [SerializeField] private TextMeshPro headerLabel;
+    [SerializeField] private TextMeshProUGUI headerLabel;
 
     [Header("Train Pages")]
     [SerializeField] private GameObject listPage;
@@ -77,10 +77,10 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private MenuPad startPad;
     [SerializeField] private MenuPad finishPad;
     [SerializeField] private MenuPad backPad;
-    [SerializeField] private TextMeshPro countLabel;
-    [SerializeField] private TextMeshPro unitLabel;
-    [SerializeField] private TextMeshPro bestLabel;
-    [SerializeField] private TextMeshPro statusLabel;
+    [SerializeField] private TextMeshProUGUI countLabel;
+    [SerializeField] private TextMeshProUGUI unitLabel;
+    [SerializeField] private TextMeshProUGUI bestLabel;
+    [SerializeField] private TextMeshProUGUI statusLabel;
 
     [Header("Settings Page")]
     [SerializeField] private GameObject settingsPage;
@@ -91,7 +91,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private Supporters supporters;
     [Tooltip("Per parameter: minus pad then plus pad.")]
     [SerializeField] private MenuPad[] tunePads;
-    [SerializeField] private TextMeshPro[] tuneLabels;
+    [SerializeField] private TextMeshProUGUI[] tuneLabels;
 
     private bool _menuOpen;
     private bool _initialized;
@@ -118,7 +118,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _snapNextFrame;
     private Vector3 _anchorPos;
     private Quaternion _anchorRot = Quaternion.identity;
-    private Vector3 _tapeOrigin;
+    private Vector3 _beamOrigin;
     private float _tuneDeckX;
 
     private bool _rightHanded;
@@ -142,7 +142,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         _menuOpen = false;
         _unfold = 0f;
         if (deck != null) deck.gameObject.SetActive(false);
-        if (tape != null) tape.gameObject.SetActive(false);
+        if (beam != null) beam.gameObject.SetActive(false);
         SetHoldIndicatorVisible(false);
         CollectPads();
     }
@@ -258,7 +258,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         HoldPlace(head, tip, dt);
         UpdateUnfold(dt);
-        UpdateTape();
+        UpdateBeam();
         UpdatePads(tip, dt);
     }
 
@@ -269,7 +269,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (toAnchor.sqrMagnitude < 0.0001f) return false;
         _anchorRot = Quaternion.LookRotation(toAnchor, Vector3.up);
         _anchorPos = anchor + _anchorRot * new Vector3(_rightHanded ? -midlineShift : midlineShift, 0f, 0f);
-        _tapeOrigin = handPos;
+        _beamOrigin = handPos;
         return true;
     }
 
@@ -298,7 +298,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (_unfold <= 0f)
         {
             if (deck.gameObject.activeSelf) deck.gameObject.SetActive(false);
-            if (tape != null && tape.gameObject.activeSelf) tape.gameObject.SetActive(false);
+            if (beam != null && beam.gameObject.activeSelf) beam.gameObject.SetActive(false);
             return;
         }
         if (!deck.gameObject.activeSelf) deck.gameObject.SetActive(true);
@@ -310,22 +310,23 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
     }
 
-    // A strip of wrap tape runs from where the wrist was at open time into the deck's cuff, unwinding with the deck.
-    private void UpdateTape()
+    // A projection beam runs from where the wrist was at open time to the panel's emitter edge.
+    // The beam is a 1x1 canvas quad, so its scale is its size in metres; its y axis runs along the span.
+    private void UpdateBeam()
     {
-        if (tape == null) return;
-        Vector3 handPos = _tapeOrigin;
+        if (beam == null) return;
+        Vector3 handPos = _beamOrigin;
         Vector3 end = Vector3.Lerp(handPos, deck.position, Mathf.Clamp01(_unfold * 1.3f));
         Vector3 span = end - handPos;
         float length = span.magnitude;
-        if (length < 0.002f)
+        if (length < 0.002f || Vector3.Cross(span, deck.forward).sqrMagnitude < 0.000001f)
         {
-            if (tape.gameObject.activeSelf) tape.gameObject.SetActive(false);
+            if (beam.gameObject.activeSelf) beam.gameObject.SetActive(false);
             return;
         }
-        if (!tape.gameObject.activeSelf) tape.gameObject.SetActive(true);
-        tape.SetPositionAndRotation(handPos + span * 0.5f, Quaternion.LookRotation(span, deck.forward));
-        tape.localScale = new Vector3(tapeWidth * Mathf.Lerp(0.6f, 1f, _unfold), 0.003f, length);
+        if (!beam.gameObject.activeSelf) beam.gameObject.SetActive(true);
+        beam.SetPositionAndRotation(handPos + span * 0.5f, Quaternion.LookRotation(deck.forward, span));
+        beam.localScale = new Vector3(beamWidth * Mathf.Lerp(0.3f, 1f, _unfold), length, 1f);
     }
 
     private void UpdatePads(Vector3 tip, float dt)
@@ -805,7 +806,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (go != null && go.activeSelf != active) go.SetActive(active);
     }
 
-    private void SetText(TextMeshPro label, string text)
+    private void SetText(TextMeshProUGUI label, string text)
     {
         if (label != null && label.text != text) label.text = text;
     }
