@@ -9,8 +9,9 @@ using VRC.Udon.Common;
 /// <summary>
 /// "Wrap Deck" hand menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
 /// While inside a WorkoutArea, holding the right stick down unfolds a deck of physical push pads above
-/// the off-hand wrist. The other hand's index fingertip presses the pads; there is no pointer interaction.
-/// Lowering the wrist out of view tucks the deck away until it is raised again.
+/// the off-hand wrist, which then stays fixed in the world where it opened. The other hand's index
+/// fingertip presses the pads; there is no pointer interaction.
+/// Looking away from the deck tucks it away until it is looked at again.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
@@ -29,7 +30,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private const int TUNE_COUNT = 6;
 
     [Header("Menu Gesture")]
-    [SerializeField] private float holdToToggleSeconds = 2f;
+    [SerializeField] private float holdToToggleSeconds = 0.5f;
     [Range(0.1f, 1f)]
     [SerializeField] private float stickDownThreshold = 0.7f;
 
@@ -48,7 +49,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float wristLift = 0.06f;
     [Tooltip("Shifts the deck toward the body midline so it doesn't sit over the outside of the wrist.")]
     [SerializeField] private float midlineShift = 0.04f;
-    [SerializeField] private float followSharpness = 30f;
+    [Tooltip("The deck stays where it was opened; it closes once the head moves this far away from it.")]
+    [SerializeField] private float autoCloseDistance = 1.5f;
     [SerializeField] private float unfoldSeconds = 0.22f;
     [SerializeField] private float revealAngle = 35f;
     [SerializeField] private float tuckAngle = 55f;
@@ -114,6 +116,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _interactive;
     private float _recoil;
     private bool _snapNextFrame;
+    private Vector3 _anchorPos;
+    private Quaternion _anchorRot = Quaternion.identity;
+    private Vector3 _tapeOrigin;
     private float _tuneDeckX;
 
     private bool _rightHanded;
@@ -248,43 +253,39 @@ public class ExcerciseUI : UdonSharpBehaviour
         VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
         Vector3 tip = GetFingertip(player, !_rightHanded);
 
-        FollowHand(hand.position, head, tip, dt);
+        if (_snapNextFrame && PlaceAtHand(hand.position, head.position)) _snapNextFrame = false;
+        if (_menuOpen && (head.position - _anchorPos).sqrMagnitude > autoCloseDistance * autoCloseDistance) CloseMenu();
+
+        HoldPlace(head, tip, dt);
         UpdateUnfold(dt);
-        UpdateTape(hand.position);
+        UpdateTape();
         UpdatePads(tip, dt);
     }
 
-    private void FollowHand(Vector3 handPos, VRCPlayerApi.TrackingData head, Vector3 tip, float dt)
+    private bool PlaceAtHand(Vector3 handPos, Vector3 headPos)
     {
         Vector3 anchor = handPos + Vector3.up * wristLift;
-        Vector3 toAnchor = anchor - head.position;
-        if (toAnchor.sqrMagnitude < 0.0001f) return;
-        Quaternion rot = Quaternion.LookRotation(toAnchor, Vector3.up);
-        anchor += rot * new Vector3(_rightHanded ? -midlineShift : midlineShift, 0f, 0f);
+        Vector3 toAnchor = anchor - headPos;
+        if (toAnchor.sqrMagnitude < 0.0001f) return false;
+        _anchorRot = Quaternion.LookRotation(toAnchor, Vector3.up);
+        _anchorPos = anchor + _anchorRot * new Vector3(_rightHanded ? -midlineShift : midlineShift, 0f, 0f);
+        _tapeOrigin = handPos;
+        return true;
+    }
 
-        if (_snapNextFrame)
-        {
-            _snapNextFrame = false;
-            deck.SetPositionAndRotation(anchor, rot);
-        }
-        else
-        {
-            float k = 1f - Mathf.Exp(-followSharpness * dt);
-            deck.SetPositionAndRotation(
-                Vector3.Lerp(deck.position, anchor, k),
-                Quaternion.Slerp(deck.rotation, rot, k));
-        }
-
+    private void HoldPlace(VRCPlayerApi.TrackingData head, Vector3 tip, float dt)
+    {
         _recoil = Mathf.MoveTowards(_recoil, 0f, dt * 8f);
-        if (_recoil > 0f) deck.position += deck.forward * (_recoil * 0.004f);
+        deck.SetPositionAndRotation(_anchorPos + _anchorRot * Vector3.forward * (_recoil * 0.004f), _anchorRot);
 
         if (!_tuckOn)
         {
             _revealed = true;
             return;
         }
+        Vector3 toAnchor = _anchorPos - head.position;
         float angle = Vector3.Angle(head.rotation * Vector3.forward, toAnchor);
-        bool fingerNear = (tip - anchor).sqrMagnitude < 0.04f;
+        bool fingerNear = (tip - _anchorPos).sqrMagnitude < 0.04f;
         if (_revealed && angle > tuckAngle && !fingerNear) _revealed = false;
         else if (!_revealed && angle < revealAngle) _revealed = true;
     }
@@ -309,10 +310,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
     }
 
-    // A strip of wrap tape runs from the wrist into the deck's cuff, unwinding with the deck.
-    private void UpdateTape(Vector3 handPos)
+    // A strip of wrap tape runs from where the wrist was at open time into the deck's cuff, unwinding with the deck.
+    private void UpdateTape()
     {
         if (tape == null) return;
+        Vector3 handPos = _tapeOrigin;
         Vector3 end = Vector3.Lerp(handPos, deck.position, Mathf.Clamp01(_unfold * 1.3f));
         Vector3 span = end - handPos;
         float length = span.magnitude;
@@ -470,7 +472,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (_workoutAreaCount == 0 || !EnsureInitialized()) return;
         _menuOpen = true;
         _revealed = true;
-        if (_unfold <= 0f) _snapNextFrame = true;
+        _snapNextFrame = true;
         _lastTrackerState = -1;
         _lastExercise = -2;
         RefreshPage();
