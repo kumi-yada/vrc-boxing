@@ -4,16 +4,16 @@ using UnityEngine;
 using VRC.SDKBase;
 
 // Slip Gate Station: punch the start pad in the lane -> calibration via the
-// StationPlayArea -> 3 rounds of telegraphed spar-arm attacks -> grade -> punch
-// the pad again. Leaving the lane pauses the run; resuming restarts the
-// interrupted round's clock where it stopped, after a fresh READY countdown.
-// Fully local, VR-only. Every attack is resolved from the tracked HMD position
-// against the head zone at the arm's hit moment. The head zone follows the head
-// during the READY countdown (held until the player stands upright) and is
-// locked for the round; each attack waits for the head to return to it, and a
-// dodge must leave it the way the telegraph asks. telegraphColors /
+// StationPlayArea -> 3 rounds of telegraphed punches from the sparring dummy ->
+// grade -> punch the pad again. Leaving the lane pauses the run; resuming
+// restarts the interrupted round's clock where it stopped, after a fresh READY
+// countdown. Fully local, VR-only. Every attack is resolved from the tracked HMD
+// position against the head zone at the punch's hit moment. The head zone
+// follows the head during the READY countdown (held until the player stands
+// upright) and is locked for the round; each attack waits for the head to return
+// to it, and a dodge must leave it the way the telegraph asks. telegraphColors /
 // telegraphClips here are the single source of the telegraph language and are
-// pushed to the arms in Start.
+// pushed to the dummy in Start.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class SlipGateManager : UdonSharpBehaviour
 {
@@ -30,9 +30,7 @@ public class SlipGateManager : UdonSharpBehaviour
     private const int STATE_PAUSED = 4;
 
     [Header("Wiring")]
-    public SlipGateArm leftArm;
-    public SlipGateArm centerArm;
-    public SlipGateArm rightArm;
+    public SlipGateDummy dummy;
     public PunchTarget startPad;
     public StationPlayArea playArea;
     public BoxCollider headZone;
@@ -79,11 +77,10 @@ public class SlipGateManager : UdonSharpBehaviour
     public float windowStart = 1.2f;
     public float windowEnd = 0.45f;
     public AnimationCurve windowCurve;
-    public float sweepFraction = 0.4f;
     public float gapStart = 1.1f;
     public float gapEnd = 0.5f;
 
-    [Header("Chains (straight -> hook)")]
+    [Header("Chains (straight -> hook from the other hand)")]
     public int chainFromRound = 2;
     public float[] chainChanceByRound = { 0f, 0.35f, 0.55f };
     public float chainGap = 0f;
@@ -127,7 +124,6 @@ public class SlipGateManager : UdonSharpBehaviour
     [HideInInspector] public float lastQuality;
 
     private int state = STATE_IDLE;
-    private SlipGateArm[] arms;
 
     private int round;
     private int hearts;
@@ -142,8 +138,8 @@ public class SlipGateManager : UdonSharpBehaviour
     private int perfects;
     private int goods;
     private int oks;
-    private int armAttacks;
-    private float[] validSince;
+    private int gradedAttacks;
+    private float[] validSince = new float[SlipGateDummy.SLOTS];
 
     private float readyEndsAt;
     private float roundStartedAt;
@@ -175,14 +171,12 @@ public class SlipGateManager : UdonSharpBehaviour
         }
         if (windowStart < windowEnd) windowStart = windowEnd;
 
-        arms = new SlipGateArm[] { leftArm, centerArm, rightArm };
-        validSince = new float[arms.Length];
-        for (int i = 0; i < arms.Length; i++)
+        if (dummy != null)
         {
-            if (arms[i] == null) continue;
-            arms[i].telegraphColors = telegraphColors;
-            arms[i].cueClips = telegraphClips;
+            dummy.telegraphColors = telegraphColors;
+            dummy.cueClips = telegraphClips;
         }
+        else Debug.LogWarning("[SlipGate] No SlipGateDummy wired; no attacks will launch");
         if (startPad != null)
         {
             startPad.hitEventReceiver = this;
@@ -231,60 +225,55 @@ public class SlipGateManager : UdonSharpBehaviour
     {
         Vector3 off = HeadOffset();
         bool inside = HeadInsideBox(headZone, 0f);
-        for (int i = 0; i < arms.Length; i++)
+        for (int i = 0; i < SlipGateDummy.SLOTS; i++)
         {
-            SlipGateArm arm = arms[i];
-            if (arm == null || !arm.IsTelegraphing(now)) { validSince[i] = -1f; continue; }
-            if (!DodgeValid(arm.attackType, off, inside)) validSince[i] = -1f;
+            if (dummy == null || !dummy.IsTelegraphing(i, now)) { validSince[i] = -1f; continue; }
+            if (!DodgeValid(dummy.AttackType(i), off, inside)) validSince[i] = -1f;
             else if (validSince[i] < 0f) validSince[i] = now;
         }
 
-        for (int i = 0; i < arms.Length; i++)
+        for (int i = 0; i < SlipGateDummy.SLOTS; i++)
         {
-            SlipGateArm arm = arms[i];
-            if (arm == null || !arm.NeedsResolve(now)) continue;
-            arm.MarkResolved();
-            ResolveArm(arm, validSince[i], off);
+            if (dummy == null || !dummy.NeedsResolve(i, now)) continue;
+            dummy.MarkResolved(i);
+            ResolveAttack(dummy.AttackType(i), dummy.HitAt(i), validSince[i], off);
             validSince[i] = -1f;
             if (state != STATE_ROUND) return;
         }
 
         bool roundOver = now >= roundEndsAt;
+        bool busy = dummy != null && dummy.IsBusy();
         waitingForCenter = false;
-        if (!roundOver && now >= nextAttackAt && !AnyArmBusy())
+        if (!roundOver && now >= nextAttackAt && !busy)
         {
             if (HeadInsideBox(headZone, neutralMargin)) LaunchAttack(now);
             else HoldForCenter();
         }
 
-        if (!roundOver || AnyArmBusy()) return;
+        if (!roundOver || busy) return;
         EndRound(now);
     }
 
     private void LaunchAttack(float now)
     {
+        if (dummy == null) { nextAttackAt = now + 1f; return; }
         float p = RunProgress(now);
         float window = WindowAt(p);
-        float sweep = window * Mathf.Clamp(sweepFraction, 0.1f, 0.9f);
-        Vector3 fwd = transform.forward;
+        bool rear = Random.value < 0.5f;
         float lastHit;
 
-        SlipGateArm side = PickSideArm();
-        if (centerArm != null && side != null && round >= chainFromRound && Random.value < ChainChance())
+        if (round >= chainFromRound && Random.value < ChainChance())
         {
-            centerArm.Begin(ATTACK_STRAIGHT, zoneCenter, fwd, now, now + window, sweep);
+            dummy.Schedule(0, ATTACK_STRAIGHT, rear, now, now + window);
             float t2 = now + window + Mathf.Max(chainGap, 0f);
-            side.Begin(ATTACK_HOOK, zoneCenter, fwd, t2, t2 + window, sweep);
+            dummy.Schedule(1, ATTACK_HOOK, !rear, t2, t2 + window);
             lastHit = t2 + window;
             NoteType(ATTACK_HOOK);
         }
         else
         {
             int type = PickType();
-            SlipGateArm arm = type == ATTACK_HOOK ? side : centerArm;
-            if (arm == null) arm = centerArm != null ? centerArm : side;
-            if (arm == null) { nextAttackAt = now + 1f; return; }
-            arm.Begin(type, zoneCenter, fwd, now, now + window, sweep);
+            dummy.Schedule(0, type, rear, now, now + window);
             lastHit = now + window;
             NoteType(type);
         }
@@ -337,17 +326,17 @@ public class SlipGateManager : UdonSharpBehaviour
         return half.z;
     }
 
-    private void ResolveArm(SlipGateArm arm, float dodgedSince, Vector3 off)
+    private void ResolveAttack(int type, float hitAt, float dodgedSince, Vector3 off)
     {
-        armAttacks++;
+        gradedAttacks++;
         if (dodgedSince < 0f)
         {
             Resolve(true, "HIT");
             return;
         }
 
-        float lead = Mathf.Max(0f, arm.hitAt - dodgedSince);
-        float excess = Mathf.Max(0f, off.magnitude - AxisHalf(arm.attackType, off));
+        float lead = Mathf.Max(0f, hitAt - dodgedSince);
+        float excess = Mathf.Max(0f, off.magnitude - AxisHalf(type, off));
         int timing = lead <= perfectLead ? 2 : (lead <= goodLead ? 1 : 0);
         int economy = excess <= perfectExcess ? 2 : (excess <= goodExcess ? 1 : 0);
         int tier = Mathf.Min(timing, economy);
@@ -384,13 +373,6 @@ public class SlipGateManager : UdonSharpBehaviour
         lastType = type;
     }
 
-    private SlipGateArm PickSideArm()
-    {
-        if (leftArm == null) return rightArm;
-        if (rightArm == null) return leftArm;
-        return Random.value < 0.5f ? leftArm : rightArm;
-    }
-
     private float ChainChance()
     {
         if (chainChanceByRound == null || chainChanceByRound.Length == 0) return 0f;
@@ -410,13 +392,6 @@ public class SlipGateManager : UdonSharpBehaviour
         float k = progress;
         if (windowCurve != null && windowCurve.length > 0) k = Mathf.Clamp01(windowCurve.Evaluate(progress));
         return Mathf.Max(Mathf.Lerp(windowStart, windowEnd, k), WINDOW_FLOOR);
-    }
-
-    private bool AnyArmBusy()
-    {
-        for (int i = 0; i < arms.Length; i++)
-            if (arms[i] != null && arms[i].IsBusy()) return true;
-        return false;
     }
 
     private void Resolve(bool hit, string call)
@@ -530,7 +505,7 @@ public class SlipGateManager : UdonSharpBehaviour
         perfects = 0;
         goods = 0;
         oks = 0;
-        armAttacks = 0;
+        gradedAttacks = 0;
         lastType = -1;
         sameTypeRun = 0;
         currentWindow = windowStart;
@@ -597,7 +572,7 @@ public class SlipGateManager : UdonSharpBehaviour
         lastPerfects = perfects;
         lastGoods = goods;
         lastOks = oks;
-        lastQuality = armAttacks > 0 ? (perfects * 3f + goods * 2f + oks) / (armAttacks * 3f) : 0f;
+        lastQuality = gradedAttacks > 0 ? (perfects * 3f + goods * 2f + oks) / (gradedAttacks * 3f) : 0f;
         lastGrade = GradeFor(lastDodgeRate, bestStreak, cleanRounds, lastQuality);
         hasResults = true;
         state = STATE_RESULTS;
@@ -621,9 +596,7 @@ public class SlipGateManager : UdonSharpBehaviour
 
     private void StopHazards()
     {
-        if (arms != null)
-            for (int i = 0; i < arms.Length; i++)
-                if (arms[i] != null) arms[i].Stop();
+        if (dummy != null) dummy.Stop();
     }
 
     public string GradeFor(float rate, int longestStreak, int clean, float quality)

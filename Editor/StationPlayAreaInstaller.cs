@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Adds the shared StationPlayArea to the Reaction, Combo and Slip Gate station
-// prefabs and lines their punch targets and spar arms up with the shared heights.
+// prefabs and lines their punch targets up with the shared heights.
 // Rerunnable: an existing PlayArea child is reconfigured, not duplicated. The
 // station builders call Install too, so a rebuilt prefab comes out the same.
 public static class StationPlayAreaInstaller
@@ -22,10 +22,6 @@ public static class StationPlayAreaInstaller
     public static readonly Vector2 ComboAreaSize = new Vector2(1.2f, 1.2f);
     public static readonly Vector3 SlipGateAreaCenter = new Vector3(0f, 0f, 1f);
     public static readonly Vector2 SlipGateAreaSize = new Vector2(2f, 4f);
-
-    // straights come from punch height, hooks swing in from eye level
-    public const float SlipGateCenterArmHeight = StationPlayArea.PUNCH_HEIGHT;
-    public const float SlipGateSideArmHeight = StationPlayArea.PLAY_EYE_HEIGHT;
 
     [MenuItem("Tools/Stations/Install Play Areas")]
     public static void InstallAll()
@@ -53,9 +49,6 @@ public static class StationPlayAreaInstaller
         {
             SlipGateManager m = root.GetComponent<SlipGateManager>();
             m.playArea = Install(root.transform, SlipGateAreaCenter, SlipGateAreaSize);
-            AlignArm(root.transform, m.centerArm, SlipGateCenterArmHeight);
-            AlignArm(root.transform, m.leftArm, SlipGateSideArmHeight);
-            AlignArm(root.transform, m.rightArm, SlipGateSideArmHeight);
             UdonSharpEditorUtility.CopyProxyToUdon(m);
         });
         AssetDatabase.SaveAssets();
@@ -122,14 +115,6 @@ public static class StationPlayAreaInstaller
         if (m.pads == null) return;
         foreach (ReactionStationPad pad in m.pads)
             if (pad != null) pad.transform.localPosition += Vector3.up * delta;
-    }
-
-    private static void AlignArm(Transform root, SlipGateArm arm, float height)
-    {
-        if (arm == null || arm.carriageRest == null) return;
-        float delta = height - root.InverseTransformPoint(arm.carriageRest.position).y;
-        if (Mathf.Abs(delta) < 0.0001f) return;
-        foreach (Transform child in arm.transform) child.position += root.up * delta;
     }
 
     public static void SetHeightAboveRoot(Transform root, Transform t, float height)
