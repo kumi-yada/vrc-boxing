@@ -60,7 +60,7 @@ public static class SlipGateBuilder
 
     private static void EnsureProgramAssets()
     {
-        Type[] types = { typeof(SlipGateManager), typeof(SlipGateArm), typeof(SlipGateWeaveBars) };
+        Type[] types = { typeof(SlipGateManager), typeof(SlipGateArm) };
         bool created = false;
         foreach (Type t in types)
         {
@@ -88,11 +88,8 @@ public static class SlipGateBuilder
         Material bandMat = OpaqueMaterial("Band", new Color(0.25f, 0.25f, 0.25f));
         SetEmission(bandMat, Color.black);
         Material padMat = OpaqueMaterial("Pad", new Color(0.62f, 0.62f, 0.62f));
-        Material buttonMat = OpaqueMaterial("ComfortButton", new Color(0.42f, 0.42f, 0.42f));
         Material board = OpaqueMaterial("Board", new Color(0.05f, 0.05f, 0.05f));
         Material zoneMat = FadeMaterial("HeadZone", new Color(0.7f, 0.7f, 0.7f, 0.12f));
-        Material barMat = OpaqueMaterial("WeaveBar", Orange);
-        SetEmission(barMat, Orange * 0.6f);
 
         AudioClip[] telegraphClips = GenerateBeeps(out AudioClip dodgeClip);
         AudioClip hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
@@ -126,41 +123,17 @@ public static class SlipGateBuilder
             pad.hitEventName = "OnStartPadHit";
             Text("StartLabel", root.transform, new Vector3(0.7f, 1.16f, 0.3f), Vector3.zero, "START", 0.6f, new Vector2(0.5f, 0.15f));
 
-            GameObject buttonGo = Primitive(PrimitiveType.Cylinder, "ComfortButton", root.transform, new Vector3(-0.6f, 0.02f, -0.55f), Vector3.zero, new Vector3(0.4f, 0.02f, 0.4f), buttonMat, ColliderMode.None);
-            TMP_Text comfortLabel = Text("ComfortLabel", root.transform, new Vector3(-0.6f, 0.05f, -0.55f), new Vector3(90f, 0f, 0f), "WEAVE BARS\nON", 0.45f, new Vector2(0.38f, 0.2f));
-
             GameObject boardGo = new GameObject("Scoreboard");
             boardGo.transform.SetParent(root.transform, false);
             boardGo.transform.localPosition = new Vector3(0f, 2.3f, 2.98f);
             Primitive(PrimitiveType.Cube, "Backboard", boardGo.transform, new Vector3(0f, 0f, 0.02f), Vector3.zero, new Vector3(1.9f, 0.8f, 0.02f), board, ColliderMode.None);
             TMP_Text scoreboard = Text("Text", boardGo.transform, Vector3.zero, Vector3.zero, "SLIP GATE", 0.8f, new Vector2(1.8f, 0.75f));
 
-            GameObject weaveGo = new GameObject("WeaveBars");
-            weaveGo.transform.SetParent(root.transform, false);
-            weaveGo.transform.localPosition = new Vector3(0f, DefaultHeadY, 2.9f);
-            SlipGateWeaveBars weave = UdonSharpUndo.AddComponent<SlipGateWeaveBars>(weaveGo);
-            weave.cueSource = AddAudio(weaveGo, 0.8f);
-            weave.manager = manager;
-            const int barCount = 4;
-            weave.bars = new Transform[barCount];
-            weave.barColliders = new BoxCollider[barCount];
-            for (int i = 0; i < barCount; i++)
-            {
-                GameObject bar = Primitive(PrimitiveType.Cube, "Bar" + (i + 1), weaveGo.transform, Vector3.zero, Vector3.zero, new Vector3(1.96f, 0.15f, 0.15f), barMat, ColliderMode.Trigger);
-                bar.layer = 2;
-                bar.SetActive(false);
-                weave.bars[i] = bar.transform;
-                weave.barColliders[i] = bar.GetComponent<BoxCollider>();
-            }
-
             manager.leftArm = left;
             manager.centerArm = center;
             manager.rightArm = right;
-            manager.weaveBars = weave;
             manager.startPad = pad;
             manager.headZone = zoneGo.GetComponent<BoxCollider>();
-            manager.comfortButton = buttonGo.transform;
-            manager.comfortLabel = comfortLabel;
             manager.scoreboard = scoreboard;
             manager.feedbackSource = feedback;
             manager.dodgeClip = dodgeClip;

@@ -72,6 +72,8 @@ public class SlipGateArm : UdonSharpBehaviour
 
     public bool NeedsResolve(float now) { return active && !resolved && now >= hitAt; }
 
+    public bool IsTelegraphing(float now) { return active && !resolved && now >= telegraphAt; }
+
     public void MarkResolved() { resolved = true; }
 
     public float FreeAt() { return active ? endAt : 0f; }

@@ -4,16 +4,16 @@ using UnityEngine;
 using VRC.SDKBase;
 
 // Slip Gate Station: punch the start pad in the lane -> calibration via the
-// StationPlayArea -> 3 rounds of telegraphed spar-arm attacks (plus round-3
-// weave bars) -> grade -> punch the pad again. Leaving the lane pauses the run;
-// resuming restarts the interrupted round's clock where it stopped, after a
-// fresh READY countdown. Fully local, VR-only. Every attack is resolved from the tracked
-// HMD position against a box volume: the head zone at an arm's hit moment, or
-// a weave bar's box while it passes. The head zone follows the head during the
-// READY countdown (held until the player stands upright) and is locked for the
-// round; each attack waits for the head to return to it, and a dodge must leave
-// it the way the telegraph asks. telegraphColors / telegraphClips here are the single source
-// of the telegraph language and are pushed to the arms and bars in Start.
+// StationPlayArea -> 3 rounds of telegraphed spar-arm attacks -> grade -> punch
+// the pad again. Leaving the lane pauses the run; resuming restarts the
+// interrupted round's clock where it stopped, after a fresh READY countdown.
+// Fully local, VR-only. Every attack is resolved from the tracked HMD position
+// against the head zone at the arm's hit moment. The head zone follows the head
+// during the READY countdown (held until the player stands upright) and is
+// locked for the round; each attack waits for the head to return to it, and a
+// dodge must leave it the way the telegraph asks. telegraphColors /
+// telegraphClips here are the single source of the telegraph language and are
+// pushed to the arms in Start.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class SlipGateManager : UdonSharpBehaviour
 {
@@ -33,12 +33,9 @@ public class SlipGateManager : UdonSharpBehaviour
     public SlipGateArm leftArm;
     public SlipGateArm centerArm;
     public SlipGateArm rightArm;
-    public SlipGateWeaveBars weaveBars;
     public PunchTarget startPad;
     public StationPlayArea playArea;
     public BoxCollider headZone;
-    public Transform comfortButton;
-    public TMP_Text comfortLabel;
     public TMP_Text scoreboard;
     public AudioSource feedbackSource;
     public AudioClip dodgeClip;
@@ -55,15 +52,19 @@ public class SlipGateManager : UdonSharpBehaviour
     };
     public AudioClip[] telegraphClips = new AudioClip[3];
 
-    [Header("Lane")]
-    public float comfortButtonRadius = 0.25f;
-
     [Header("Head zone")]
     public Vector3 headZoneSize = new Vector3(0.32f, 0.3f, 0.32f);
     [Tooltip("An attack only launches once the head is back inside the zone grown by this much (m); the round clock is frozen meanwhile.")]
     public float neutralMargin = 0.05f;
-    [Tooltip("A dodge only counts when the head left the zone the way the telegraph asks: sideways for straights, down for hooks, back for uppercuts.")]
+    [Tooltip("A dodge only counts when the head left the zone the way the telegraph asks (sideways for straights, down for hooks, back for uppercuts) and that axis is the dominant one, measured relative to the zone's half-size.")]
     public bool requireDodgeDirection = true;
+
+    [Header("Dodge quality (lead = how long the dodge was held before the hit, excess = head travel past the zone edge)")]
+    public float perfectLead = 0.3f;
+    public float goodLead = 0.6f;
+    public float perfectExcess = 0.12f;
+    public float goodExcess = 0.25f;
+    public Color perfectFlash = new Color(1f, 0.85f, 0.1f, 1f);
 
     [Header("Run")]
     public int roundCount = 3;
@@ -87,16 +88,15 @@ public class SlipGateManager : UdonSharpBehaviour
     public float[] chainChanceByRound = { 0f, 0.35f, 0.55f };
     public float chainGap = 0f;
 
-    [Header("Weave bars")]
-    public int weaveFromRound = 3;
-
-    [Header("Grades (dodge rate 0..1, longest streak, clean rounds)")]
+    [Header("Grades (dodge rate 0..1, longest streak, clean rounds, arm dodge quality 0..1)")]
     public float gradeSRate = 0.95f;
     public int gradeSStreak = 30;
     public int gradeSClean = 2;
+    public float gradeSQuality = 0.75f;
     public float gradeARate = 0.85f;
     public int gradeAStreak = 15;
     public int gradeAClean = 1;
+    public float gradeAQuality = 0.55f;
     public float gradeBRate = 0.7f;
     public int gradeBStreak = 8;
 
@@ -121,6 +121,10 @@ public class SlipGateManager : UdonSharpBehaviour
     [HideInInspector] public int lastBestStreak;
     [HideInInspector] public int lastCleanRounds;
     [HideInInspector] public int lastRoundsCompleted;
+    [HideInInspector] public int lastPerfects;
+    [HideInInspector] public int lastGoods;
+    [HideInInspector] public int lastOks;
+    [HideInInspector] public float lastQuality;
 
     private int state = STATE_IDLE;
     private SlipGateArm[] arms;
@@ -135,6 +139,11 @@ public class SlipGateManager : UdonSharpBehaviour
     private int roundHits;
     private int roundsCompleted;
     private bool streakEventFired;
+    private int perfects;
+    private int goods;
+    private int oks;
+    private int armAttacks;
+    private float[] validSince;
 
     private float readyEndsAt;
     private float roundStartedAt;
@@ -152,8 +161,6 @@ public class SlipGateManager : UdonSharpBehaviour
     private bool inLane;
     private bool waitingForCenter;
     private bool waitingForUpright;
-    private bool onComfortButton;
-    private bool comfortMode;
     private bool hasResults;
 
     private Color flashColor;
@@ -169,16 +176,12 @@ public class SlipGateManager : UdonSharpBehaviour
         if (windowStart < windowEnd) windowStart = windowEnd;
 
         arms = new SlipGateArm[] { leftArm, centerArm, rightArm };
+        validSince = new float[arms.Length];
         for (int i = 0; i < arms.Length; i++)
         {
             if (arms[i] == null) continue;
             arms[i].telegraphColors = telegraphColors;
             arms[i].cueClips = telegraphClips;
-        }
-        if (weaveBars != null)
-        {
-            if (weaveBars.manager == null) weaveBars.manager = this;
-            if (telegraphClips != null && telegraphClips.Length > ATTACK_HOOK) weaveBars.spawnClip = telegraphClips[ATTACK_HOOK];
         }
         if (startPad != null)
         {
@@ -189,7 +192,6 @@ public class SlipGateManager : UdonSharpBehaviour
         else Debug.LogWarning("[SlipGate] No StationPlayArea wired; the station cannot start");
         if (headZone != null) zoneCenter = headZone.transform.position;
         ApplyZone();
-        UpdateComfortLabel();
         UpdateScoreboard();
     }
 
@@ -202,7 +204,6 @@ public class SlipGateManager : UdonSharpBehaviour
         bool wasInLane = inLane;
 
         inLane = playArea != null && playArea.IsInside();
-        if (vr && inLane) UpdateComfortButton(player);
 
         if ((state == STATE_READY || state == STATE_ROUND) && !vr)
         {
@@ -228,12 +229,23 @@ public class SlipGateManager : UdonSharpBehaviour
 
     private void TickRound(float now)
     {
+        Vector3 off = HeadOffset();
+        bool inside = HeadInsideBox(headZone, 0f);
+        for (int i = 0; i < arms.Length; i++)
+        {
+            SlipGateArm arm = arms[i];
+            if (arm == null || !arm.IsTelegraphing(now)) { validSince[i] = -1f; continue; }
+            if (!DodgeValid(arm.attackType, off, inside)) validSince[i] = -1f;
+            else if (validSince[i] < 0f) validSince[i] = now;
+        }
+
         for (int i = 0; i < arms.Length; i++)
         {
             SlipGateArm arm = arms[i];
             if (arm == null || !arm.NeedsResolve(now)) continue;
             arm.MarkResolved();
-            Resolve(IsHit(arm.attackType));
+            ResolveArm(arm, validSince[i], off);
+            validSince[i] = -1f;
             if (state != STATE_ROUND) return;
         }
 
@@ -245,10 +257,7 @@ public class SlipGateManager : UdonSharpBehaviour
             else HoldForCenter();
         }
 
-        if (!roundOver) return;
-        if (weaveBars != null && weaveBars.IsRunning()) weaveBars.StopSpawning();
-        if (AnyArmBusy()) return;
-        if (weaveBars != null && weaveBars.AnyLive()) return;
+        if (!roundOver || AnyArmBusy()) return;
         EndRound(now);
     }
 
@@ -289,20 +298,70 @@ public class SlipGateManager : UdonSharpBehaviour
         float dt = Time.deltaTime;
         roundStartedAt += dt;
         roundEndsAt += dt;
-        if (weaveBars != null) weaveBars.DelaySpawning(dt);
     }
 
-    private bool IsHit(int type)
+    private Vector3 HeadOffset()
     {
-        if (HeadInsideBox(headZone, 0f)) return true;
-        if (!requireDodgeDirection) return false;
         VRCPlayerApi player = Networking.LocalPlayer;
-        if (player == null) return false;
-        Vector3 off = Quaternion.Inverse(transform.rotation) * (HeadPosition(player) - zoneCenter);
+        if (player == null) return Vector3.zero;
+        return Quaternion.Inverse(transform.rotation) * (HeadPosition(player) - zoneCenter);
+    }
+
+    private bool DodgeValid(int type, Vector3 off, bool inside)
+    {
+        if (inside) return false;
+        if (!requireDodgeDirection) return true;
         Vector3 half = headZoneSize * 0.5f;
-        if (type == ATTACK_STRAIGHT) return Mathf.Abs(off.x) <= half.x;
-        if (type == ATTACK_HOOK) return off.y >= -half.y;
-        return off.z >= -half.z;
+        float nx = Mathf.Abs(off.x) / Mathf.Max(half.x, 0.001f);
+        float ny = Mathf.Abs(off.y) / Mathf.Max(half.y, 0.001f);
+        float nz = Mathf.Abs(off.z) / Mathf.Max(half.z, 0.001f);
+        // the asked axis must dominate, otherwise one diagonal duck-slip-lean would beat every telegraph
+        if (type == ATTACK_STRAIGHT) return nx > 1f && nx >= ny && nx >= nz;
+        if (type == ATTACK_HOOK) return off.y < 0f && ny > 1f && ny >= nx && ny >= nz;
+        return off.z < 0f && nz > 1f && nz >= nx && nz >= ny;
+    }
+
+    private float AxisHalf(int type, Vector3 off)
+    {
+        Vector3 half = headZoneSize * 0.5f;
+        if (!requireDodgeDirection)
+        {
+            float nx = Mathf.Abs(off.x) / Mathf.Max(half.x, 0.001f);
+            float ny = Mathf.Abs(off.y) / Mathf.Max(half.y, 0.001f);
+            float nz = Mathf.Abs(off.z) / Mathf.Max(half.z, 0.001f);
+            if (nx >= ny && nx >= nz) return half.x;
+            return ny >= nz ? half.y : half.z;
+        }
+        if (type == ATTACK_STRAIGHT) return half.x;
+        if (type == ATTACK_HOOK) return half.y;
+        return half.z;
+    }
+
+    private void ResolveArm(SlipGateArm arm, float dodgedSince, Vector3 off)
+    {
+        armAttacks++;
+        if (dodgedSince < 0f)
+        {
+            Resolve(true, "HIT");
+            return;
+        }
+
+        float lead = Mathf.Max(0f, arm.hitAt - dodgedSince);
+        float excess = Mathf.Max(0f, off.magnitude - AxisHalf(arm.attackType, off));
+        int timing = lead <= perfectLead ? 2 : (lead <= goodLead ? 1 : 0);
+        int economy = excess <= perfectExcess ? 2 : (excess <= goodExcess ? 1 : 0);
+        int tier = Mathf.Min(timing, economy);
+
+        string call;
+        if (tier == 2) { perfects++; call = "PERFECT"; }
+        else if (tier == 1) { goods++; call = "GOOD"; }
+        else { oks++; call = "OK"; }
+        if (timing < 2 && economy < 2) call += " - EARLY, TOO FAR";
+        else if (timing < 2) call += " - EARLY";
+        else if (economy < 2) call += " - TOO FAR";
+
+        Resolve(false, call);
+        if (tier == 2) Flash(perfectFlash);
     }
 
     private bool IsUpright(VRCPlayerApi player)
@@ -360,13 +419,7 @@ public class SlipGateManager : UdonSharpBehaviour
         return false;
     }
 
-    public void OnWeaveBarResolved(bool hit)
-    {
-        if (state != STATE_ROUND) return;
-        Resolve(hit);
-    }
-
-    private void Resolve(bool hit)
+    private void Resolve(bool hit, string call)
     {
         VRCPlayerApi player = Networking.LocalPlayer;
         if (hit)
@@ -375,7 +428,7 @@ public class SlipGateManager : UdonSharpBehaviour
             roundHits++;
             hearts--;
             streak = 0;
-            lastCall = "HIT";
+            lastCall = call;
             Flash(hitFlash);
             PlayFeedback(hitClip, 1f);
             if (player != null)
@@ -395,7 +448,7 @@ public class SlipGateManager : UdonSharpBehaviour
             dodges++;
             streak++;
             if (streak > bestStreak) bestStreak = streak;
-            lastCall = "DODGE";
+            lastCall = call;
             Flash(dodgeFlash);
             PlayFeedback(dodgeClip, 0.6f);
             if (!streakEventFired && streak >= streakEventThreshold)
@@ -474,6 +527,10 @@ public class SlipGateManager : UdonSharpBehaviour
         roundHits = 0;
         roundsCompleted = 0;
         streakEventFired = false;
+        perfects = 0;
+        goods = 0;
+        oks = 0;
+        armAttacks = 0;
         lastType = -1;
         sameTypeRun = 0;
         currentWindow = windowStart;
@@ -510,7 +567,6 @@ public class SlipGateManager : UdonSharpBehaviour
         nextAttackAt = now + firstAttackDelay;
         currentWindow = WindowAt(RunProgress(now));
         PlayFeedback(roundStartClip, 0.8f);
-        if (WeaveRoundActive() && !comfortMode && weaveBars != null) weaveBars.Begin(zoneCenter, transform.forward);
         UpdateScoreboard();
     }
 
@@ -538,15 +594,19 @@ public class SlipGateManager : UdonSharpBehaviour
         lastBestStreak = bestStreak;
         lastCleanRounds = cleanRounds;
         lastRoundsCompleted = roundsCompleted;
-        lastGrade = GradeFor(lastDodgeRate, bestStreak, cleanRounds);
+        lastPerfects = perfects;
+        lastGoods = goods;
+        lastOks = oks;
+        lastQuality = armAttacks > 0 ? (perfects * 3f + goods * 2f + oks) / (armAttacks * 3f) : 0f;
+        lastGrade = GradeFor(lastDodgeRate, bestStreak, cleanRounds, lastQuality);
         hasResults = true;
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
         if (playArea != null) playArea.NotifyGameOver();
         PlayFeedback(runEndClip, 1f);
         UpdateScoreboard();
-        FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, clean rounds {4}, completed {5}",
-            lastGrade, lastDodges, total, lastBestStreak, lastCleanRounds, lastCompleted));
+        FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, clean rounds {4}, quality {5:0}%, completed {6}",
+            lastGrade, lastDodges, total, lastBestStreak, lastCleanRounds, lastQuality * 100f, lastCompleted));
     }
 
     private void AbortRun()
@@ -564,13 +624,12 @@ public class SlipGateManager : UdonSharpBehaviour
         if (arms != null)
             for (int i = 0; i < arms.Length; i++)
                 if (arms[i] != null) arms[i].Stop();
-        if (weaveBars != null) weaveBars.Clear();
     }
 
-    public string GradeFor(float rate, int longestStreak, int clean)
+    public string GradeFor(float rate, int longestStreak, int clean, float quality)
     {
-        if (rate >= gradeSRate && longestStreak >= gradeSStreak && clean >= gradeSClean) return "S";
-        if (rate >= gradeARate && longestStreak >= gradeAStreak && clean >= gradeAClean) return "A";
+        if (rate >= gradeSRate && longestStreak >= gradeSStreak && clean >= gradeSClean && quality >= gradeSQuality) return "S";
+        if (rate >= gradeARate && longestStreak >= gradeAStreak && clean >= gradeAClean && quality >= gradeAQuality) return "A";
         if (rate >= gradeBRate && longestStreak >= gradeBStreak) return "B";
         return "C";
     }
@@ -581,38 +640,6 @@ public class SlipGateManager : UdonSharpBehaviour
             progressionHook.SendCustomEvent(eventName);
         else
             Debug.Log("[SlipGate] progression stub " + eventName + ": " + description);
-    }
-
-    private bool WeaveRoundActive()
-    {
-        return state == STATE_ROUND && round >= weaveFromRound && Time.time < roundEndsAt;
-    }
-
-    private void UpdateComfortButton(VRCPlayerApi player)
-    {
-        if (comfortButton == null) return;
-        Vector3 d = player.GetPosition() - comfortButton.position;
-        bool on = Mathf.Abs(d.y) < 0.5f && new Vector2(d.x, d.z).magnitude <= comfortButtonRadius;
-        if (on && !onComfortButton) SetComfort(!comfortMode);
-        onComfortButton = on;
-    }
-
-    private void SetComfort(bool on)
-    {
-        comfortMode = on;
-        if (weaveBars != null)
-        {
-            if (on) weaveBars.Clear();
-            else if (WeaveRoundActive() && !weaveBars.IsRunning()) weaveBars.Begin(zoneCenter, transform.forward);
-        }
-        PlayFeedback(dodgeClip, 0.4f);
-        UpdateComfortLabel();
-        UpdateScoreboard();
-    }
-
-    private void UpdateComfortLabel()
-    {
-        if (comfortLabel != null) comfortLabel.text = comfortMode ? "WEAVE BARS\nOFF" : "WEAVE BARS\nON";
     }
 
     private void ApplyZone()
@@ -690,17 +717,17 @@ public class SlipGateManager : UdonSharpBehaviour
         else if (state == STATE_ROUND)
         {
             float left = Mathf.Max(0f, roundEndsAt - Time.time);
-            string weave = round >= weaveFromRound ? (comfortMode ? "  WEAVE OFF" : "  WEAVE ON") : "";
-            scoreboard.text = string.Format("ROUND {0}/{1}   {2}:{3:00}\nHEARTS {4}\nDODGE {5}  HIT {6}  STREAK {7}  BEST {8}\nWINDOW {9:0.00}s{10}\n{11}",
+            scoreboard.text = string.Format("ROUND {0}/{1}   {2}:{3:00}\nHEARTS {4}\nDODGE {5}  HIT {6}  STREAK {7}  BEST {8}\nWINDOW {9:0.00}s\n{10}",
                 round, roundCount, Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f), HeartBar(),
-                dodges, hits, streak, bestStreak, currentWindow, weave, waitingForCenter ? "BACK TO CENTER" : lastCall);
+                dodges, hits, streak, bestStreak, currentWindow, waitingForCenter ? "BACK TO CENTER" : lastCall);
         }
         else
         {
             int total = lastDodges + lastHits;
             string outcome = lastCompleted ? "RUN COMPLETE" : string.Format("DOWN IN ROUND {0}", round);
-            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nBEST STREAK {5}  CLEAN ROUNDS {6}\n{7}",
-                lastGrade, outcome, lastDodges, total, lastDodgeRate * 100f, lastBestStreak, lastCleanRounds, status);
+            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nPERFECT {5}  GOOD {6}  OK {7}  QUALITY {8:0}%\nBEST STREAK {9}  CLEAN ROUNDS {10}\n{11}",
+                lastGrade, outcome, lastDodges, total, lastDodgeRate * 100f, lastPerfects, lastGoods, lastOks, lastQuality * 100f,
+                lastBestStreak, lastCleanRounds, status);
         }
     }
 }
