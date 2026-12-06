@@ -1,57 +1,18 @@
 #if UNITY_EDITOR
-using System;
 using UdonSharp;
 using UdonSharpEditor;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Adds the shared StationPlayArea to the Reaction, Combo and Slip Gate station
-// prefabs and lines their punch targets up with the shared heights.
-// Rerunnable: an existing PlayArea child is reconfigured, not duplicated. The
-// station builders call Install too, so a rebuilt prefab comes out the same.
+// Adds the StationPlayArea the training station's modes share, centred on the stance mat.
 public static class StationPlayAreaInstaller
 {
-    private const string ReactionPrefab = "Assets/Scenes/ReactionStation.prefab";
-    private const string ComboPrefab = "Assets/Scenes/ComboStation.prefab";
-    private const string SlipGatePrefab = "Assets/Scenes/SlipGateStation.prefab";
     private const string MaterialPath = "Assets/Materials/StationPlayArea.mat";
 
-    public static readonly Vector2 ReactionAreaSize = new Vector2(1.2f, 1.2f);
-    public static readonly Vector2 ComboAreaSize = new Vector2(1.2f, 1.2f);
-    public static readonly Vector3 SlipGateAreaCenter = Vector3.zero;
-    public static readonly Vector2 SlipGateAreaSize = new Vector2(1.2f, 1.2f);
+    public static readonly Vector2 AreaSize = new Vector2(1.2f, 1.2f);
 
-    [MenuItem("Tools/Stations/Install Play Areas")]
-    public static void InstallAll()
-    {
-        if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(typeof(StationPlayArea)) == null)
-            throw new Exception("StationPlayArea has no U# program asset yet; let the scripts compile and retry");
-
-        EditPrefab(ReactionPrefab, root =>
-        {
-            ReactionStationManager m = root.GetComponent<ReactionStationManager>();
-            m.playArea = Install(root.transform, Vector3.zero, ReactionAreaSize);
-            UdonSharpEditorUtility.CopyProxyToUdon(m);
-        });
-        EditPrefab(ComboPrefab, root =>
-        {
-            ComboStationManager m = root.GetComponent<ComboStationManager>();
-            m.playArea = Install(root.transform, Vector3.zero, ComboAreaSize);
-            if (m.zone != null) SetHeightAboveRoot(root.transform, m.zone.transform, StationPlayArea.PUNCH_HEIGHT);
-            UdonSharpEditorUtility.CopyProxyToUdon(m);
-        });
-        EditPrefab(SlipGatePrefab, root =>
-        {
-            SlipGateManager m = root.GetComponent<SlipGateManager>();
-            m.playArea = Install(root.transform, SlipGateAreaCenter, SlipGateAreaSize);
-            UdonSharpEditorUtility.CopyProxyToUdon(m);
-        });
-        AssetDatabase.SaveAssets();
-        Debug.Log("[StationPlayAreaInstaller] Play areas installed on all three stations.");
-    }
-
-    public static StationPlayArea Install(Transform stationRoot, Vector3 center, Vector2 size)
+    public static StationPlayArea Install(Transform stationRoot)
     {
         Transform areaT = stationRoot.Find("PlayArea");
         if (areaT == null)
@@ -59,7 +20,7 @@ public static class StationPlayAreaInstaller
             areaT = new GameObject("PlayArea").transform;
             areaT.SetParent(stationRoot, false);
         }
-        areaT.localPosition = center;
+        areaT.localPosition = Vector3.zero;
         areaT.localRotation = Quaternion.identity;
         areaT.localScale = Vector3.one;
 
@@ -85,13 +46,13 @@ public static class StationPlayAreaInstaller
         }
         floorT.localPosition = new Vector3(0f, 0.03f, 0f);
         floorT.localRotation = Quaternion.identity;
-        floorT.localScale = new Vector3(size.x, 0.004f, size.y);
+        floorT.localScale = new Vector3(AreaSize.x, 0.004f, AreaSize.y);
         Renderer floorRenderer = floorT.GetComponent<Renderer>();
         floorRenderer.sharedMaterial = FloorMaterial();
         floorRenderer.shadowCastingMode = ShadowCastingMode.Off;
         floorRenderer.receiveShadows = false;
 
-        area.size = size;
+        area.size = AreaSize;
         area.floorMarker = floorRenderer;
         area.audioSource = audio;
         area.calibrateStartClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
@@ -99,27 +60,6 @@ public static class StationPlayAreaInstaller
         area.calibrateDoneClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         UdonSharpEditorUtility.CopyProxyToUdon(area);
         return area;
-    }
-
-    public static void SetHeightAboveRoot(Transform root, Transform t, float height)
-    {
-        Vector3 p = root.InverseTransformPoint(t.position);
-        p.y = height;
-        t.position = root.TransformPoint(p);
-    }
-
-    private static void EditPrefab(string path, Action<GameObject> edit)
-    {
-        GameObject root = PrefabUtility.LoadPrefabContents(path);
-        try
-        {
-            edit(root);
-            PrefabUtility.SaveAsPrefabAsset(root, path);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(root);
-        }
     }
 
     private static Material FloorMaterial()

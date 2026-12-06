@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-// Placement and sizing shared by the Reaction, Combo and Slip Gate stations, so the three booths read as one set.
+// Placement and sizing shared by the Reaction, Combo and Slip Gate modes of the training station.
 // Station space: the player stands on the stance mat at the origin facing +z, the dummy faces back along -z.
 public static class StationLayout
 {
@@ -25,10 +25,15 @@ public static class StationLayout
     public static readonly Vector2 StartButtonSize = new Vector2(100f, 44f);
     public const float StartButtonScale = 0.003f;
 
+    // a column mirroring the START button on the player's left, spaced so a punch can't clip the neighbour
+    public static readonly Vector3 ModeButtonTop = new Vector3(-0.85f, 1.45f, 0.45f);
+    public const float ModeButtonSpacing = 0.25f;
+
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
-    private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";    private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
+    private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
+    private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
 
     // the see-through cyan look every station's dummy is drawn with
@@ -83,14 +88,14 @@ public static class StationLayout
         return go;
     }
 
-    // The dummy is a projection, so a floor projector under the model's root casts the torso up.
-    public static Renderer[] HoloDummy(GameObject model)
+    // every mode's dummy stands on the same spot, so one floor projector under it casts them all up
+    public static void HoloProjector(Transform stationRoot)
     {
-        Projector(model.transform.parent, model.transform.position, model.transform.lossyScale.y);
-        return ApplyHolo(model);
+        DummyModel.StationPlacement(out float scale, out _, out Vector3 rootPos);
+        Projector(stationRoot, stationRoot.TransformPoint(rootPos), scale);
     }
 
-    private static Renderer[] ApplyHolo(GameObject model)
+    public static Renderer[] HoloDummy(GameObject model)
     {
         Material holo = HoloMaterial();
         Renderer[] renderers = model.GetComponentsInChildren<Renderer>(false);
@@ -230,6 +235,13 @@ public static class StationLayout
     {
         return HoloUi.PunchButton(kit, parent, name, StartButtonPosition, HoloUi.Facing(StartButtonPosition, Vector3.zero),
             StartButtonSize, StartButtonScale, "START", accent, out fill, out frame);
+    }
+
+    public static GameObject ModeButton(HoloUi.HoloKit kit, Transform parent, int index, string label, out Image fill, out Image frame)
+    {
+        Vector3 position = ModeButtonTop + Vector3.down * (ModeButtonSpacing * index);
+        return HoloUi.PunchButton(kit, parent, "Mode" + label, position, HoloUi.Facing(position, Vector3.zero),
+            StartButtonSize, StartButtonScale, label, HoloUi.Cyan, out fill, out frame);
     }
 }
 #endif

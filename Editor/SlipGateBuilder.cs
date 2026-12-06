@@ -4,31 +4,20 @@ using System.IO;
 using System.Linq;
 using TMPro;
 using UdonSharp;
-using UdonSharp.Compiler;
 using UdonSharpEditor;
 using UnityEditor;
 using UnityEditor.Animations;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Generates the Slip Gate station prefab (Assets/Scenes/SlipGateStation.prefab)
-// with the animated sparring dummy (Assets/Models/dummy_target.fbx), its animator
-// controller, its placeholder telegraph beeps (Assets/Sounds/SlipGate) and drops one
-// instance into the world scene if it is missing. Rerunnable: the prefab is rebuilt
-// from scratch and the scene instance keeps its overrides.
-//
-// Headless:
-// Unity -batchmode -nographics -quit -projectPath <project> \
-//   -executeMethod SlipGateBuilder.BuildFromCommandLine -logFile /tmp/slipgate-build.log
+// Builds the Slip Gate (dodge) mode of the training station (TrainingStationBuilder): the animated sparring dummy
+// (Assets/Models/dummy_target.fbx) with its animator controller and telegraph gloves, the head zone, the placeholder
+// telegraph beeps (Assets/Sounds/SlipGate), the START button and the scoreboard.
 public static class SlipGateBuilder
 {
-    private const string PrefabPath = "Assets/Scenes/SlipGateStation.prefab";
     private const string MaterialDir = "Assets/Materials/SlipGate";
     private const string SoundDir = "Assets/Sounds/SlipGate";
-    private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
     private const string ControllerPath = "Assets/Animations/SlipGate/SlipGateDummy.controller";
-    private static readonly Vector3 ScenePosition = new Vector3(-6f, 0f, -3f);
 
     // index = attackType * 2 + rear, matching SlipGateDummy
     private static readonly string[] PunchClips = { "LeadJab", "BackJab", "LeadHook", "BackHook", "LeadUpper", "BackUpper" };
@@ -41,50 +30,7 @@ public static class SlipGateBuilder
     private const float DefaultHeadY = StationPlayArea.PLAY_EYE_HEIGHT;
     private const int SampleRate = 44100;
 
-    [MenuItem("Tools/Slip Gate/Build Prefab")]
-    public static void BuildMenu()
-    {
-        EnsureProgramAssets();
-        Build(true);
-    }
-
-    public static void BuildFromCommandLine()
-    {
-        try
-        {
-            EnsureProgramAssets();
-            UdonSharpCompilerV1.CompileSync();
-            Build(true);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[SlipGateBuilder] Build finished.");
-            EditorApplication.Exit(0);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError($"[SlipGateBuilder] Build failed.\n{ex}");
-            EditorApplication.Exit(1);
-        }
-    }
-
-    private static void EnsureProgramAssets()
-    {
-        Type[] types = { typeof(SlipGateManager), typeof(SlipGateDummy) };
-        bool created = false;
-        foreach (Type t in types)
-        {
-            if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(t) != null) continue;
-            string scriptPath = $"Assets/Scripts/SlipGate/{t.Name}.cs";
-            MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath);
-            if (script == null) throw new Exception("Missing script " + scriptPath);
-            UdonSharpProgramAsset asset = ScriptableObject.CreateInstance<UdonSharpProgramAsset>();
-            asset.sourceCsScript = script;
-            AssetDatabase.CreateAsset(asset, Path.ChangeExtension(scriptPath, ".asset"));
-            created = true;
-        }
-        if (created) AssetDatabase.Refresh();
-    }
-
-    private static void Build(bool placeInScene)
+    public static SlipGateManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea)
     {
         Directory.CreateDirectory(MaterialDir);
         Material gloveMat = LoadOrCreate("Glove");
@@ -104,50 +50,38 @@ public static class SlipGateBuilder
         AnimationClip[] punchClips = PunchClips.Select(DummyModel.LoadClip).ToArray();
         AnimatorController controller = BuildController(idleClip, punchClips);
 
-        GameObject root = new GameObject("SlipGateStation");
-        try
-        {
-            SlipGateManager manager = UdonSharpUndo.AddComponent<SlipGateManager>(root);
-            AudioSource feedback = AddAudio(root, 0.3f);
+        GameObject root = new GameObject("SlipGate");
+        root.transform.SetParent(station, false);
+        SlipGateManager manager = UdonSharpUndo.AddComponent<SlipGateManager>(root);
+        AudioSource feedback = AddAudio(root, 0.3f);
 
-            StationLayout.StanceMat(root.transform);
+        GameObject zoneGo = Primitive(PrimitiveType.Cube, "HeadZone", root.transform, new Vector3(0f, DefaultHeadY, 0f), Vector3.zero, new Vector3(0.32f, 0.3f, 0.32f), zoneMat, ColliderMode.Trigger);
+        zoneGo.layer = 2;
 
-            GameObject zoneGo = Primitive(PrimitiveType.Cube, "HeadZone", root.transform, new Vector3(0f, DefaultHeadY, 0f), Vector3.zero, new Vector3(0.32f, 0.3f, 0.32f), zoneMat, ColliderMode.Trigger);
-            zoneGo.layer = 2;
+        SlipGateDummy dummy = BuildDummy(root.transform, dummyModel, controller, idleClip, punchClips, gloveMat);
 
-            SlipGateDummy dummy = BuildDummy(root.transform, dummyModel, controller, idleClip, punchClips, gloveMat);
+        GameObject padGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.GoColor, out _, out _);
+        PunchTarget pad = UdonSharpUndo.AddComponent<PunchTarget>(padGo);
+        pad.hitEventReceiver = manager;
+        pad.hitEventName = "OnStartPadHit";
 
-            HoloUi.HoloKit kit = HoloUi.LoadKit();
-            GameObject padGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.GoColor, out _, out _);
-            PunchTarget pad = UdonSharpUndo.AddComponent<PunchTarget>(padGo);
-            pad.hitEventReceiver = manager;
-            pad.hitEventName = "OnStartPadHit";
+        StationLayout.Board(kit, root.transform, "Scoreboard", "SLIP GATE", "MODE 03 // DODGE LINK", out TextMeshProUGUI scoreboard);
 
-            StationLayout.Board(kit, root.transform, "Scoreboard", "SLIP GATE", "STATION 03 // DODGE LINK", out TextMeshProUGUI scoreboard);
-
-            manager.dummy = dummy;
-            manager.startPad = pad;
-            manager.headZone = zoneGo.GetComponent<BoxCollider>();
-            manager.scoreboard = scoreboard;
-            manager.textColor = HoloUi.TextColor;
-            manager.feedbackSource = feedback;
-            manager.dodgeClip = dodgeClip;
-            manager.hitClip = hitClip;
-            manager.roundStartClip = startGong;
-            manager.runEndClip = endGong;
-            manager.telegraphColors = new[] { Cyan, Orange, Magenta };
-            manager.telegraphClips = telegraphClips;
-            manager.windowCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
-            manager.playArea = StationPlayAreaInstaller.Install(root.transform, StationPlayAreaInstaller.SlipGateAreaCenter, StationPlayAreaInstaller.SlipGateAreaSize);
-
-            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-        }
-        finally
-        {
-            UnityEngine.Object.DestroyImmediate(root);
-        }
-
-        if (placeInScene) PlaceInScene();
+        manager.dummy = dummy;
+        manager.startPad = pad;
+        manager.headZone = zoneGo.GetComponent<BoxCollider>();
+        manager.scoreboard = scoreboard;
+        manager.textColor = HoloUi.TextColor;
+        manager.feedbackSource = feedback;
+        manager.dodgeClip = dodgeClip;
+        manager.hitClip = hitClip;
+        manager.roundStartClip = startGong;
+        manager.runEndClip = endGong;
+        manager.telegraphColors = new[] { Cyan, Orange, Magenta };
+        manager.telegraphClips = telegraphClips;
+        manager.windowCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
+        manager.playArea = playArea;
+        return manager;
     }
 
     private static SlipGateDummy BuildDummy(Transform parent, GameObject model, AnimatorController controller, AnimationClip idleClip, AnimationClip[] punchClips, Material gloveMat)
@@ -320,18 +254,6 @@ public static class SlipGateBuilder
             bw.Write(dataBytes);
             foreach (short s in samples) bw.Write(s);
         }
-    }
-
-    private static void PlaceInScene()
-    {
-        var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-        foreach (GameObject go in scene.GetRootGameObjects())
-            if (go.name == "SlipGateStation") return;
-        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-        GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
-        instance.transform.position = ScenePosition;
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
     }
 
     private enum ColliderMode { None, Trigger }

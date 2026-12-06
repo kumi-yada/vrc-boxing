@@ -5,29 +5,19 @@ using System.IO;
 using System.Linq;
 using TMPro;
 using UdonSharp;
-using UdonSharp.Compiler;
 using UdonSharpEditor;
 using UnityEditor;
 using UnityEditor.Animations;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-// Generates the Reaction station prefab (Assets/Scenes/ReactionStation.prefab): the idle sparring dummy with
-// its hit spots, the START button and the scoreboard, and drops one instance into the world scene if it is
-// missing. Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
-//
-// Headless:
-// Unity -batchmode -nographics -quit -projectPath <project> \
-//   -executeMethod ReactionStationBuilder.BuildFromCommandLine -logFile /tmp/reaction-build.log
+// Builds the Reaction mode of the training station (TrainingStationBuilder): the idle sparring dummy with its
+// hit spots, the START button and the scoreboard.
 public static class ReactionStationBuilder
 {
-    private const string PrefabPath = "Assets/Scenes/ReactionStation.prefab";
     private const string MaterialDir = "Assets/Materials/ReactionStation";
     private const string ControllerPath = "Assets/Animations/ReactionStation/ReactionDummy.controller";
-    private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
-    private static readonly Vector3 ScenePosition = new Vector3(5f, 0f, 0f);
 
     private const float TargetRadius = 0.07f;
     private const float MarkerSize = 0.16f;
@@ -45,50 +35,7 @@ public static class ReactionStationBuilder
         public float BoneScale;
     }
 
-    [MenuItem("Tools/Reaction Station/Build Prefab")]
-    public static void BuildMenu()
-    {
-        EnsureProgramAssets();
-        Build(true);
-    }
-
-    public static void BuildFromCommandLine()
-    {
-        try
-        {
-            EnsureProgramAssets();
-            UdonSharpCompilerV1.CompileSync();
-            Build(true);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[ReactionStationBuilder] Build finished.");
-            EditorApplication.Exit(0);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError($"[ReactionStationBuilder] Build failed.\n{ex}");
-            EditorApplication.Exit(1);
-        }
-    }
-
-    private static void EnsureProgramAssets()
-    {
-        Type[] types = { typeof(ReactionStationManager), typeof(ReactionStationPad) };
-        bool created = false;
-        foreach (Type t in types)
-        {
-            if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(t) != null) continue;
-            string scriptPath = $"Assets/Scripts/ReactionStation/{t.Name}.cs";
-            MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath);
-            if (script == null) throw new Exception("Missing script " + scriptPath);
-            UdonSharpProgramAsset asset = ScriptableObject.CreateInstance<UdonSharpProgramAsset>();
-            asset.sourceCsScript = script;
-            AssetDatabase.CreateAsset(asset, Path.ChangeExtension(scriptPath, ".asset"));
-            created = true;
-        }
-        if (created) AssetDatabase.Refresh();
-    }
-
-    private static void Build(bool placeInScene)
+    public static ReactionStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea)
     {
         Directory.CreateDirectory(MaterialDir);
         Material markerMat = LoadOrCreate("HitMarker", "HomeGym/HitMarker");
@@ -101,61 +48,49 @@ public static class ReactionStationBuilder
         DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
         Spot[] spots = MeasureSpots(idleClip, scale, yaw, rootPos);
 
-        GameObject root = new GameObject("ReactionStation");
-        try
-        {
-            ReactionStationManager manager = UdonSharpUndo.AddComponent<ReactionStationManager>(root);
+        GameObject root = new GameObject("Reaction");
+        root.transform.SetParent(station, false);
+        ReactionStationManager manager = UdonSharpUndo.AddComponent<ReactionStationManager>(root);
 
-            StationLayout.StanceMat(root.transform);
+        GameObject dummy = new GameObject("Dummy");
+        dummy.transform.SetParent(root.transform, false);
+        dummy.transform.localPosition = rootPos;
+        dummy.transform.localRotation = yaw;
+        GameObject modelGo = (GameObject)PrefabUtility.InstantiatePrefab(model);
+        modelGo.name = "Model";
+        modelGo.transform.SetParent(dummy.transform, false);
+        modelGo.transform.localPosition = Vector3.zero;
+        modelGo.transform.localRotation = Quaternion.identity;
+        modelGo.transform.localScale = Vector3.one * scale;
+        StationLayout.HoloDummy(modelGo);
+        Animator animator = modelGo.GetComponent<Animator>();
+        if (animator == null) animator = modelGo.AddComponent<Animator>();
+        animator.runtimeAnimatorController = controller;
+        animator.applyRootMotion = false;
+        // the hit spots ride the bones, so the pose must stay live even when the dummy is off screen
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
-            GameObject dummy = new GameObject("Dummy");
-            dummy.transform.SetParent(root.transform, false);
-            dummy.transform.localPosition = rootPos;
-            dummy.transform.localRotation = yaw;
-            GameObject modelGo = (GameObject)PrefabUtility.InstantiatePrefab(model);
-            modelGo.name = "Model";
-            modelGo.transform.SetParent(dummy.transform, false);
-            modelGo.transform.localPosition = Vector3.zero;
-            modelGo.transform.localRotation = Quaternion.identity;
-            modelGo.transform.localScale = Vector3.one * scale;
-            StationLayout.HoloDummy(modelGo);
-            Animator animator = modelGo.GetComponent<Animator>();
-            if (animator == null) animator = modelGo.AddComponent<Animator>();
-            animator.runtimeAnimatorController = controller;
-            animator.applyRootMotion = false;
-            // the hit spots ride the bones, so the pose must stay live even when the dummy is off screen
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        manager.pads = spots.Select(s => BuildTarget(modelGo.transform, s, manager, markerMat)).ToArray();
 
-            manager.pads = spots.Select(s => BuildTarget(modelGo.transform, s, manager, markerMat)).ToArray();
+        GameObject startGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.Cyan, out Image fill, out Image frame);
+        PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startGo);
+        ReactionStationPad startPad = UdonSharpUndo.AddComponent<ReactionStationPad>(startGo);
+        startPad.isStartPad = true;
+        startPad.manager = manager;
+        startPad.tintFill = fill;
+        startPad.tintFrame = frame;
+        startPad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
+        startPad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
+        startPunch.hitEventReceiver = startPad;
+        startPunch.hitEventName = "OnPadHit";
 
-            HoloUi.HoloKit kit = HoloUi.LoadKit();
-            GameObject startGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.Cyan, out Image fill, out Image frame);
-            PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startGo);
-            ReactionStationPad startPad = UdonSharpUndo.AddComponent<ReactionStationPad>(startGo);
-            startPad.isStartPad = true;
-            startPad.manager = manager;
-            startPad.tintFill = fill;
-            startPad.tintFrame = frame;
-            startPad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
-            startPad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
-            startPunch.hitEventReceiver = startPad;
-            startPunch.hitEventName = "OnPadHit";
+        StationLayout.Board(kit, root.transform, "HUD", "REACTION", "MODE 01 // REFLEX LINK", out TextMeshProUGUI hud);
+        hud.text = "PUNCH START";
 
-            StationLayout.Board(kit, root.transform, "HUD", "REACTION", "STATION 01 // REFLEX LINK", out TextMeshProUGUI hud);
-            hud.text = "PUNCH START";
-
-            manager.startPad = startPad;
-            manager.hud = hud;
-            manager.playArea = StationPlayAreaInstaller.Install(root.transform, Vector3.zero, StationPlayAreaInstaller.ReactionAreaSize);
-
-            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-        }
-        finally
-        {
-            UnityEngine.Object.DestroyImmediate(root);
-        }
-
-        if (placeInScene) PlaceInScene();
+        manager.startPad = startPad;
+        manager.hud = hud;
+        manager.playArea = playArea;
+        return manager;
     }
 
     private static ReactionStationPad BuildTarget(Transform model, Spot spot, ReactionStationManager manager, Material markerMat)
@@ -319,18 +254,6 @@ public static class ReactionStationBuilder
         sm.defaultState = idle;
         EditorUtility.SetDirty(controller);
         return controller;
-    }
-
-    private static void PlaceInScene()
-    {
-        var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-        foreach (GameObject go in scene.GetRootGameObjects())
-            if (go.name == "ReactionStation") return;
-        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-        GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
-        instance.transform.position = ScenePosition;
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
     }
 
     private static Material LoadOrCreate(string name, string shaderName)

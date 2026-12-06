@@ -1,0 +1,153 @@
+#if UNITY_EDITOR
+using System;
+using System.IO;
+using System.Linq;
+using UdonSharp;
+using UdonSharp.Compiler;
+using UdonSharpEditor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+
+// Generates the training station prefab (Assets/Scenes/TrainingStation.prefab): one stance mat, play area and holo
+// projector shared by the Reaction, Combo and Slip Gate modes, plus the mode buttons that pick which one is live.
+// Places one instance in the world scene where the three separate stations used to stand, removing them.
+// Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
+//
+// Headless:
+// Unity -batchmode -nographics -quit -projectPath <project> \
+//   -executeMethod TrainingStationBuilder.BuildFromCommandLine -logFile /tmp/training-build.log
+public static class TrainingStationBuilder
+{
+    private const string PrefabPath = "Assets/Scenes/TrainingStation.prefab";
+    private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
+    private const string RootName = "TrainingStation";
+    private static readonly Vector3 ScenePosition = new Vector3(4.2f, 0f, 0f);
+    private static readonly Quaternion SceneRotation = Quaternion.Euler(0f, 90f, 0f);
+    private static readonly string[] ReplacedStations = { "ReactionStation", "ComboStation", "SlipGateStation" };
+
+    private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
+
+    private static readonly Type[] ProgramTypes =
+    {
+        typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget),
+        typeof(ReactionStationManager), typeof(ReactionStationPad),
+        typeof(ComboStationManager), typeof(ComboStationTarget), typeof(ComboHoloCoach), typeof(ComboMarquee), typeof(ComboCuePlayer),
+        typeof(SlipGateManager), typeof(SlipGateDummy),
+    };
+
+    [MenuItem("Tools/Training Station/Build Prefab")]
+    public static void BuildMenu()
+    {
+        EnsureProgramAssets();
+        Build();
+    }
+
+    public static void BuildFromCommandLine()
+    {
+        try
+        {
+            EnsureProgramAssets();
+            UdonSharpCompilerV1.CompileSync();
+            Build();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[TrainingStationBuilder] Build finished.");
+            EditorApplication.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[TrainingStationBuilder] Build failed.\n{ex}");
+            EditorApplication.Exit(1);
+        }
+    }
+
+    private static void EnsureProgramAssets()
+    {
+        bool created = false;
+        foreach (Type t in ProgramTypes)
+        {
+            if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(t) != null) continue;
+            string scriptPath = AssetDatabase.FindAssets($"{t.Name} t:MonoScript")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .FirstOrDefault(p => Path.GetFileNameWithoutExtension(p) == t.Name);
+            if (scriptPath == null) throw new Exception("Missing script for " + t.Name);
+            UdonSharpProgramAsset asset = ScriptableObject.CreateInstance<UdonSharpProgramAsset>();
+            asset.sourceCsScript = AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath);
+            AssetDatabase.CreateAsset(asset, Path.ChangeExtension(scriptPath, ".asset"));
+            created = true;
+        }
+        if (created) AssetDatabase.Refresh();
+    }
+
+    private static void Build()
+    {
+        GameObject root = new GameObject(RootName);
+        try
+        {
+            StationModeSelector selector = UdonSharpUndo.AddComponent<StationModeSelector>(root);
+            StationLayout.StanceMat(root.transform);
+            StationLayout.HoloProjector(root.transform);
+            StationPlayArea area = StationPlayAreaInstaller.Install(root.transform);
+            HoloUi.HoloKit kit = HoloUi.LoadKit();
+
+            UdonSharpBehaviour[] managers =
+            {
+                ReactionStationBuilder.BuildMode(root.transform, kit, area),
+                ComboStationBuilder.BuildMode(root.transform, kit, area),
+                SlipGateBuilder.BuildMode(root.transform, kit, area),
+            };
+
+            GameObject select = new GameObject("ModeSelect");
+            select.transform.SetParent(root.transform, false);
+            int n = managers.Length;
+            selector.modeButtons = new PunchTarget[n];
+            selector.buttonFills = new Image[n];
+            selector.buttonFrames = new Image[n];
+            for (int i = 0; i < n; i++)
+            {
+                GameObject button = StationLayout.ModeButton(kit, select.transform, i, ModeLabels[i], out Image fill, out Image frame);
+                PunchTarget punch = UdonSharpUndo.AddComponent<PunchTarget>(button);
+                punch.hitEventReceiver = selector;
+                punch.hitEventName = "OnModeButton" + i;
+                selector.modeButtons[i] = punch;
+                selector.buttonFills[i] = fill;
+                selector.buttonFrames[i] = frame;
+            }
+
+            selector.playArea = area;
+            selector.modeManagers = managers;
+            selector.modeRoots = managers.Select(m => m.gameObject).ToArray();
+            // only the default mode starts awake, so the others' managers never grab the play area at load
+            for (int i = 0; i < n; i++) managers[i].gameObject.SetActive(i == selector.defaultMode);
+
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+
+        PlaceInScene();
+    }
+
+    private static void PlaceInScene()
+    {
+        var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        bool placed = false;
+        foreach (GameObject go in scene.GetRootGameObjects())
+        {
+            if (go.name == RootName) placed = true;
+            else if (ReplacedStations.Contains(go.name)) UnityEngine.Object.DestroyImmediate(go);
+        }
+        if (!placed)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            instance.transform.SetPositionAndRotation(ScenePosition, SceneRotation);
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+    }
+}
+#endif

@@ -1,146 +1,75 @@
 #if UNITY_EDITOR
-using System;
 using System.IO;
-using System.Linq;
 using TMPro;
 using UdonSharp;
-using UdonSharp.Compiler;
 using UdonSharpEditor;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-// Generates the placeholder Combo Cutter booth prefab (Assets/Scenes/ComboStation.prefab)
-// and drops one instance into the world scene if it is missing. Rerunnable: the
-// prefab is rebuilt from scratch and the scene instance keeps its overrides.
-//
-// Headless:
-// Unity -batchmode -nographics -quit -projectPath <project> \
-//   -executeMethod ComboStationBuilder.BuildFromCommandLine -logFile /tmp/combo-build.log
+// Builds the Combo Cutter mode of the training station (TrainingStationBuilder): the frozen holo coach with its
+// punch zone, the START button, the cue player and the marquee.
 public static class ComboStationBuilder
 {
-    private const string PrefabPath = "Assets/Scenes/ComboStation.prefab";
     private const string MaterialDir = "Assets/Materials/ComboStation";
-    private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
-    private static readonly Vector3 ScenePosition = new Vector3(3f, 0f, 1.02f);
 
-    private static readonly Color Cyan = new Color(0.1f, 0.95f, 1f, 1f);
     // the punch zone keeps its original reach, which now puts it on the coach's chest behind its guard
     private const float ZoneDistance = 0.73f;
 
-    [MenuItem("Tools/Combo Station/Build Prefab")]
-    public static void BuildMenu()
-    {
-        Build(true);
-    }
-
-    public static void BuildFromCommandLine()
-    {
-        try
-        {
-            EnsureProgramAssets();
-            UdonSharpCompilerV1.CompileSync();
-            Build(true);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[ComboStationBuilder] Build finished.");
-            EditorApplication.Exit(0);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError($"[ComboStationBuilder] Build failed.\n{ex}");
-            EditorApplication.Exit(1);
-        }
-    }
-
-    private static void EnsureProgramAssets()
-    {
-        Type[] types =
-        {
-            typeof(ComboStationManager), typeof(ComboStationTarget), typeof(ComboHoloCoach),
-            typeof(ComboMarquee), typeof(ComboCuePlayer),
-        };
-        bool created = false;
-        foreach (Type t in types)
-        {
-            if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(t) != null) continue;
-            string scriptPath = $"Assets/Scripts/ComboStation/{t.Name}.cs";
-            MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath);
-            if (script == null) throw new Exception("Missing script " + scriptPath);
-            UdonSharpProgramAsset asset = ScriptableObject.CreateInstance<UdonSharpProgramAsset>();
-            asset.sourceCsScript = script;
-            AssetDatabase.CreateAsset(asset, Path.ChangeExtension(scriptPath, ".asset"));
-            created = true;
-        }
-        if (created) AssetDatabase.Refresh();
-    }
-
-    private static void Build(bool placeInScene)
+    public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea)
     {
         Directory.CreateDirectory(MaterialDir);
         Material zoneMat = FadeMaterial("Zone", new Color(0.1f, 0.3f, 0.35f, 0.15f), 1f);
 
-        GameObject root = new GameObject("ComboStation");
-        try
-        {
-            ComboStationManager manager = UdonSharpUndo.AddComponent<ComboStationManager>(root);
-            ComboCuePlayer cues = UdonSharpUndo.AddComponent<ComboCuePlayer>(root);
-            AudioSource audio = root.AddComponent<AudioSource>();
-            audio.playOnAwake = false;
-            audio.spatialBlend = 1f;
-            audio.minDistance = 1.5f;
-            audio.maxDistance = 10f;
-            audio.rolloffMode = AudioRolloffMode.Linear;
-            WireCues(cues, audio);
+        GameObject root = new GameObject("Combo");
+        root.transform.SetParent(station, false);
+        ComboStationManager manager = UdonSharpUndo.AddComponent<ComboStationManager>(root);
+        ComboCuePlayer cues = UdonSharpUndo.AddComponent<ComboCuePlayer>(root);
+        AudioSource audio = root.AddComponent<AudioSource>();
+        audio.playOnAwake = false;
+        audio.spatialBlend = 1f;
+        audio.minDistance = 1.5f;
+        audio.maxDistance = 10f;
+        audio.rolloffMode = AudioRolloffMode.Linear;
+        WireCues(cues, audio);
 
-            StationLayout.StanceMat(root.transform);
+        // the coach faces -z, toward the player standing on the mat at the origin
+        DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
+        Vector3 coachPos = new Vector3(rootPos.x, 0f, rootPos.z);
+        GameObject coachGo = new GameObject("HoloCoach");
+        coachGo.transform.SetParent(root.transform, false);
+        coachGo.transform.localPosition = coachPos;
+        GameObject body = new GameObject("Body");
+        body.transform.SetParent(coachGo.transform, false);
+        Transform b = body.transform;
+        Transform head = BuildCoachModel(b, scale, yaw, out Renderer[] coachRenderers);
 
-            // the coach faces -z, toward the player standing on the mat at the origin
-            DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
-            Vector3 coachPos = new Vector3(rootPos.x, 0f, rootPos.z);
-            GameObject coachGo = new GameObject("HoloCoach");
-            coachGo.transform.SetParent(root.transform, false);
-            coachGo.transform.localPosition = coachPos;
-            GameObject body = new GameObject("Body");
-            body.transform.SetParent(coachGo.transform, false);
-            Transform b = body.transform;
-            Transform head = BuildCoachModel(b, scale, yaw, out Renderer[] coachRenderers);
+        ComboHoloCoach coach = UdonSharpUndo.AddComponent<ComboHoloCoach>(coachGo);
+        coach.head = head;
+        coach.bodyRenderers = coachRenderers;
 
-            ComboHoloCoach coach = UdonSharpUndo.AddComponent<ComboHoloCoach>(coachGo);
-            coach.head = head;
-            coach.bodyRenderers = coachRenderers;
+        GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(-coachPos.x, StationPlayArea.PUNCH_HEIGHT, ZoneDistance - coachPos.z), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
+        ComboStationTarget zone = PunchableTarget(zoneGo, manager);
 
-            GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(-coachPos.x, StationPlayArea.PUNCH_HEIGHT, ZoneDistance - coachPos.z), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
-            ComboStationTarget zone = PunchableTarget(zoneGo, manager);
+        GameObject padGo = StationLayout.StartButton(kit, root.transform, "RestartPad", HoloUi.Cyan, out Image padFill, out Image padFrame);
+        ComboStationTarget pad = PunchableTarget(padGo, manager);
+        pad.isRestartPad = true;
+        pad.squashAmount = 0.1f;
+        pad.tintFill = padFill;
+        pad.tintFrame = padFrame;
+        pad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
+        pad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
 
-            HoloUi.HoloKit kit = HoloUi.LoadKit();
-            GameObject padGo = StationLayout.StartButton(kit, root.transform, "RestartPad", HoloUi.Cyan, out Image padFill, out Image padFrame);
-            ComboStationTarget pad = PunchableTarget(padGo, manager);
-            pad.isRestartPad = true;
-            pad.squashAmount = 0.1f;
-            pad.tintFill = padFill;
-            pad.tintFrame = padFrame;
-            pad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
-            pad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
+        ComboMarquee marquee = BuildMarquee(kit, root.transform);
 
-            ComboMarquee marquee = BuildMarquee(kit, root.transform);
-
-            manager.zone = zone;
-            manager.restartPad = pad;
-            manager.coach = coach;
-            manager.marquee = marquee;
-            manager.cues = cues;
-            manager.playArea = StationPlayAreaInstaller.Install(root.transform, Vector3.zero, StationPlayAreaInstaller.ComboAreaSize);
-
-            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-        }
-        finally
-        {
-            UnityEngine.Object.DestroyImmediate(root);
-        }
-
-        if (placeInScene) PlaceInScene();
+        manager.zone = zone;
+        manager.restartPad = pad;
+        manager.coach = coach;
+        manager.marquee = marquee;
+        manager.cues = cues;
+        manager.playArea = playArea;
+        return manager;
     }
 
     // The dummy is frozen in its guard pose at build time and gets no animator controller, so ComboHoloCoach
@@ -243,18 +172,6 @@ public static class ComboStationBuilder
         cues.clips[id] = clip;
         cues.pitches[id] = pitch;
         cues.volumes[id] = volume;
-    }
-
-    private static void PlaceInScene()
-    {
-        var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-        foreach (GameObject go in scene.GetRootGameObjects())
-            if (go.name == "ComboStation") return;
-        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-        GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
-        instance.transform.position = ScenePosition;
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
     }
 
     private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale, Material mat, bool triggerBox)
