@@ -3,8 +3,8 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// Reaction Station (Punch-a-Lite): 9 pads on an arc light up one at a time and
-// stay lit until punched. A 60 s run scores each hit by reaction time and ends
+// Reaction Station (Punch-a-Lite): hit spots on the sparring dummy light up one
+// at a time and stay lit until punched. A 60 s run scores each hit by reaction time and ends
 // with score / hits / avg + fastest reaction / letter grade. Starting, the
 // calibration and pausing on leaving go through the StationPlayArea. Fully local to
 // each player (no [UdonSynced] fields, no network traffic), exactly how
@@ -19,7 +19,7 @@ public class ReactionStationManager : UdonSharpBehaviour
     private const int STATE_PAUSED = 3;
 
     [Header("Wiring")]
-    public ReactionStationPad[] pads;       // the 9 arc pads, in arc order
+    public ReactionStationPad[] pads;       // the dummy's hit spots, in ring order (neighbours never follow each other)
     public ReactionStationPad startPad;     // punching this in Idle starts a run
     public TMP_Text hud;                    // debug HUD
     public StationPlayArea playArea;
@@ -175,6 +175,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         lastAcceptedHitTime = now;
         pad.MarkScored();
         pad.SetLit(false);
+        pad.Burst();
         activePad = -1;
 
         float reaction = now - pad.LitAt();

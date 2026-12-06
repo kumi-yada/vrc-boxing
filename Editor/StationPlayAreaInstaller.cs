@@ -17,7 +17,7 @@ public static class StationPlayAreaInstaller
     private const string SlipGatePrefab = "Assets/Scenes/SlipGateStation.prefab";
     private const string MaterialPath = "Assets/Materials/StationPlayArea.mat";
 
-    public static readonly Vector2 ReactionAreaSize = new Vector2(1.2f, 1.0f);
+    public static readonly Vector2 ReactionAreaSize = new Vector2(1.2f, 1.2f);
     public static readonly Vector2 ComboAreaSize = new Vector2(1.2f, 1.2f);
     public static readonly Vector3 SlipGateAreaCenter = Vector3.zero;
     public static readonly Vector2 SlipGateAreaSize = new Vector2(1.2f, 1.2f);
@@ -32,7 +32,6 @@ public static class StationPlayAreaInstaller
         {
             ReactionStationManager m = root.GetComponent<ReactionStationManager>();
             m.playArea = Install(root.transform, Vector3.zero, ReactionAreaSize);
-            AlignReactionPads(m);
             UdonSharpEditorUtility.CopyProxyToUdon(m);
         });
         EditPrefab(ComboPrefab, root =>
@@ -100,18 +99,6 @@ public static class StationPlayAreaInstaller
         area.calibrateDoneClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         UdonSharpEditorUtility.CopyProxyToUdon(area);
         return area;
-    }
-
-    private static void AlignReactionPads(ReactionStationManager m)
-    {
-        if (m.startPad == null) return;
-        // the start pad is the centre of the arc, so it defines the arc's height
-        float delta = StationPlayArea.PUNCH_HEIGHT - m.startPad.transform.localPosition.y;
-        if (Mathf.Abs(delta) < 0.0001f) return;
-        m.startPad.transform.localPosition += Vector3.up * delta;
-        if (m.pads == null) return;
-        foreach (ReactionStationPad pad in m.pads)
-            if (pad != null) pad.transform.localPosition += Vector3.up * delta;
     }
 
     public static void SetHeightAboveRoot(Transform root, Transform t, float height)

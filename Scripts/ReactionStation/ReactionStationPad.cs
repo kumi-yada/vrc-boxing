@@ -1,29 +1,39 @@
 using UdonSharp;
 using UnityEngine;
+using UnityEngine.UI;
+using VRC.SDKBase;
 
-// Per-pad component of the Reaction Station: owns the pad's lit/dark state and
-// its lit-at timestamp, applies the placeholder visual (emission toggle) plus
-// the squash animation on hit, and routes PunchTarget hit events to the manager.
+// One hit spot on the Reaction Station's sparring dummy (or its START button):
+// owns the lit/dark state and lit-at timestamp, shows the where-to-hit marker
+// while lit (turned to face the player, burst on a scored hit), and routes
+// PunchTarget hit events to the manager.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class ReactionStationPad : UdonSharpBehaviour
 {
     public bool isStartPad = false;
     public ReactionStationManager manager;
-    public string emissionProperty = "_EmissionStrength"; // ToonStandard emission property driven while lit
 
-    [Header("Squash")]
-    public float squashAmount = 0.35f; // peak y/z shrink on hit; x bulges proportionally
+    [Header("Hit marker")]
+    public Renderer marker;
+    public float burstDuration = 0.3f;
+    public float burstScale = 2f;
+
+    [Header("Button tint")]
+    public Image tintFill;
+    public Image tintFrame;
+    public Color litColor = new Color(0.3f, 1f, 0.65f, 0.9f);
+    public Color darkColor = new Color(0.3f, 0.9f, 1f, 0.2f);
 
     [HideInInspector] public int padIndex = -1; // set by the manager from the pads array; -1 = START pad
     [HideInInspector] public PunchTarget punchTarget;
-    [HideInInspector] public Renderer padRenderer;
 
-    private const float SquashWidthRatio = 0.9f / 0.35f;
     private bool lit;
     private float litAt;
     private bool scored;
-    private Vector3 baseScale;
-    private float squash = 1f;
+    private float burstStart = -999f;
+    private Material markerMat;
+    private Color markerColor;
+    private Vector3 markerScale;
 
     void Start()
     {
@@ -34,15 +44,38 @@ public class ReactionStationPad : UdonSharpBehaviour
             punchTarget.hitEventReceiver = this;
             punchTarget.hitEventName = "OnPadHit";
         }
-        if (padRenderer == null) padRenderer = GetComponent<Renderer>();
-        baseScale = transform.localScale;
-        squashAmount = Mathf.Clamp01(squashAmount);
+        if (marker != null)
+        {
+            markerMat = marker.material;
+            markerColor = markerMat.color;
+            markerScale = marker.transform.localScale;
+            marker.enabled = false;
+        }
         SetLit(isStartPad);
     }
 
     void Update()
     {
-        AnimateSquash();
+        if (marker == null) return;
+        float b = (Time.time - burstStart) / Mathf.Max(burstDuration, 0.001f);
+        bool bursting = b >= 0f && b < 1f;
+        if (!lit && !bursting)
+        {
+            if (marker.enabled) marker.enabled = false;
+            return;
+        }
+        marker.enabled = true;
+        FaceViewer();
+        if (lit)
+        {
+            marker.transform.localScale = markerScale;
+            markerMat.color = markerColor;
+            return;
+        }
+        marker.transform.localScale = markerScale * Mathf.Lerp(1f, burstScale, b);
+        Color c = markerColor;
+        c.a *= 1f - b;
+        markerMat.color = c;
     }
 
     public bool IsLit() { return lit; }
@@ -55,8 +88,14 @@ public class ReactionStationPad : UdonSharpBehaviour
         lit = on;
         scored = false;
         if (on) litAt = Time.time;
-        if (padRenderer != null)
-            padRenderer.material.SetFloat(emissionProperty, on ? 1f : 0f);
+        Color c = on ? litColor : darkColor;
+        if (tintFill != null) tintFill.color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, Mathf.Lerp(0.3f, 0.7f, c.a));
+        if (tintFrame != null) tintFrame.color = new Color(c.r, c.g, c.b, Mathf.Lerp(0.45f, 1f, c.a));
+    }
+
+    public void Burst()
+    {
+        burstStart = Time.time;
     }
 
     // Hit hook routed from this pad's PunchTarget (hitEventReceiver = this pad,
@@ -64,18 +103,14 @@ public class ReactionStationPad : UdonSharpBehaviour
     // punch details are read from punchTarget.LastPunch* by the manager.
     public void OnPadHit()
     {
-        squash = 0f;
         if (manager != null) manager.HandlePadHit(this);
     }
 
-    private void AnimateSquash()
+    private void FaceViewer()
     {
-        if (squash >= 1f) return;
-        squash = Mathf.Min(1f, squash + Time.deltaTime * 5f);
-        float k = Mathf.Sin(squash * Mathf.PI); // 0 -> 1 -> 0
-        transform.localScale = new Vector3(
-            baseScale.x * (1f + squashAmount * SquashWidthRatio * k),
-            baseScale.y * (1f - squashAmount * k),
-            baseScale.z * (1f - squashAmount * k));
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (!Utilities.IsValid(player)) return;
+        Vector3 away = marker.transform.position - player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
+        if (away.sqrMagnitude > 0.000001f) marker.transform.rotation = Quaternion.LookRotation(away);
     }
 }

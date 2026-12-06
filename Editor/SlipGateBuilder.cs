@@ -32,8 +32,6 @@ public static class SlipGateBuilder
 
     // index = attackType * 2 + rear, matching SlipGateDummy
     private static readonly string[] PunchClips = { "LeadJab", "BackJab", "LeadHook", "BackHook", "LeadUpper", "BackUpper" };
-    // the hand bone is the wrist, so stopping it this far short of the eyes puts the glove on the face
-    private const float JabWristGap = 0.12f;
     private const float GloveDiameter = 0.15f;
 
     private static readonly Color Cyan = new Color(0f, 0.95f, 1f, 1f);
@@ -112,7 +110,8 @@ public static class SlipGateBuilder
             SlipGateManager manager = UdonSharpUndo.AddComponent<SlipGateManager>(root);
             AudioSource feedback = AddAudio(root, 0.3f);
 
-            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform, new Vector3(0f, 0.005f, 0f), Vector3.zero, new Vector3(1.2f, 0.005f, 1.2f), stance, ColliderMode.None);
+            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform, new Vector3(0f, 0.005f, 0f), Vector3.zero,
+                new Vector3(StationLayout.StanceMatDiameter, 0.005f, StationLayout.StanceMatDiameter), stance, ColliderMode.None);
 
             GameObject zoneGo = Primitive(PrimitiveType.Cube, "HeadZone", root.transform, new Vector3(0f, DefaultHeadY, 0f), Vector3.zero, new Vector3(0.32f, 0.3f, 0.32f), zoneMat, ColliderMode.Trigger);
             zoneGo.layer = 2;
@@ -120,16 +119,12 @@ public static class SlipGateBuilder
             SlipGateDummy dummy = BuildDummy(root.transform, dummyModel, controller, idleClip, punchClips, gloveMat);
 
             HoloUi.HoloKit kit = HoloUi.LoadKit();
-            Vector3 padPos = new Vector3(0.85f, 1.2f, 0.45f);
-            GameObject padGo = HoloUi.PunchButton(kit, root.transform, "StartPad", padPos, HoloUi.Facing(padPos, Vector3.zero),
-                new Vector2(100f, 44f), 0.003f, "START", HoloUi.GoColor, out _, out _);
+            GameObject padGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.GoColor, out _, out _);
             PunchTarget pad = UdonSharpUndo.AddComponent<PunchTarget>(padGo);
             pad.hitEventReceiver = manager;
             pad.hitEventName = "OnStartPadHit";
 
-            Vector3 boardPos = new Vector3(-1.05f, 1.55f, 0.75f);
-            HoloUi.Board(kit, root.transform, "Scoreboard", boardPos, HoloUi.Facing(boardPos, Vector3.zero),
-                new Vector2(300f, 170f), 0.0035f, "SLIP GATE", "STATION 03 // DODGE LINK", 14f, out TextMeshProUGUI scoreboard);
+            StationLayout.Board(kit, root.transform, "Scoreboard", "SLIP GATE", "STATION 03 // DODGE LINK", out TextMeshProUGUI scoreboard);
 
             manager.dummy = dummy;
             manager.startPad = pad;
@@ -160,26 +155,17 @@ public static class SlipGateBuilder
     {
         float[] contact = new float[punchClips.Length];
         float[] lengths = new float[punchClips.Length];
-        Vector3 jabWrist = Vector3.zero;
-        Vector3 jabHips = Vector3.zero;
 
-        // measured on a throwaway copy so sampling never leaves posed bones as overrides on the saved instance
-        GameObject probe = UnityEngine.Object.Instantiate(model);
+        GameObject probe = DummyModel.Probe();
         try
         {
-            probe.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            probe.transform.localScale = Vector3.one;
             Transform hips = DummyModel.FindBone(probe.transform, DummyModel.Hips);
             for (int i = 0; i < punchClips.Length; i++)
             {
                 AnimationClip clip = punchClips[i];
                 Transform hand = DummyModel.FindBone(probe.transform, i % 2 == 0 ? DummyModel.LeadHand : DummyModel.RearHand);
                 lengths[i] = clip.length;
-                contact[i] = ContactTime(probe, clip, hand, hips);
-                if (i != 0) continue;
-                clip.SampleAnimation(probe, contact[i]);
-                jabWrist = hand.position;
-                jabHips = hips.position;
+                contact[i] = DummyModel.ContactTime(probe, clip, hand, hips);
             }
         }
         finally
@@ -187,13 +173,7 @@ public static class SlipGateBuilder
             UnityEngine.Object.DestroyImmediate(probe);
         }
 
-        Vector3 facing = jabWrist - jabHips;
-        facing.y = 0f;
-        Quaternion yaw = Quaternion.Euler(0f, Vector3.SignedAngle(facing, Vector3.back, Vector3.up), 0f);
-        float scale = DefaultHeadY / Mathf.Max(jabWrist.y, 0.1f);
-        Vector3 target = new Vector3(0f, DefaultHeadY, JabWristGap);
-        Vector3 rootPos = target - yaw * (jabWrist * scale);
-        rootPos.y = 0f;
+        DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
 
         // the U# behaviour lives on a plain parent: as an added component on the nested model instance it fails to serialize
         GameObject go = new GameObject("Dummy");
@@ -207,6 +187,7 @@ public static class SlipGateBuilder
         modelGo.transform.localPosition = Vector3.zero;
         modelGo.transform.localRotation = Quaternion.identity;
         modelGo.transform.localScale = Vector3.one * scale;
+        StationLayout.ApplyHolo(modelGo);
 
         Animator animator = modelGo.GetComponent<Animator>();
         if (animator == null) animator = modelGo.AddComponent<Animator>();
@@ -228,24 +209,6 @@ public static class SlipGateBuilder
             Debug.Log($"[SlipGateBuilder] {PunchClips[i]}: contact {contact[i]:0.00}s of {lengths[i]:0.00}s");
         Debug.Log($"[SlipGateBuilder] Dummy scale {scale:0.000}, root {rootPos}, yaw {yaw.eulerAngles.y:0}");
         return dummy;
-    }
-
-    // contact = the frame the punching hand is farthest from the hips, i.e. full extension
-    private static float ContactTime(GameObject probe, AnimationClip clip, Transform hand, Transform hips)
-    {
-        int steps = Mathf.Max(1, Mathf.CeilToInt(clip.length * 120f));
-        float best = -1f;
-        float bestT = 0f;
-        for (int s = 0; s <= steps; s++)
-        {
-            float t = clip.length * s / steps;
-            clip.SampleAnimation(probe, t);
-            float d = (hand.position - hips.position).sqrMagnitude;
-            if (d <= best) continue;
-            best = d;
-            bestT = t;
-        }
-        return bestT;
     }
 
     private static Renderer AddGlove(Transform hand, Material mat)

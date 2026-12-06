@@ -27,12 +27,8 @@ public static class ComboStationBuilder
     private static readonly Vector3 ScenePosition = new Vector3(3f, 0f, 1.02f);
 
     private static readonly Color Cyan = new Color(0.1f, 0.95f, 1f, 1f);
-    // the head bone sits at the base of the skull, a little under eye height
-    private const float CoachHeadHeight = 1.55f;
-    // where the punch zone sat in front of the player before the coach had a guard
+    // the punch zone keeps its original reach, which now puts it on the coach's chest behind its guard
     private const float ZoneDistance = 0.73f;
-    // the hand bone is the wrist, so this also covers the glove in front of it
-    private const float GloveClearance = 0.12f;
 
     [MenuItem("Tools/Combo Station/Build Prefab")]
     public static void BuildMenu()
@@ -83,7 +79,6 @@ public static class ComboStationBuilder
     private static void Build(bool placeInScene)
     {
         Directory.CreateDirectory(MaterialDir);
-        Material holo = FadeMaterial("Holo", new Color(0.2f, 0.85f, 1f, 0.35f), 0.8f);
         Material zoneMat = FadeMaterial("Zone", new Color(0.1f, 0.3f, 0.35f, 0.15f), 1f);
         Material beam = FadeMaterial("Beam", new Color(0.2f, 0.85f, 1f, 0.06f), 0.3f);
         Material projector = OpaqueMaterial("Projector", new Color(0.05f, 0.1f, 0.12f), Cyan * 1.5f);
@@ -102,38 +97,36 @@ public static class ComboStationBuilder
             audio.rolloffMode = AudioRolloffMode.Linear;
             WireCues(cues, audio);
 
-            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform,
-                new Vector3(0f, 0.005f, 0f), Vector3.zero, new Vector3(1.2f, 0.005f, 1.2f), matMat, false);
+            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform, new Vector3(0f, 0.005f, 0f), Vector3.zero,
+                new Vector3(StationLayout.StanceMatDiameter, 0.005f, StationLayout.StanceMatDiameter), matMat, false);
 
-            // the coach faces -z, toward the player standing on the mat at the origin
+            // the coach faces -z, toward the player standing on the mat at the origin; its pivot is the model
+            // root so ComboHoloCoach sways it in place
+            DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
+            Vector3 coachPos = new Vector3(rootPos.x, 0f, rootPos.z);
             GameObject coachGo = new GameObject("HoloCoach");
             coachGo.transform.SetParent(root.transform, false);
+            coachGo.transform.localPosition = coachPos;
             GameObject body = new GameObject("Body");
             body.transform.SetParent(coachGo.transform, false);
             Transform b = body.transform;
-            Transform head = BuildCoachModel(b, holo, out Renderer[] coachRenderers, out float guardFront);
+            Transform head = BuildCoachModel(b, scale, yaw, out Renderer[] coachRenderers);
 
-            // the zone floats just in front of the guard, and the coach stands back so the zone keeps its reach
-            float zoneZ = Mathf.Min(-0.17f, guardFront - GloveClearance);
-            float coachZ = ZoneDistance - zoneZ;
-            coachGo.transform.localPosition = new Vector3(0f, 0f, coachZ);
             Primitive(PrimitiveType.Cylinder, "ProjectorDisc", root.transform,
-                new Vector3(0f, 0.02f, coachZ), Vector3.zero, new Vector3(0.7f, 0.02f, 0.7f), projector, false);
+                coachPos + new Vector3(0f, 0.02f, 0f), Vector3.zero, new Vector3(0.5f, 0.02f, 0.5f), projector, false);
             Primitive(PrimitiveType.Cylinder, "ProjectorBeam", root.transform,
-                new Vector3(0f, 0.5f, coachZ), Vector3.zero, new Vector3(0.55f, 0.48f, 0.55f), beam, false);
+                coachPos + new Vector3(0f, 0.5f, 0f), Vector3.zero, new Vector3(0.4f, 0.48f, 0.4f), beam, false);
 
             ComboHoloCoach coach = UdonSharpUndo.AddComponent<ComboHoloCoach>(coachGo);
             coach.body = b;
             coach.head = head;
             coach.bodyRenderers = coachRenderers;
 
-            GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(0f, StationPlayArea.PUNCH_HEIGHT, zoneZ), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
+            GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(-coachPos.x, StationPlayArea.PUNCH_HEIGHT, ZoneDistance - coachPos.z), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
             ComboStationTarget zone = PunchableTarget(zoneGo, manager);
 
             HoloUi.HoloKit kit = HoloUi.LoadKit();
-            Vector3 padPos = new Vector3(0.85f, 1.2f, 0.45f);
-            GameObject padGo = HoloUi.PunchButton(kit, root.transform, "RestartPad", padPos, HoloUi.Facing(padPos, Vector3.zero),
-                new Vector2(100f, 44f), 0.003f, "START", HoloUi.Cyan, out Image padFill, out Image padFrame);
+            GameObject padGo = StationLayout.StartButton(kit, root.transform, "RestartPad", HoloUi.Cyan, out Image padFill, out Image padFrame);
             ComboStationTarget pad = PunchableTarget(padGo, manager);
             pad.isRestartPad = true;
             pad.squashAmount = 0.1f;
@@ -142,7 +135,7 @@ public static class ComboStationBuilder
             pad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
             pad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
 
-            ComboMarquee marquee = BuildMarquee(kit, root.transform, coachZ + 0.25f);
+            ComboMarquee marquee = BuildMarquee(kit, root.transform);
 
             manager.zone = zone;
             manager.restartPad = pad;
@@ -163,53 +156,31 @@ public static class ComboStationBuilder
 
     // The dummy is frozen in its guard pose at build time and gets no animator controller, so ComboHoloCoach
     // alone moves it: the body bob/sway and the head mock would otherwise be overwritten every frame.
-    private static Transform BuildCoachModel(Transform body, Material holo, out Renderer[] renderers, out float guardFront)
+    private static Transform BuildCoachModel(Transform body, float scale, Quaternion yaw, out Renderer[] renderers)
     {
         GameObject modelGo = (GameObject)PrefabUtility.InstantiatePrefab(DummyModel.LoadModel());
         modelGo.name = "Model";
         modelGo.transform.SetParent(body, false);
         modelGo.transform.localPosition = Vector3.zero;
-        modelGo.transform.localRotation = Quaternion.identity;
-        modelGo.transform.localScale = Vector3.one;
+        modelGo.transform.localRotation = yaw;
+        modelGo.transform.localScale = Vector3.one * scale;
         Animator animator = modelGo.GetComponent<Animator>();
         if (animator != null) animator.runtimeAnimatorController = null;
 
         DummyModel.LoadClip(DummyModel.IdleClip).SampleAnimation(modelGo, 0f);
-        Transform hips = DummyModel.FindBone(modelGo.transform, DummyModel.Hips);
-        Transform head = DummyModel.FindBone(modelGo.transform, DummyModel.Head);
-        Vector3 guard = (DummyModel.FindBone(modelGo.transform, DummyModel.LeadHand).position
-            + DummyModel.FindBone(modelGo.transform, DummyModel.RearHand).position) * 0.5f;
+        Debug.Log($"[ComboStationBuilder] Coach scale {scale:0.000}, root {body.parent.localPosition}, yaw {yaw.eulerAngles.y:0}");
 
-        Vector3 facing = body.InverseTransformVector(guard - hips.position);
-        facing.y = 0f;
-        Quaternion yaw = Quaternion.Euler(0f, Vector3.SignedAngle(facing, Vector3.back, Vector3.up), 0f);
-        float scale = CoachHeadHeight / Mathf.Max(body.InverseTransformPoint(head.position).y, 0.1f);
-        modelGo.transform.localRotation = yaw;
-        modelGo.transform.localScale = Vector3.one * scale;
-        Vector3 hipsLocal = body.InverseTransformPoint(hips.position);
-        modelGo.transform.localPosition = new Vector3(-hipsLocal.x, 0f, -hipsLocal.z);
-
-        guardFront = Mathf.Min(body.InverseTransformPoint(DummyModel.FindBone(modelGo.transform, DummyModel.LeadHand).position).z,
-            body.InverseTransformPoint(DummyModel.FindBone(modelGo.transform, DummyModel.RearHand).position).z);
-        Debug.Log($"[ComboStationBuilder] Coach scale {scale:0.000}, yaw {yaw.eulerAngles.y:0}, guard front {guardFront:0.00}");
-
-        renderers = modelGo.GetComponentsInChildren<Renderer>(true);
-        foreach (Renderer r in renderers)
-        {
-            r.sharedMaterials = Enumerable.Repeat(holo, r.sharedMaterials.Length).ToArray();
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            r.receiveShadows = false;
-        }
-        return head;
+        renderers = StationLayout.ApplyHolo(modelGo);
+        return DummyModel.FindBone(modelGo.transform, DummyModel.Head);
     }
 
     // title on top, one flip card per punch, run stats along the bottom; ComboMarquee tints the card fill and frame
-    private static ComboMarquee BuildMarquee(HoloUi.HoloKit kit, Transform parent, float z)
+    private static ComboMarquee BuildMarquee(HoloUi.HoloKit kit, Transform parent)
     {
-        Vector2 size = new Vector2(300f, 200f);
-        RectTransform board = HoloUi.NewWorldCanvas("Marquee", parent, size, new Vector2(0.5f, 0.5f), 0.005f);
-        board.localPosition = new Vector3(0f, 2.4f, z);
-        board.localRotation = Quaternion.Euler(-15f, 0f, 0f);
+        Vector2 size = StationLayout.BoardSize;
+        RectTransform board = HoloUi.NewWorldCanvas("Marquee", parent, size, new Vector2(0.5f, 0.5f), StationLayout.BoardScale);
+        board.localPosition = StationLayout.BoardPosition;
+        board.localRotation = StationLayout.BoardRotation;
         HoloUi.AddPanelChrome(kit, board);
         TextMeshProUGUI title = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Title", board), 0f, size.y - 20f, size.x - 30f, 18f), 15f, HoloUi.AccentTextColor, TextAlignmentOptions.Center);
         title.fontStyle = FontStyles.Bold;
