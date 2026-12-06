@@ -3,7 +3,7 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Marquee above the Holo-Coach: one icon card per punch of the called combo.
+// Marquee above the Holo-Coach: one icon card per punch of the called combo, with the run stats underneath.
 // Announce() flips every card in with a stagger so a re-announce after a break
 // reads as a fresh call; SetStep() recolors cards as steps land.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
@@ -15,6 +15,7 @@ public class ComboMarquee : UdonSharpBehaviour
     public const int CARD_BROKEN = 3;
 
     public TMP_Text title;
+    public TMP_Text stats;
     public Transform[] cards;
     public Image[] cardFaces;
     public Image[] cardFrames;
@@ -71,6 +72,11 @@ public class ComboMarquee : UdonSharpBehaviour
     public void SetTitle(string text)
     {
         if (title != null) title.text = text;
+    }
+
+    public void SetStats(string text)
+    {
+        if (stats != null) stats.text = text;
     }
 
     public void Announce(string text, int[] types, int count)

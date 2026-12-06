@@ -1,4 +1,3 @@
-using TMPro;
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
@@ -25,7 +24,7 @@ public class ComboStationManager : UdonSharpBehaviour
     private const int PERFECT_POINTS = 100;
     private const int GOOD_POINTS = 50;
 
-    private const string IdleMarquee = "COMBO CUTTER\nPUNCH START";
+    private const string IdleMarquee = "COMBO CUTTER";
 
     [Header("Wiring")]
     public ComboStationTarget zone;
@@ -33,7 +32,6 @@ public class ComboStationManager : UdonSharpBehaviour
     public ComboHoloCoach coach;
     public ComboMarquee marquee;
     public ComboCuePlayer cues;
-    public TMP_Text scoreboard;
     public StationPlayArea playArea;
 
     [Header("Guard (m from the calibrated guard; a combo opens from guardRadius, later steps from chainGuardRadius)")]
@@ -115,7 +113,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee != null) marquee.Clear(IdleMarquee);
         if (playArea != null) playArea.station = this;
         else Debug.LogWarning("[ComboStation] No StationPlayArea wired; the station cannot start");
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     private void WireTarget(ComboStationTarget t)
@@ -178,7 +176,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (state == STATE_IDLE || state == STATE_RESULTS || state == STATE_PAUSED)
         {
             FollowAreaOnMarquee();
-            if (Time.frameCount % 6 == 0) UpdateScoreboard();
+            if (Time.frameCount % 6 == 0) UpdateStats();
             return;
         }
         lastAreaState = -1;
@@ -217,7 +215,7 @@ public class ComboStationManager : UdonSharpBehaviour
             }
         }
 
-        if (Time.frameCount % 6 == 0) UpdateScoreboard();
+        if (Time.frameCount % 6 == 0) UpdateStats();
     }
 
     private void TickGuard(VRCPlayerApi player, float now)
@@ -266,7 +264,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (state == STATE_IDLE || state == STATE_RESULTS || state == STATE_PAUSED) return;
         state = STATE_PAUSED;
         if (zone != null) zone.SetLit(false);
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     public void _OnAreaGameAbort()
@@ -308,7 +306,7 @@ public class ComboStationManager : UdonSharpBehaviour
             int[] types = comboTypes[comboIndex];
             marquee.Announce(string.Format("COMBO {0}/{1}\n{2}", comboIndex + 1, comboCount, ComboName(comboIndex)), types, types.Length);
         }
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     private void LightStep()
@@ -379,7 +377,7 @@ public class ComboStationManager : UdonSharpBehaviour
         phaseEndsAt = Time.time + stepGap;
         if (zone != null) zone.SetLit(false);
         if (marquee != null) marquee.SetStep(step);
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     // the miss is already counted in runPunches by the caller; a break never
@@ -402,7 +400,7 @@ public class ComboStationManager : UdonSharpBehaviour
             coach.Mock();
         }
         if (marquee != null) marquee.MarkBroken(step);
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     private void ComboLanded()
@@ -417,7 +415,7 @@ public class ComboStationManager : UdonSharpBehaviour
             marquee.MarkAllDone();
             marquee.SetTitle(string.Format("COMBO {0}/{1}\nLANDED!", comboIndex + 1, comboCount));
         }
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     private void FinishRun()
@@ -434,8 +432,8 @@ public class ComboStationManager : UdonSharpBehaviour
         if (restartPad != null) restartPad.SetLit(false);
         if (playArea != null) playArea.NotifyGameOver();
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
-        if (marquee != null) marquee.Clear("GRADE " + lastGrade + "\nPUNCH START");
-        UpdateScoreboard();
+        if (marquee != null) marquee.Clear("GRADE " + lastGrade);
+        UpdateStats();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
             runCompleteTarget.SendCustomEvent(runCompleteEvent);
     }
@@ -454,10 +452,10 @@ public class ComboStationManager : UdonSharpBehaviour
         int areaState = playArea.GetState();
         if (areaState == lastAreaState) return;
         lastAreaState = areaState;
-        if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear("RAISE YOUR GUARD\nHOLD STILL");
+        if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear("CALIBRATING");
         else if (areaState == StationPlayArea.AREA_SETTLING) marquee.Clear("GET READY");
         else if (state == STATE_PAUSED) marquee.Clear("PAUSED");
-        else if (state == STATE_RESULTS) marquee.Clear("GRADE " + lastGrade + "\nPUNCH START");
+        else if (state == STATE_RESULTS) marquee.Clear("GRADE " + lastGrade);
         else marquee.Clear(IdleMarquee);
     }
 
@@ -469,7 +467,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (restartPad != null) restartPad.SetLit(false);
         if (marquee != null) marquee.Clear(IdleMarquee);
         if (playArea != null) playArea.NotifyGameOver();
-        UpdateScoreboard();
+        UpdateStats();
     }
 
     private bool WaitingForGuard()
@@ -505,28 +503,28 @@ public class ComboStationManager : UdonSharpBehaviour
         if (cues != null) cues.Play(cue);
     }
 
-    private void UpdateScoreboard()
+    private void UpdateStats()
     {
-        if (scoreboard == null) return;
+        if (marquee == null) return;
         string results = hasResults
-            ? string.Format("LAST  {0:0.0}%  GRADE {1}  BEST STREAK {2}", lastAccuracy, lastGrade, lastBestStreak)
+            ? string.Format("LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}", lastAccuracy, lastGrade, lastBestStreak)
             : "";
 
-        string status = playArea != null ? playArea.StatusText() : "";
+        // while settling the title already reads GET READY
+        string status = playArea != null && playArea.GetState() != StationPlayArea.AREA_SETTLING ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            scoreboard.text = status + "\n" + results;
+            marquee.SetStats(status + "\n" + results);
         }
         else if (state == STATE_RESULTS)
         {
-            scoreboard.text = string.Format(
-                "ACCURACY {0:0.0}%\nGRADE {1}\nPOINTS {2} / {3}  BEST STREAK {4}\n{5}",
-                lastAccuracy, lastGrade, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak, status);
+            marquee.SetStats(string.Format("ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}\n{4}",
+                lastAccuracy, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak, status));
         }
         else if (state == STATE_PAUSED)
         {
-            scoreboard.text = string.Format("COMBO {0}/{1}  ACCURACY {2:0.0}%\n{3}",
-                comboIndex + 1, comboCount, AccuracyPercent(runPoints, runPunches), status);
+            marquee.SetStats(string.Format("COMBO {0}/{1}  ACCURACY {2:0.0}%\n{3}",
+                comboIndex + 1, comboCount, AccuracyPercent(runPoints, runPunches), status));
         }
         else
         {
@@ -534,9 +532,8 @@ public class ComboStationManager : UdonSharpBehaviour
                 ? string.Format("  STALL {0:0}", Mathf.Max(0f, stallTimeout - (Time.time - stepLitAt)))
                 : "";
             if (WaitingForGuard()) stall = "  GUARD UP";
-            scoreboard.text = string.Format(
-                "COMBO {0}/{1}  TRY {2}\nACCURACY {3:0.0}%  STREAK {4}{5}\n{6}",
-                comboIndex + 1, comboCount, comboTries, AccuracyPercent(runPoints, runPunches), streak, stall, lastJudgement);
+            marquee.SetStats(string.Format("TRY {0}  ACCURACY {1:0.0}%  STREAK {2}{3}\n{4}",
+                comboTries, AccuracyPercent(runPoints, runPunches), streak, stall, lastJudgement));
         }
     }
 }

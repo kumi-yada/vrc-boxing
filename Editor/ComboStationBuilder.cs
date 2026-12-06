@@ -144,16 +144,11 @@ public static class ComboStationBuilder
 
             ComboMarquee marquee = BuildMarquee(kit, root.transform, coachZ + 0.25f);
 
-            Vector3 boardPos = new Vector3(-1.05f, 1.55f, 0.75f);
-            HoloUi.Board(kit, root.transform, "Scoreboard", boardPos, HoloUi.Facing(boardPos, Vector3.zero),
-                new Vector2(280f, 150f), 0.0035f, "COMBO CUTTER", "STATION 02 // COMBO LINK", 14f, out TextMeshProUGUI scoreboard);
-
             manager.zone = zone;
             manager.restartPad = pad;
             manager.coach = coach;
             manager.marquee = marquee;
             manager.cues = cues;
-            manager.scoreboard = scoreboard;
             manager.playArea = StationPlayAreaInstaller.Install(root.transform, Vector3.zero, StationPlayAreaInstaller.ComboAreaSize);
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -208,21 +203,24 @@ public static class ComboStationBuilder
         return head;
     }
 
-    // title on top, one flip card per punch below; ComboMarquee tints the card fill and frame
+    // title on top, one flip card per punch, run stats along the bottom; ComboMarquee tints the card fill and frame
     private static ComboMarquee BuildMarquee(HoloUi.HoloKit kit, Transform parent, float z)
     {
-        Vector2 size = new Vector2(300f, 150f);
+        Vector2 size = new Vector2(300f, 200f);
         RectTransform board = HoloUi.NewWorldCanvas("Marquee", parent, size, new Vector2(0.5f, 0.5f), 0.005f);
-        board.localPosition = new Vector3(0f, 2.3f, z);
+        board.localPosition = new Vector3(0f, 2.4f, z);
         board.localRotation = Quaternion.Euler(-15f, 0f, 0f);
         HoloUi.AddPanelChrome(kit, board);
         TextMeshProUGUI title = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Title", board), 0f, size.y - 20f, size.x - 30f, 18f), 15f, HoloUi.AccentTextColor, TextAlignmentOptions.Center);
         title.fontStyle = FontStyles.Bold;
         title.characterSpacing = 12f;
         HoloUi.AddDivider(kit, board, size.y - 34f, size.x - 24f);
+        HoloUi.AddDivider(kit, board, 54f, size.x - 24f);
+        TextMeshProUGUI stats = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Stats", board), 0f, 30f, size.x - 30f, 38f), 10f, HoloUi.TextColor, TextAlignmentOptions.Center);
 
         ComboMarquee marquee = UdonSharpUndo.AddComponent<ComboMarquee>(board.gameObject);
         marquee.title = title;
+        marquee.stats = stats;
         marquee.cards = new Transform[3];
         marquee.cardFaces = new Image[3];
         marquee.cardFrames = new Image[3];
@@ -230,7 +228,7 @@ public static class ComboStationBuilder
         marquee.cardLabels = new TMP_Text[3];
         for (int i = 0; i < 3; i++)
         {
-            RectTransform card = HoloUi.Place(HoloUi.NewUi("Card" + (i + 1), board), (i - 1) * 90f, 56f, 76f, 84f);
+            RectTransform card = HoloUi.Place(HoloUi.NewUi("Card" + (i + 1), board), (i - 1) * 90f, 108f, 76f, 84f);
             marquee.cards[i] = card;
             marquee.cardFaces[i] = HoloUi.AddSliced(HoloUi.Stretch(HoloUi.NewUi("Fill", card)), kit.Panel, kit.Fill, HoloUi.PanelColor, HoloUi.PadSliceScale);
             marquee.cardFrames[i] = HoloUi.AddSliced(HoloUi.Stretch(HoloUi.NewUi("Frame", card)), kit.Glow, kit.Frame, HoloUi.Cyan, HoloUi.PadSliceScale);
