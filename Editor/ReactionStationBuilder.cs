@@ -118,7 +118,7 @@ public static class ReactionStationBuilder
             modelGo.transform.localPosition = Vector3.zero;
             modelGo.transform.localRotation = Quaternion.identity;
             modelGo.transform.localScale = Vector3.one * scale;
-            StationLayout.ApplyHolo(modelGo);
+            StationLayout.HoloDummy(modelGo);
             Animator animator = modelGo.GetComponent<Animator>();
             if (animator == null) animator = modelGo.AddComponent<Animator>();
             animator.runtimeAnimatorController = controller;

@@ -87,8 +87,10 @@ public static class SlipGateBuilder
     private static void Build(bool placeInScene)
     {
         Directory.CreateDirectory(MaterialDir);
-        Material gloveMat = OpaqueMaterial("Glove", new Color(0.25f, 0.25f, 0.25f));
-        SetEmission(gloveMat, Color.black);
+        Material gloveMat = LoadOrCreate("Glove");
+        gloveMat.shader = Shader.Find("HomeGym/HoloGlove");
+        gloveMat.color = new Color(0.25f, 0.25f, 0.25f);
+        EditorUtility.SetDirty(gloveMat);
         Material zoneMat = FadeMaterial("HeadZone", new Color(0.3f, 0.9f, 1f, 0.06f));
         SetEmission(zoneMat, new Color(0.03f, 0.1f, 0.12f));
 
@@ -184,7 +186,7 @@ public static class SlipGateBuilder
         modelGo.transform.localPosition = Vector3.zero;
         modelGo.transform.localRotation = Quaternion.identity;
         modelGo.transform.localScale = Vector3.one * scale;
-        StationLayout.ApplyHolo(modelGo);
+        StationLayout.HoloDummy(modelGo);
 
         Animator animator = modelGo.GetComponent<Animator>();
         if (animator == null) animator = modelGo.AddComponent<Animator>();
@@ -368,15 +370,6 @@ public static class SlipGateBuilder
         m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
         m.renderQueue = (int)RenderQueue.Transparent;
         m.color = color;
-        EditorUtility.SetDirty(m);
-        return m;
-    }
-
-    private static Material OpaqueMaterial(string name, Color color)
-    {
-        Material m = LoadOrCreate(name);
-        m.color = color;
-        m.DisableKeyword("_EMISSION");
         EditorUtility.SetDirty(m);
         return m;
     }

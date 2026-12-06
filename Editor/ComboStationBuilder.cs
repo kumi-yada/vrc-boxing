@@ -159,7 +159,7 @@ public static class ComboStationBuilder
         DummyModel.LoadClip(DummyModel.IdleClip).SampleAnimation(modelGo, 0f);
         Debug.Log($"[ComboStationBuilder] Coach scale {scale:0.000}, root {body.parent.localPosition}, yaw {yaw.eulerAngles.y:0}");
 
-        renderers = StationLayout.ApplyHolo(modelGo);
+        renderers = StationLayout.HoloDummy(modelGo);
         return DummyModel.FindBone(modelGo.transform, DummyModel.Head);
     }
 

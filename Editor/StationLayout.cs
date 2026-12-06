@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.IO;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -26,6 +27,10 @@ public static class StationLayout
 
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
+    private const string ProjectorDir = "Assets/Materials/StationProjector";
+    private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
+    // the FBX pedestal's height in model units, so its bounds tell how the dummy was scaled
+    private const float PedestalHeight = 1.014f;
     private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
 
@@ -81,10 +86,20 @@ public static class StationLayout
         return go;
     }
 
-    public static Renderer[] ApplyHolo(GameObject model)
+    // The dummy is a projection, so the FBX's pedestal gives way to a floor projector casting the torso up.
+    public static Renderer[] HoloDummy(GameObject model)
+    {
+        Transform pedestal = DummyModel.FindBone(model.transform, DummyModel.Pedestal);
+        Bounds footprint = pedestal.GetComponent<Renderer>().bounds;
+        pedestal.gameObject.SetActive(false);
+        Projector(model.transform.parent, footprint, footprint.size.y / PedestalHeight);
+        return ApplyHolo(model);
+    }
+
+    private static Renderer[] ApplyHolo(GameObject model)
     {
         Material holo = HoloMaterial();
-        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(false);
         foreach (Renderer r in renderers)
         {
             r.sharedMaterials = Enumerable.Repeat(holo, r.sharedMaterials.Length).ToArray();
@@ -92,6 +107,124 @@ public static class StationLayout
             r.receiveShadows = false;
         }
         return renderers;
+    }
+
+    // sizes are in dummy-model units, where the torso's lowest edge sits at about 0.93 and the hips are ~0.45 wide
+    private static void Projector(Transform parent, Bounds pedestal, float unit)
+    {
+        Directory.CreateDirectory(ProjectorDir);
+        Material housing = ProjectorMaterial("Housing", "Standard");
+        housing.color = new Color(0.07f, 0.08f, 0.1f);
+        housing.SetFloat("_Metallic", 0.85f);
+        housing.SetFloat("_Glossiness", 0.65f);
+        Material lens = ProjectorMaterial("Lens", "Standard");
+        lens.color = new Color(0.1f, 0.3f, 0.35f);
+        lens.EnableKeyword("_EMISSION");
+        lens.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        lens.SetColor("_EmissionColor", new Color(HoloColor.r, HoloColor.g, HoloColor.b) * 2.5f);
+        Material beam = ProjectorMaterial("Beam", "HomeGym/HoloBeam");
+        beam.color = new Color(HoloColor.r, HoloColor.g, HoloColor.b, 0.5f);
+        Material glow = ProjectorMaterial("FloorGlow", "HomeGym/HoloProjectorGlow");
+        glow.color = new Color(HoloColor.r, HoloColor.g, HoloColor.b, 0.6f);
+
+        GameObject root = new GameObject("HoloProjector");
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(new Vector3(pedestal.center.x, pedestal.min.y, pedestal.center.z), Quaternion.identity);
+        root.transform.localScale = Vector3.one * unit / root.transform.parent.lossyScale.y;
+        Transform t = root.transform;
+
+        ProjectorPart(PrimitiveType.Cylinder, "Housing", t, new Vector3(0f, 0.018f, 0f), new Vector3(0.4f, 0.018f, 0.4f), housing, true);
+        ProjectorPart(PrimitiveType.Cylinder, "Collar", t, new Vector3(0f, 0.045f, 0f), new Vector3(0.24f, 0.012f, 0.24f), housing, true);
+        ProjectorPart(PrimitiveType.Cylinder, "Lens", t, new Vector3(0f, 0.058f, 0f), new Vector3(0.15f, 0.002f, 0.15f), lens, false);
+        GameObject glowGo = ProjectorPart(PrimitiveType.Quad, "FloorGlow", t, new Vector3(0f, 0.003f, 0f), new Vector3(1.1f, 1.1f, 1f), glow, false);
+        glowGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+        const float beamBottom = 0.06f;
+        GameObject beamGo = new GameObject("Beam");
+        beamGo.transform.SetParent(t, false);
+        beamGo.transform.localPosition = new Vector3(0f, beamBottom, 0f);
+        beamGo.AddComponent<MeshFilter>().sharedMesh = BeamMesh(0.06f, 0.24f, 1.0f - beamBottom);
+        MeshRenderer beamRenderer = beamGo.AddComponent<MeshRenderer>();
+        beamRenderer.sharedMaterial = beam;
+        beamRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        beamRenderer.receiveShadows = false;
+    }
+
+    private static GameObject ProjectorPart(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat, bool castShadows)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localScale = scale;
+        Renderer r = go.GetComponent<Renderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+        r.receiveShadows = castShadows;
+        return go;
+    }
+
+    private static Material ProjectorMaterial(string name, string shader)
+    {
+        string path = $"{ProjectorDir}/Projector{name}.mat";
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null)
+        {
+            m = new Material(Shader.Find(shader));
+            AssetDatabase.CreateAsset(m, path);
+        }
+        m.shader = Shader.Find(shader);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    // open truncated cone, uv.y 0 at the emitter and 1 at the top as HoloBeam expects
+    private static Mesh BeamMesh(float bottomRadius, float topRadius, float height)
+    {
+        const int sides = 48;
+        Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(BeamMeshPath);
+        if (mesh == null)
+        {
+            mesh = new Mesh { name = "HoloBeam" };
+            AssetDatabase.CreateAsset(mesh, BeamMeshPath);
+        }
+        mesh.Clear();
+
+        var vertices = new Vector3[(sides + 1) * 2];
+        var normals = new Vector3[vertices.Length];
+        var uvs = new Vector2[vertices.Length];
+        var triangles = new int[sides * 6];
+        float slope = (bottomRadius - topRadius) / height;
+        for (int i = 0; i <= sides; i++)
+        {
+            float u = (float)i / sides;
+            float a = u * Mathf.PI * 2f;
+            Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            Vector3 n = new Vector3(dir.x, slope, dir.z).normalized;
+            vertices[i * 2] = dir * bottomRadius;
+            vertices[i * 2 + 1] = dir * topRadius + Vector3.up * height;
+            normals[i * 2] = n;
+            normals[i * 2 + 1] = n;
+            uvs[i * 2] = new Vector2(u, 0f);
+            uvs[i * 2 + 1] = new Vector2(u, 1f);
+            if (i == sides) continue;
+            int b = i * 2;
+            int k = i * 6;
+            triangles[k] = b;
+            triangles[k + 1] = b + 1;
+            triangles[k + 2] = b + 2;
+            triangles[k + 3] = b + 2;
+            triangles[k + 4] = b + 1;
+            triangles[k + 5] = b + 3;
+        }
+        mesh.vertices = vertices;
+        mesh.normals = normals;
+        mesh.uv = uvs;
+        mesh.triangles = triangles;
+        mesh.RecalculateBounds();
+        EditorUtility.SetDirty(mesh);
+        return mesh;
     }
 
     public static RectTransform Board(HoloUi.HoloKit kit, Transform parent, string name, string title, string footer, out TextMeshProUGUI body)
