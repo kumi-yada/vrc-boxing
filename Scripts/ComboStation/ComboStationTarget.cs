@@ -1,5 +1,6 @@
 using UdonSharp;
 using UnityEngine;
+using UnityEngine.UI;
 
 // Routes a PunchTarget hit hook (hitEventReceiver = this, hitEventName =
 // "OnTargetHit") to the ComboStationManager and owns the placeholder look:
@@ -17,6 +18,8 @@ public class ComboStationTarget : UdonSharpBehaviour
     public Color darkColor = new Color(0.1f, 0.3f, 0.35f, 0.15f);
     public float emissionBoost = 2f;
     public float squashAmount = 0.25f;
+    public Image tintFill;
+    public Image tintFrame;
 
     [HideInInspector] public PunchTarget punchTarget;
     [HideInInspector] public Renderer targetRenderer;
@@ -91,6 +94,8 @@ public class ComboStationTarget : UdonSharpBehaviour
 
     private void ApplyColor(Color c)
     {
+        if (tintFill != null) tintFill.color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, Mathf.Lerp(0.3f, 0.7f, c.a));
+        if (tintFrame != null) tintFrame.color = new Color(c.r, c.g, c.b, Mathf.Lerp(0.45f, 1f, c.a));
         if (mat == null) return;
         mat.color = c;
         mat.SetColor("_EmissionColor", new Color(c.r, c.g, c.b, 1f) * emissionBoost * c.a);

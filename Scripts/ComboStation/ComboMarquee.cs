@@ -1,6 +1,7 @@
 using TMPro;
 using UdonSharp;
 using UnityEngine;
+using UnityEngine.UI;
 
 // Marquee above the Holo-Coach: one icon card per punch of the called combo.
 // Announce() flips every card in with a stagger so a re-announce after a break
@@ -15,7 +16,8 @@ public class ComboMarquee : UdonSharpBehaviour
 
     public TMP_Text title;
     public Transform[] cards;
-    public Renderer[] cardFaces;
+    public Image[] cardFaces;
+    public Image[] cardFrames;
     public TMP_Text[] cardIcons;
     public TMP_Text[] cardLabels;
 
@@ -24,26 +26,22 @@ public class ComboMarquee : UdonSharpBehaviour
     public float flipStagger = 0.15f;
 
     [Header("Card colors")]
-    public Color pendingColor = new Color(0.15f, 0.15f, 0.2f, 1f);
-    public Color activeColor = new Color(0.1f, 0.95f, 1f, 1f);
+    public Color pendingColor = new Color(0.3f, 0.9f, 1f, 1f);
+    public Color activeColor = new Color(1f, 0.85f, 0.3f, 1f);
     public Color doneColor = new Color(0.2f, 1f, 0.35f, 1f);
     public Color brokenColor = new Color(1f, 0.15f, 0.15f, 1f);
 
     private Quaternion[] cardBaseRot;
     private float flipStart = -999f;
     private int shownCount;
-    private Material[] faceMats;
 
     void Start()
     {
         int n = cards != null ? cards.Length : 0;
         cardBaseRot = new Quaternion[n];
-        faceMats = new Material[n];
         for (int i = 0; i < n; i++)
         {
             if (cards[i] != null) cardBaseRot[i] = cards[i].localRotation;
-            if (cardFaces != null && i < cardFaces.Length && cardFaces[i] != null)
-                faceMats[i] = cardFaces[i].material;
             if (i >= shownCount && cards[i] != null) cards[i].gameObject.SetActive(false);
         }
     }
@@ -113,13 +111,15 @@ public class ComboMarquee : UdonSharpBehaviour
 
     private void SetCard(int i, int cardState)
     {
-        if (faceMats == null || i >= faceMats.Length || faceMats[i] == null) return;
         Color c = pendingColor;
         if (cardState == CARD_ACTIVE) c = activeColor;
         else if (cardState == CARD_DONE) c = doneColor;
         else if (cardState == CARD_BROKEN) c = brokenColor;
-        faceMats[i].color = c;
-        faceMats[i].SetColor("_EmissionColor", c * (cardState == CARD_PENDING ? 0.2f : 1.2f));
+        bool pending = cardState == CARD_PENDING;
+        if (cardFaces != null && i < cardFaces.Length && cardFaces[i] != null)
+            cardFaces[i].color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, pending ? 0.35f : 0.6f);
+        if (cardFrames != null && i < cardFrames.Length && cardFrames[i] != null)
+            cardFrames[i].color = new Color(c.r, c.g, c.b, pending ? 0.4f : 0.9f);
     }
 
     // Placeholder glyphs until the icon art lands; LiberationSans has no arrows.

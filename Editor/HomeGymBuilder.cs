@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using VRC.SDK3.Components;
 using VRC.Udon;
+using static HoloUi;
 
 // Builds the home gym prefabs:
 //  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD and the
@@ -30,11 +31,8 @@ public static class HomeGymBuilder
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
     private const string HudTextMaterialPath = Root + "/HudTextOverlay.mat";
     private const string OverlayMaterialPath = "Assets/Shared/Notification/AlwaysOnTopUI.mat";
-    private const string MaterialsRoot = Root + "/Materials";
     private const string RepSoundPath = Root + "/Sounds/pickupCoin.wav";
     private const string ClickSoundPath = Root + "/Sounds/Press.mp3";
-    private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
-    private const int UiLayer = 5;
 
     private static readonly Vector3 StandaloneAreaSize = new Vector3(4f, 3f, 4f);
 
@@ -197,46 +195,15 @@ public static class HomeGymBuilder
     // ── Holographic hand menu ───────────────────────────────────────
     // Panel space is a world-space canvas in millimetres: origin at the bottom edge (the emitter above the wrist),
     // +y up, the buttons face the player along -z.
-    private const float Mm = 0.001f;
     private const float PanelWidth = 240f;
     private const float PanelHeight = 220f;
     private const float TuneWidth = 150f;
     private const float PadRestHeight = 0.008f;
     private const float PadTravel = 0.007f;
-    private const float PanelSliceScale = 2.5f;
-    private const float PadSliceScale = 5f;
-
-    private static readonly Color Cyan = new Color(0.3f, 0.9f, 1f, 1f);
-    private static readonly Color PanelColor = new Color(0.015f, 0.06f, 0.1f, 0.78f);
-    private static readonly Color TextColor = new Color(0.86f, 0.97f, 1f, 1f);
-    private static readonly Color DimTextColor = new Color(0.3f, 0.9f, 1f, 0.6f);
-    private static readonly Color AccentTextColor = new Color(0.5f, 0.95f, 1f, 1f);
-    private static readonly Color GoColor = new Color(0.3f, 1f, 0.65f, 1f);
-    private static readonly Color StopColor = new Color(1f, 0.32f, 0.42f, 1f);
-
-    private class HoloKit
-    {
-        public TMP_FontAsset Font;
-        public Material Text, Panel, Glow;
-        public Sprite Fill, Frame, Grid, Ring, Beam;
-    }
 
     private static void BuildMenuPrefab()
     {
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
-        if (font == null) throw new Exception("Missing " + FontPath);
-        HoloKit kit = new HoloKit
-        {
-            Font = font,
-            Text = GetHoloTextMaterial(font),
-            Panel = GetHoloMaterial("HoloPanel", false),
-            Glow = GetHoloMaterial("HoloGlow", true),
-            Fill = GetSprite("HoloFill", 64, (x, y) => Mathf.Clamp01(Chamfer(x, y, 64f, 14f) + 0.5f), new Vector4(20, 20, 20, 20), false),
-            Frame = GetSprite("HoloFrame", 64, FrameAlpha, new Vector4(20, 20, 20, 20), false),
-            Grid = GetSprite("HoloGrid", 32, GridAlpha, Vector4.zero, true),
-            Ring = GetSprite("HoloRing", 256, RingAlpha, Vector4.zero, false),
-            Beam = GetSprite("HoloBeam", 64, BeamAlpha, Vector4.zero, false),
-        };
+        HoloKit kit = LoadKit();
 
         GameObject root = new GameObject("ExerciseMenu");
         try
@@ -370,44 +337,6 @@ public static class HomeGymBuilder
         }
     }
 
-    private static void AddPanelChrome(HoloKit kit, RectTransform area)
-    {
-        AddSliced(Stretch(NewUi("Background", area)), kit.Panel, kit.Fill, PanelColor, PanelSliceScale);
-        Image grid = AddImage(Inset(NewUi("Grid", area), 5f), kit.Glow, WithAlpha(Cyan, 0.05f));
-        grid.sprite = kit.Grid;
-        grid.type = Image.Type.Tiled;
-        grid.pixelsPerUnitMultiplier = 2f;
-        AddSliced(Stretch(NewUi("Frame", area)), kit.Glow, kit.Frame, WithAlpha(Cyan, 0.7f), PanelSliceScale);
-
-        const float length = 16f, thickness = 1.2f, gap = 3f;
-        for (int i = 0; i < 4; i++)
-        {
-            Vector2 corner = new Vector2(i % 2, i / 2);
-            Vector2 outward = new Vector2(corner.x * 2f - 1f, corner.y * 2f - 1f) * gap;
-            AddCornerBar(kit, area, "Corner" + i + "H", corner, outward, new Vector2(length, thickness));
-            AddCornerBar(kit, area, "Corner" + i + "V", corner, outward, new Vector2(thickness, length));
-        }
-    }
-
-    private static void AddCornerBar(HoloKit kit, RectTransform area, string name, Vector2 corner, Vector2 offset, Vector2 size)
-    {
-        RectTransform bar = NewUi(name, area);
-        bar.anchorMin = corner;
-        bar.anchorMax = corner;
-        bar.pivot = corner;
-        bar.anchoredPosition = offset;
-        bar.sizeDelta = size;
-        AddImage(bar, kit.Glow, Cyan);
-    }
-
-    private static void AddDivider(HoloKit kit, RectTransform parent, float y, float width)
-    {
-        Place(AddImage(NewUi("Divider", parent), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, 0f, y, width, 0.6f);
-        Place(AddImage(NewUi("DividerCore", parent), kit.Glow, Cyan).rectTransform, 0f, y, 48f, 1.6f);
-        Place(AddImage(NewUi("DividerEndL", parent), kit.Glow, Cyan).rectTransform, -width * 0.5f, y, 3f, 3f);
-        Place(AddImage(NewUi("DividerEndR", parent), kit.Glow, Cyan).rectTransform, width * 0.5f, y, 3f, 3f);
-    }
-
     // Root (pressed by fingertip tests) > Mover (sinks with the finger) > Face (floats PadRestHeight in front of the panel).
     private static MenuPad NewPad(HoloKit kit, RectTransform parent, string name, float x, float y, float width, float height,
         Color accent, string text, float fontSize, string eventName, int argument)
@@ -453,75 +382,6 @@ public static class HomeGymBuilder
         return pad;
     }
 
-    private static RectTransform NewWorldCanvas(string name, Transform parent, Vector2 size, Vector2 pivot, float scale)
-    {
-        RectTransform rt = NewUi(name, parent);
-        rt.gameObject.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-        rt.pivot = pivot;
-        rt.sizeDelta = size;
-        rt.localPosition = Vector3.zero;
-        rt.localRotation = Quaternion.identity;
-        rt.localScale = Vector3.one * scale;
-        return rt;
-    }
-
-    // Anchored to the parent's bottom centre so coordinates match panel space.
-    private static RectTransform Place(RectTransform rt, float x, float y, float width, float height)
-    {
-        rt.anchorMin = new Vector2(0.5f, 0f);
-        rt.anchorMax = new Vector2(0.5f, 0f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(x, y);
-        rt.sizeDelta = new Vector2(width, height);
-        return rt;
-    }
-
-    private static RectTransform Inset(RectTransform rt, float all)
-    {
-        return Inset(rt, all, all, all, all);
-    }
-
-    private static RectTransform Inset(RectTransform rt, float left, float bottom, float right, float top)
-    {
-        Stretch(rt);
-        rt.offsetMin = new Vector2(left, bottom);
-        rt.offsetMax = new Vector2(-right, -top);
-        return rt;
-    }
-
-    private static Image AddSliced(RectTransform rt, Material material, Sprite sprite, Color color, float sliceScale)
-    {
-        Image image = AddImage(rt, material, color);
-        image.sprite = sprite;
-        image.type = Image.Type.Sliced;
-        image.pixelsPerUnitMultiplier = sliceScale;
-        return image;
-    }
-
-    private static TextMeshProUGUI AddLabel(HoloKit kit, RectTransform rt, float size, Color color, TextAlignmentOptions alignment)
-    {
-        TextMeshProUGUI text = rt.gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = kit.Font;
-        text.fontSharedMaterial = kit.Text;
-        text.enableAutoSizing = true;
-        text.fontSizeMax = size;
-        text.fontSizeMin = size * 0.5f;
-        text.fontSize = size;
-        text.color = color;
-        text.alignment = alignment;
-        text.enableWordWrapping = false;
-        text.overflowMode = TextOverflowModes.Overflow;
-        text.raycastTarget = false;
-        text.text = "";
-        return text;
-    }
-
-    private static Color WithAlpha(Color color, float alpha)
-    {
-        color.a = alpha;
-        return color;
-    }
-
     private static Transform NewChild(string name, Transform parent, Vector3 localPosition)
     {
         GameObject go = new GameObject(name);
@@ -542,132 +402,6 @@ public static class HomeGymBuilder
         source.volume = volume;
         source.spatialBlend = 0f;
         return source;
-    }
-
-    private static Material GetHoloMaterial(string name, bool additive)
-    {
-        Shader shader = Shader.Find("HomeGym/HoloUI");
-        if (shader == null) throw new Exception("Missing shader HomeGym/HoloUI");
-        Material material = LoadOrCreateMaterial(name, () => new Material(shader));
-        material.shader = shader;
-        material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        material.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
-        EditorUtility.SetDirty(material);
-        return material;
-    }
-
-    private static Material GetHoloTextMaterial(TMP_FontAsset font)
-    {
-        Shader shader = Shader.Find("TextMeshPro/Distance Field");
-        if (shader == null) throw new Exception("Missing TMP distance field shader");
-        Material material = LoadOrCreateMaterial("HoloText", () => new Material(font.material));
-        material.shader = shader;
-        material.SetTexture("_MainTex", font.material.GetTexture("_MainTex"));
-        material.EnableKeyword("GLOW_ON");
-        material.SetColor("_GlowColor", WithAlpha(Cyan, 0.5f));
-        material.SetFloat("_GlowOffset", 0f);
-        material.SetFloat("_GlowInner", 0.05f);
-        material.SetFloat("_GlowOuter", 0.25f);
-        material.SetFloat("_GlowPower", 0.6f);
-        ShaderUtilities.UpdateShaderRatios(material);
-        EditorUtility.SetDirty(material);
-        return material;
-    }
-
-    private static Material LoadOrCreateMaterial(string name, Func<Material> create)
-    {
-        if (!AssetDatabase.IsValidFolder(MaterialsRoot)) AssetDatabase.CreateFolder(Root, "Materials");
-        string path = $"{MaterialsRoot}/{name}.mat";
-        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material != null) return material;
-        material = create();
-        material.name = name;
-        AssetDatabase.CreateAsset(material, path);
-        return material;
-    }
-
-    // Holo sprites are drawn procedurally so the look can be tuned here without an image editor.
-    private static Sprite GetSprite(string name, int size, Func<float, float, float> alpha, Vector4 border, bool tiled)
-    {
-        if (!AssetDatabase.IsValidFolder(MaterialsRoot)) AssetDatabase.CreateFolder(Root, "Materials");
-        string path = $"{MaterialsRoot}/{name}.png";
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        Color32[] pixels = new Color32[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha(x + 0.5f, y + 0.5f)) * 255f);
-                pixels[y * size + x] = new Color32(255, 255, 255, a);
-            }
-        }
-        texture.SetPixels32(pixels);
-        File.WriteAllBytes(path, texture.EncodeToPNG());
-        UnityEngine.Object.DestroyImmediate(texture);
-        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
-
-        TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
-        importer.spriteBorder = border;
-        importer.alphaIsTransparency = true;
-        importer.mipmapEnabled = true;
-        importer.wrapMode = tiled ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-        importer.filterMode = FilterMode.Trilinear;
-        importer.textureCompression = TextureImporterCompression.Uncompressed;
-        importer.SaveAndReimport();
-        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
-        if (sprite == null) throw new Exception("Failed to import " + path);
-        return sprite;
-    }
-
-    // Signed distance (pixels, positive inside) to a square with its corners cut at 45°.
-    private static float Chamfer(float x, float y, float size, float cut)
-    {
-        float dx = Mathf.Min(x - 1f, size - 1f - x);
-        float dy = Mathf.Min(y - 1f, size - 1f - y);
-        return Mathf.Min(Mathf.Min(dx, dy), (dx + dy - cut) * 0.70710678f);
-    }
-
-    private static float FrameAlpha(float x, float y)
-    {
-        const float line = 3f;
-        float d = Chamfer(x, y, 64f, 14f);
-        float inside = Mathf.Clamp01(d + 0.5f);
-        float edge = Mathf.Clamp01(line + 0.5f - d);
-        float innerGlow = 0.3f * Mathf.Exp(-(d - line) / 3f);
-        return inside * Mathf.Max(edge, innerGlow);
-    }
-
-    private static float GridAlpha(float x, float y)
-    {
-        bool line = x < 1f || y < 1f;
-        bool node = (x < 3f || x > 31f) && (y < 3f || y > 31f);
-        return node ? 1f : line ? 0.5f : 0f;
-    }
-
-    private static float RingAlpha(float x, float y)
-    {
-        Vector2 p = new Vector2(x - 128f, y - 128f) / 128f;
-        float r = p.magnitude;
-        float px = 1f / 128f;
-        float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.82f) / (px * 1.5f));
-        float inner = 0.35f * Mathf.Clamp01(1f - Mathf.Abs(r - 0.74f) / px);
-
-        float angle = Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg + 360f;
-        float minor = Mathf.Repeat(angle, 6f);
-        float major = Mathf.Repeat(angle, 30f);
-        bool majorTick = Mathf.Min(major, 30f - major) < 1f && r > 0.86f && r < 0.99f;
-        bool minorTick = Mathf.Min(minor, 6f - minor) < 0.6f && r > 0.89f && r < 0.95f;
-        float ticks = majorTick ? 1f : minorTick ? 0.55f : 0f;
-        return Mathf.Max(Mathf.Max(ring, inner), ticks);
-    }
-
-    // Brightest at the wrist (bottom), fading toward the panel.
-    private static float BeamAlpha(float x, float y)
-    {
-        float across = 1f - Mathf.Abs(x / 32f - 1f);
-        return Mathf.Pow(across, 1.5f) * Mathf.Lerp(1f, 0.25f, y / 64f);
     }
 
     private static void SetArray(SerializedProperty property, UnityEngine.Object[] values)
@@ -840,23 +574,6 @@ public static class HomeGymBuilder
         return material;
     }
 
-    private static RectTransform NewUi(string name, Transform parent)
-    {
-        GameObject go = new GameObject(name, typeof(RectTransform));
-        go.layer = UiLayer;
-        go.transform.SetParent(parent, false);
-        return (RectTransform)go.transform;
-    }
-
-    private static RectTransform Stretch(RectTransform rt)
-    {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
-        return rt;
-    }
-
     private static RectTransform TopBand(RectTransform rt, float top, float height)
     {
         rt.anchorMin = new Vector2(0f, 1f);
@@ -873,15 +590,6 @@ public static class HomeGymBuilder
         rt.anchorMax = new Vector2(0.5f, 0f);
         rt.sizeDelta = size;
         return rt;
-    }
-
-    private static Image AddImage(RectTransform rt, Material material, Color color)
-    {
-        Image image = rt.gameObject.AddComponent<Image>();
-        image.material = material;
-        image.color = color;
-        image.raycastTarget = false;
-        return image;
     }
 
     private static TextMeshProUGUI AddText(RectTransform rt, TMP_FontAsset font, Material material, float size, Color color)

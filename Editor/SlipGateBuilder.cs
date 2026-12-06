@@ -12,7 +12,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Generates the gray-box Slip Gate booth prefab (Assets/Scenes/SlipGateStation.prefab)
+// Generates the Slip Gate station prefab (Assets/Scenes/SlipGateStation.prefab)
 // with the animated sparring dummy (Assets/Models/dummy_target.fbx), its animator
 // controller, its placeholder telegraph beeps (Assets/Sounds/SlipGate) and drops one
 // instance into the world scene if it is missing. Rerunnable: the prefab is rebuilt
@@ -27,16 +27,11 @@ public static class SlipGateBuilder
     private const string MaterialDir = "Assets/Materials/SlipGate";
     private const string SoundDir = "Assets/Sounds/SlipGate";
     private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
-    private const string DummyModelPath = "Assets/Models/dummy_target.fbx";
     private const string ControllerPath = "Assets/Animations/SlipGate/SlipGateDummy.controller";
     private static readonly Vector3 ScenePosition = new Vector3(-6f, 0f, -3f);
 
     // index = attackType * 2 + rear, matching SlipGateDummy
     private static readonly string[] PunchClips = { "LeadJab", "BackJab", "LeadHook", "BackHook", "LeadUpper", "BackUpper" };
-    private const string IdleClip = "BoxIdle";
-    private const string LeadHandBone = "mixamorig:LeftHand";
-    private const string RearHandBone = "mixamorig:RightHand";
-    private const string HipsBone = "mixamorig:Hips";
     // the hand bone is the wrist, so stopping it this far short of the eyes puts the glove on the face
     private const float JabWristGap = 0.12f;
     private const float GloveDiameter = 0.15f;
@@ -94,24 +89,21 @@ public static class SlipGateBuilder
     private static void Build(bool placeInScene)
     {
         Directory.CreateDirectory(MaterialDir);
-        Material floor = OpaqueMaterial("Floor", new Color(0.32f, 0.32f, 0.32f));
-        Material stance = OpaqueMaterial("Stance", new Color(0.5f, 0.5f, 0.5f));
-        Material fence = OpaqueMaterial("Fence", new Color(0.45f, 0.45f, 0.45f));
+        Material stance = OpaqueMaterial("StanceMat", new Color(0.06f, 0.06f, 0.1f));
+        SetEmission(stance, new Color(0.05f, 0.25f, 0.3f));
         Material gloveMat = OpaqueMaterial("Glove", new Color(0.25f, 0.25f, 0.25f));
         SetEmission(gloveMat, Color.black);
-        Material padMat = OpaqueMaterial("Pad", new Color(0.62f, 0.62f, 0.62f));
-        Material board = OpaqueMaterial("Board", new Color(0.05f, 0.05f, 0.05f));
-        Material zoneMat = FadeMaterial("HeadZone", new Color(0.7f, 0.7f, 0.7f, 0.12f));
+        Material zoneMat = FadeMaterial("HeadZone", new Color(0.3f, 0.9f, 1f, 0.06f));
+        SetEmission(zoneMat, new Color(0.03f, 0.1f, 0.12f));
 
         AudioClip[] telegraphClips = GenerateBeeps(out AudioClip dodgeClip);
         AudioClip hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
         AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         AudioClip endGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合終了のゴング.mp3");
 
-        GameObject dummyModel = AssetDatabase.LoadAssetAtPath<GameObject>(DummyModelPath);
-        if (dummyModel == null) throw new Exception("Missing " + DummyModelPath);
-        AnimationClip idleClip = LoadClip(IdleClip);
-        AnimationClip[] punchClips = PunchClips.Select(LoadClip).ToArray();
+        GameObject dummyModel = DummyModel.LoadModel();
+        AnimationClip idleClip = DummyModel.LoadClip(DummyModel.IdleClip);
+        AnimationClip[] punchClips = PunchClips.Select(DummyModel.LoadClip).ToArray();
         AnimatorController controller = BuildController(idleClip, punchClips);
 
         GameObject root = new GameObject("SlipGateStation");
@@ -120,35 +112,30 @@ public static class SlipGateBuilder
             SlipGateManager manager = UdonSharpUndo.AddComponent<SlipGateManager>(root);
             AudioSource feedback = AddAudio(root, 0.3f);
 
-            Primitive(PrimitiveType.Cube, "Floor", root.transform, new Vector3(0f, 0.01f, 1f), Vector3.zero, new Vector3(2f, 0.02f, 4f), floor, ColliderMode.None);
-            Primitive(PrimitiveType.Cube, "StanceMark", root.transform, new Vector3(0f, 0.022f, 0f), Vector3.zero, new Vector3(0.5f, 0.005f, 0.5f), stance, ColliderMode.None);
-            Primitive(PrimitiveType.Cube, "FenceL", root.transform, new Vector3(-1.04f, 0.5f, 1f), Vector3.zero, new Vector3(0.08f, 1f, 4f), fence, ColliderMode.Solid);
-            Primitive(PrimitiveType.Cube, "FenceR", root.transform, new Vector3(1.04f, 0.5f, 1f), Vector3.zero, new Vector3(0.08f, 1f, 4f), fence, ColliderMode.Solid);
-            Primitive(PrimitiveType.Cube, "EndWall", root.transform, new Vector3(0f, 1.4f, 3.05f), Vector3.zero, new Vector3(2.16f, 2.8f, 0.1f), fence, ColliderMode.Solid);
+            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform, new Vector3(0f, 0.005f, 0f), Vector3.zero, new Vector3(1.2f, 0.005f, 1.2f), stance, ColliderMode.None);
 
             GameObject zoneGo = Primitive(PrimitiveType.Cube, "HeadZone", root.transform, new Vector3(0f, DefaultHeadY, 0f), Vector3.zero, new Vector3(0.32f, 0.3f, 0.32f), zoneMat, ColliderMode.Trigger);
             zoneGo.layer = 2;
 
             SlipGateDummy dummy = BuildDummy(root.transform, dummyModel, controller, idleClip, punchClips, gloveMat);
 
-            Primitive(PrimitiveType.Cube, "StartPost", root.transform, new Vector3(0.7f, 0.48f, 0.3f), Vector3.zero, new Vector3(0.08f, 0.96f, 0.08f), fence, ColliderMode.None);
-            GameObject padGo = Primitive(PrimitiveType.Cylinder, "StartPad", root.transform, new Vector3(0.7f, 1f, 0.3f), Vector3.zero, new Vector3(0.3f, 0.04f, 0.3f), padMat, ColliderMode.Trigger);
-            padGo.GetComponent<BoxCollider>().size = new Vector3(1f, 3f, 1f);
+            HoloUi.HoloKit kit = HoloUi.LoadKit();
+            Vector3 padPos = new Vector3(0.85f, 1.2f, 0.45f);
+            GameObject padGo = HoloUi.PunchButton(kit, root.transform, "StartPad", padPos, HoloUi.Facing(padPos, Vector3.zero),
+                new Vector2(100f, 44f), 0.003f, "START", HoloUi.GoColor, out _, out _);
             PunchTarget pad = UdonSharpUndo.AddComponent<PunchTarget>(padGo);
             pad.hitEventReceiver = manager;
             pad.hitEventName = "OnStartPadHit";
-            Text("StartLabel", root.transform, new Vector3(0.7f, 1.16f, 0.3f), Vector3.zero, "START", 0.6f, new Vector2(0.5f, 0.15f));
 
-            GameObject boardGo = new GameObject("Scoreboard");
-            boardGo.transform.SetParent(root.transform, false);
-            boardGo.transform.localPosition = new Vector3(0f, 2.3f, 2.98f);
-            Primitive(PrimitiveType.Cube, "Backboard", boardGo.transform, new Vector3(0f, 0f, 0.02f), Vector3.zero, new Vector3(1.9f, 0.8f, 0.02f), board, ColliderMode.None);
-            TMP_Text scoreboard = Text("Text", boardGo.transform, Vector3.zero, Vector3.zero, "SLIP GATE", 0.8f, new Vector2(1.8f, 0.75f));
+            Vector3 boardPos = new Vector3(-1.05f, 1.55f, 0.75f);
+            HoloUi.Board(kit, root.transform, "Scoreboard", boardPos, HoloUi.Facing(boardPos, Vector3.zero),
+                new Vector2(300f, 170f), 0.0035f, "SLIP GATE", "STATION 03 // DODGE LINK", 14f, out TextMeshProUGUI scoreboard);
 
             manager.dummy = dummy;
             manager.startPad = pad;
             manager.headZone = zoneGo.GetComponent<BoxCollider>();
             manager.scoreboard = scoreboard;
+            manager.textColor = HoloUi.TextColor;
             manager.feedbackSource = feedback;
             manager.dodgeClip = dodgeClip;
             manager.hitClip = hitClip;
@@ -182,11 +169,11 @@ public static class SlipGateBuilder
         {
             probe.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             probe.transform.localScale = Vector3.one;
-            Transform hips = FindBone(probe.transform, HipsBone);
+            Transform hips = DummyModel.FindBone(probe.transform, DummyModel.Hips);
             for (int i = 0; i < punchClips.Length; i++)
             {
                 AnimationClip clip = punchClips[i];
-                Transform hand = FindBone(probe.transform, i % 2 == 0 ? LeadHandBone : RearHandBone);
+                Transform hand = DummyModel.FindBone(probe.transform, i % 2 == 0 ? DummyModel.LeadHand : DummyModel.RearHand);
                 lengths[i] = clip.length;
                 contact[i] = ContactTime(probe, clip, hand, hips);
                 if (i != 0) continue;
@@ -229,8 +216,8 @@ public static class SlipGateBuilder
 
         SlipGateDummy dummy = UdonSharpUndo.AddComponent<SlipGateDummy>(go);
         dummy.animator = animator;
-        dummy.leadGlove = AddGlove(FindBone(modelGo.transform, LeadHandBone), gloveMat);
-        dummy.rearGlove = AddGlove(FindBone(modelGo.transform, RearHandBone), gloveMat);
+        dummy.leadGlove = AddGlove(DummyModel.FindBone(modelGo.transform, DummyModel.LeadHand), gloveMat);
+        dummy.rearGlove = AddGlove(DummyModel.FindBone(modelGo.transform, DummyModel.RearHand), gloveMat);
         dummy.cueSource = AddAudio(go, 0.8f);
         dummy.idleState = "Idle";
         dummy.clipStates = PunchClips.ToArray();
@@ -263,7 +250,7 @@ public static class SlipGateBuilder
 
     private static Renderer AddGlove(Transform hand, Material mat)
     {
-        Transform middle = FindBone(hand, hand.name.Replace("Hand", "HandMiddle") + "1");
+        Transform middle = DummyModel.FindBone(hand, hand.name.Replace("Hand", "HandMiddle") + "1");
         GameObject glove = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         glove.name = "TelegraphGlove";
         UnityEngine.Object.DestroyImmediate(glove.GetComponent<Collider>());
@@ -275,21 +262,6 @@ public static class SlipGateBuilder
         r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = false;
         return r;
-    }
-
-    private static Transform FindBone(Transform root, string name)
-    {
-        Transform found = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
-        if (found == null) throw new Exception($"Bone {name} not found under {root.name}");
-        return found;
-    }
-
-    private static AnimationClip LoadClip(string name)
-    {
-        AnimationClip clip = AssetDatabase.LoadAllAssetsAtPath(DummyModelPath).OfType<AnimationClip>()
-            .FirstOrDefault(c => c.name == name || c.name.EndsWith("|" + name));
-        if (clip == null) throw new Exception($"{DummyModelPath} has no '{name}' take; re-export it with every action");
-        return clip;
     }
 
     private static AnimatorController BuildController(AnimationClip idleClip, AnimationClip[] punchClips)
@@ -400,7 +372,7 @@ public static class SlipGateBuilder
         EditorSceneManager.SaveScene(scene);
     }
 
-    private enum ColliderMode { None, Trigger, Solid }
+    private enum ColliderMode { None, Trigger }
 
     private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale, Material mat, ColliderMode mode)
     {
@@ -414,7 +386,7 @@ public static class SlipGateBuilder
         if (mode != ColliderMode.None)
         {
             BoxCollider box = go.AddComponent<BoxCollider>();
-            box.isTrigger = mode == ColliderMode.Trigger;
+            box.isTrigger = true;
             if (type == PrimitiveType.Cylinder) box.size = new Vector3(1f, 2f, 1f);
         }
         Renderer r = go.GetComponent<Renderer>();
@@ -422,24 +394,6 @@ public static class SlipGateBuilder
         r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = false;
         return go;
-    }
-
-    private static TMP_Text Text(string name, Transform parent, Vector3 pos, Vector3 euler, string text, float size, Vector2 rect)
-    {
-        GameObject go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        TextMeshPro tmp = go.AddComponent<TextMeshPro>();
-        tmp.text = text;
-        tmp.fontSize = size;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.enableWordWrapping = false;
-        tmp.overflowMode = TextOverflowModes.Overflow;
-        tmp.richText = true;
-        tmp.color = Color.white;
-        tmp.rectTransform.sizeDelta = rect;
-        go.transform.localPosition = pos;
-        go.transform.localRotation = Quaternion.Euler(euler);
-        return tmp;
     }
 
     private static Material FadeMaterial(string name, Color color)

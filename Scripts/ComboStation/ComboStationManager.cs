@@ -515,7 +515,7 @@ public class ComboStationManager : UdonSharpBehaviour
         string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            scoreboard.text = "COMBO CUTTER\n" + status + "\n" + results;
+            scoreboard.text = status + "\n" + results;
         }
         else if (state == STATE_RESULTS)
         {

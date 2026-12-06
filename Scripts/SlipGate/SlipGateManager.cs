@@ -674,7 +674,7 @@ public class SlipGateManager : UdonSharpBehaviour
             string last = hasResults
                 ? string.Format("\nLAST  GRADE {0}  {1}/{2}  BEST STREAK {3}", lastGrade, lastDodges, lastDodges + lastHits, lastBestStreak)
                 : "";
-            scoreboard.text = "SLIP GATE\n" + legend + "\n" + status + last;
+            scoreboard.text = legend + "\n" + status + last;
         }
         else if (state == STATE_PAUSED)
         {

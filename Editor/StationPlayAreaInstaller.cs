@@ -1,6 +1,5 @@
 #if UNITY_EDITOR
 using System;
-using TMPro;
 using UdonSharp;
 using UdonSharpEditor;
 using UnityEditor;
@@ -20,8 +19,8 @@ public static class StationPlayAreaInstaller
 
     public static readonly Vector2 ReactionAreaSize = new Vector2(1.2f, 1.0f);
     public static readonly Vector2 ComboAreaSize = new Vector2(1.2f, 1.2f);
-    public static readonly Vector3 SlipGateAreaCenter = new Vector3(0f, 0f, 1f);
-    public static readonly Vector2 SlipGateAreaSize = new Vector2(2f, 4f);
+    public static readonly Vector3 SlipGateAreaCenter = Vector3.zero;
+    public static readonly Vector2 SlipGateAreaSize = new Vector2(1.2f, 1.2f);
 
     [MenuItem("Tools/Stations/Install Play Areas")]
     public static void InstallAll()
@@ -41,8 +40,6 @@ public static class StationPlayAreaInstaller
             ComboStationManager m = root.GetComponent<ComboStationManager>();
             m.playArea = Install(root.transform, Vector3.zero, ComboAreaSize);
             if (m.zone != null) SetHeightAboveRoot(root.transform, m.zone.transform, StationPlayArea.PUNCH_HEIGHT);
-            Transform label = root.transform.Find("RestartLabel");
-            if (label != null) label.GetComponent<TMP_Text>().text = "START";
             UdonSharpEditorUtility.CopyProxyToUdon(m);
         });
         EditPrefab(SlipGatePrefab, root =>
