@@ -28,10 +28,7 @@ public static class StationLayout
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
-    private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
-    // the FBX pedestal's height in model units, so its bounds tell how the dummy was scaled
-    private const float PedestalHeight = 1.014f;
-    private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
+    private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";    private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
 
     // the see-through cyan look every station's dummy is drawn with
@@ -86,13 +83,10 @@ public static class StationLayout
         return go;
     }
 
-    // The dummy is a projection, so the FBX's pedestal gives way to a floor projector casting the torso up.
+    // The dummy is a projection, so a floor projector under the model's root casts the torso up.
     public static Renderer[] HoloDummy(GameObject model)
     {
-        Transform pedestal = DummyModel.FindBone(model.transform, DummyModel.Pedestal);
-        Bounds footprint = pedestal.GetComponent<Renderer>().bounds;
-        pedestal.gameObject.SetActive(false);
-        Projector(model.transform.parent, footprint, footprint.size.y / PedestalHeight);
+        Projector(model.transform.parent, model.transform.position, model.transform.lossyScale.y);
         return ApplyHolo(model);
     }
 
@@ -110,7 +104,7 @@ public static class StationLayout
     }
 
     // sizes are in dummy-model units, where the torso's lowest edge sits at about 0.93 and the hips are ~0.45 wide
-    private static void Projector(Transform parent, Bounds pedestal, float unit)
+    private static void Projector(Transform parent, Vector3 floor, float unit)
     {
         Directory.CreateDirectory(ProjectorDir);
         Material housing = ProjectorMaterial("Housing", "Standard");
@@ -129,7 +123,7 @@ public static class StationLayout
 
         GameObject root = new GameObject("HoloProjector");
         root.transform.SetParent(parent, false);
-        root.transform.SetPositionAndRotation(new Vector3(pedestal.center.x, pedestal.min.y, pedestal.center.z), Quaternion.identity);
+        root.transform.SetPositionAndRotation(floor, Quaternion.identity);
         root.transform.localScale = Vector3.one * unit / root.transform.parent.lossyScale.y;
         Transform t = root.transform;
 

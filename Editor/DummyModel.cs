@@ -19,8 +19,6 @@ public static class DummyModel
     public const string Spine2 = "mixamorig:Spine2";
     public const string Neck = "mixamorig:Neck";
     public const string Head = "mixamorig:Head";
-    public const string Pedestal = "Base";
-
     public static GameObject LoadModel()
     {
         GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(Path);
