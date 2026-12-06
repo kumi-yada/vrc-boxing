@@ -25,6 +25,8 @@ public static class StationLayout
     public const float StartButtonScale = 0.003f;
 
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
+    private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
+    private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
 
     // the see-through cyan look every station's dummy is drawn with
@@ -50,6 +52,33 @@ public static class StationLayout
         m.SetColor("_EmissionColor", new Color(HoloColor.r, HoloColor.g, HoloColor.b) * 0.8f);
         EditorUtility.SetDirty(m);
         return m;
+    }
+
+    // matte on purpose: any glow made the mat read as a pressable pad
+    public static GameObject StanceMat(Transform parent)
+    {
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(StanceMatMaterialPath);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Standard"));
+            AssetDatabase.CreateAsset(m, StanceMatMaterialPath);
+        }
+        m.color = StanceMatColor;
+        m.SetFloat("_Glossiness", 0.1f);
+        m.DisableKeyword("_EMISSION");
+        m.SetColor("_EmissionColor", Color.black);
+        EditorUtility.SetDirty(m);
+
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = "StanceMat";
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(0f, 0.005f, 0f);
+        go.transform.localScale = new Vector3(StanceMatDiameter, 0.005f, StanceMatDiameter);
+        Renderer r = go.GetComponent<Renderer>();
+        r.sharedMaterial = m;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        return go;
     }
 
     public static Renderer[] ApplyHolo(GameObject model)

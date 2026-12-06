@@ -87,8 +87,6 @@ public static class SlipGateBuilder
     private static void Build(bool placeInScene)
     {
         Directory.CreateDirectory(MaterialDir);
-        Material stance = OpaqueMaterial("StanceMat", new Color(0.06f, 0.06f, 0.1f));
-        SetEmission(stance, new Color(0.05f, 0.25f, 0.3f));
         Material gloveMat = OpaqueMaterial("Glove", new Color(0.25f, 0.25f, 0.25f));
         SetEmission(gloveMat, Color.black);
         Material zoneMat = FadeMaterial("HeadZone", new Color(0.3f, 0.9f, 1f, 0.06f));
@@ -110,8 +108,7 @@ public static class SlipGateBuilder
             SlipGateManager manager = UdonSharpUndo.AddComponent<SlipGateManager>(root);
             AudioSource feedback = AddAudio(root, 0.3f);
 
-            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform, new Vector3(0f, 0.005f, 0f), Vector3.zero,
-                new Vector3(StationLayout.StanceMatDiameter, 0.005f, StationLayout.StanceMatDiameter), stance, ColliderMode.None);
+            StationLayout.StanceMat(root.transform);
 
             GameObject zoneGo = Primitive(PrimitiveType.Cube, "HeadZone", root.transform, new Vector3(0f, DefaultHeadY, 0f), Vector3.zero, new Vector3(0.32f, 0.3f, 0.32f), zoneMat, ColliderMode.Trigger);
             zoneGo.layer = 2;

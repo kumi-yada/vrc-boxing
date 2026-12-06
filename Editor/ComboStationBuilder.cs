@@ -80,9 +80,6 @@ public static class ComboStationBuilder
     {
         Directory.CreateDirectory(MaterialDir);
         Material zoneMat = FadeMaterial("Zone", new Color(0.1f, 0.3f, 0.35f, 0.15f), 1f);
-        Material beam = FadeMaterial("Beam", new Color(0.2f, 0.85f, 1f, 0.06f), 0.3f);
-        Material projector = OpaqueMaterial("Projector", new Color(0.05f, 0.1f, 0.12f), Cyan * 1.5f);
-        Material matMat = OpaqueMaterial("StanceMat", new Color(0.06f, 0.06f, 0.1f), new Color(0.05f, 0.25f, 0.3f));
 
         GameObject root = new GameObject("ComboStation");
         try
@@ -97,11 +94,9 @@ public static class ComboStationBuilder
             audio.rolloffMode = AudioRolloffMode.Linear;
             WireCues(cues, audio);
 
-            Primitive(PrimitiveType.Cylinder, "StanceMat", root.transform, new Vector3(0f, 0.005f, 0f), Vector3.zero,
-                new Vector3(StationLayout.StanceMatDiameter, 0.005f, StationLayout.StanceMatDiameter), matMat, false);
+            StationLayout.StanceMat(root.transform);
 
-            // the coach faces -z, toward the player standing on the mat at the origin; its pivot is the model
-            // root so ComboHoloCoach sways it in place
+            // the coach faces -z, toward the player standing on the mat at the origin
             DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
             Vector3 coachPos = new Vector3(rootPos.x, 0f, rootPos.z);
             GameObject coachGo = new GameObject("HoloCoach");
@@ -112,13 +107,7 @@ public static class ComboStationBuilder
             Transform b = body.transform;
             Transform head = BuildCoachModel(b, scale, yaw, out Renderer[] coachRenderers);
 
-            Primitive(PrimitiveType.Cylinder, "ProjectorDisc", root.transform,
-                coachPos + new Vector3(0f, 0.02f, 0f), Vector3.zero, new Vector3(0.5f, 0.02f, 0.5f), projector, false);
-            Primitive(PrimitiveType.Cylinder, "ProjectorBeam", root.transform,
-                coachPos + new Vector3(0f, 0.5f, 0f), Vector3.zero, new Vector3(0.4f, 0.48f, 0.4f), beam, false);
-
             ComboHoloCoach coach = UdonSharpUndo.AddComponent<ComboHoloCoach>(coachGo);
-            coach.body = b;
             coach.head = head;
             coach.bodyRenderers = coachRenderers;
 
@@ -155,7 +144,7 @@ public static class ComboStationBuilder
     }
 
     // The dummy is frozen in its guard pose at build time and gets no animator controller, so ComboHoloCoach
-    // alone moves it: the body bob/sway and the head mock would otherwise be overwritten every frame.
+    // alone moves it: the head mock would otherwise be overwritten every frame.
     private static Transform BuildCoachModel(Transform body, float scale, Quaternion yaw, out Renderer[] renderers)
     {
         GameObject modelGo = (GameObject)PrefabUtility.InstantiatePrefab(DummyModel.LoadModel());
@@ -304,14 +293,6 @@ public static class ComboStationBuilder
         m.renderQueue = (int)RenderQueue.Transparent;
         m.color = color;
         SetEmission(m, new Color(color.r, color.g, color.b) * emission);
-        return m;
-    }
-
-    private static Material OpaqueMaterial(string name, Color color, Color emission)
-    {
-        Material m = LoadOrCreate(name);
-        m.color = color;
-        SetEmission(m, emission);
         return m;
     }
 

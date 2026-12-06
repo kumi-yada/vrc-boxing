@@ -91,12 +91,6 @@ public static class ReactionStationBuilder
     private static void Build(bool placeInScene)
     {
         Directory.CreateDirectory(MaterialDir);
-        Material stance = LoadOrCreate("StanceMat", "Standard");
-        stance.color = new Color(0.06f, 0.06f, 0.1f);
-        stance.EnableKeyword("_EMISSION");
-        stance.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        stance.SetColor("_EmissionColor", new Color(0.05f, 0.25f, 0.3f));
-        EditorUtility.SetDirty(stance);
         Material markerMat = LoadOrCreate("HitMarker", "HomeGym/HitMarker");
         markerMat.color = MarkerColor;
         EditorUtility.SetDirty(markerMat);
@@ -112,15 +106,7 @@ public static class ReactionStationBuilder
         {
             ReactionStationManager manager = UdonSharpUndo.AddComponent<ReactionStationManager>(root);
 
-            GameObject mat = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            mat.name = "StanceMat";
-            UnityEngine.Object.DestroyImmediate(mat.GetComponent<Collider>());
-            mat.transform.SetParent(root.transform, false);
-            mat.transform.localPosition = new Vector3(0f, 0.005f, 0f);
-            mat.transform.localScale = new Vector3(StationLayout.StanceMatDiameter, 0.005f, StationLayout.StanceMatDiameter);
-            Renderer matRenderer = mat.GetComponent<Renderer>();
-            matRenderer.sharedMaterial = stance;
-            matRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            StationLayout.StanceMat(root.transform);
 
             GameObject dummy = new GameObject("Dummy");
             dummy.transform.SetParent(root.transform, false);

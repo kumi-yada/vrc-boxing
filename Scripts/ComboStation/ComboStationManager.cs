@@ -55,7 +55,7 @@ public class ComboStationManager : UdonSharpBehaviour
     public float stallTimeout = 10f;
     public float restartDebounce = 1f;
     public float flashDuration = 0.35f;
-    public float guardBobInterval = 0.4f;
+    public float guardCueInterval = 0.4f;
 
     [Header("Grades (accuracy %)")]
     public float gradeS = 95f;
@@ -89,7 +89,7 @@ public class ComboStationManager : UdonSharpBehaviour
     private bool inGuard;
     private bool inChainGuard;
     private int lastAreaState = -1;
-    private float lastGuardBob = -999f;
+    private float lastGuardCue = -999f;
 
     private int comboIndex;
     private int step;
@@ -230,10 +230,9 @@ public class ComboStationManager : UdonSharpBehaviour
         if (!inGuard) { outOfGuard = true; return; }
         if (!outOfGuard) return;
         outOfGuard = false;
-        if (now - lastGuardBob < guardBobInterval) return;
-        lastGuardBob = now;
+        if (now - lastGuardCue < guardCueInterval) return;
+        lastGuardCue = now;
         Cue(ComboCuePlayer.CUE_GUARD_READY);
-        if (coach != null) coach.GuardBob();
     }
 
     private void RefreshStartPad(float now)
