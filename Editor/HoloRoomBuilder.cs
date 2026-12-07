@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 // Generates the holographic boxing room (Assets/Scenes/HoloRoom.prefab) that replaces the plain room model:
 //  - a dark gunmetal shell (floor, walls, ceiling, with colliders) on the old room's 12 x 7.3 x 3.05 m footprint, so
 //    the training station, punch bags and workout area keep their places
-//  - wall panelling split by widely spaced glowing seams, a chasing light strip along the floor and ceiling edges
+//  - wall panelling split by glowing seams, a chasing light strip along the floor and ceiling edges
 //    and a title board on the north wall
 //  - a holo grid over the whole floor
 //  - a hard-light boxing ring under the north wall's title board, with a WORK IN PROGRESS notice standing in it: grid canvas, corner pylons in red / blue / neutral, energy
@@ -50,7 +50,7 @@ public static class HoloRoomBuilder
     private const float KickHeight = 0.12f;
     private const float StripHeight = 0.025f;
     private const float CrownHeight = Height - 0.18f;
-    private const float PanelWidth = 3f;
+    private const float PanelWidth = 1.5f;
     private const float PanelDepth = 0.03f;
 
     private static readonly Color Cyan = new Color(0.2f, 0.85f, 1f, 1f);
