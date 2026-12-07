@@ -3,14 +3,17 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// A holographic push button on the hand menu. ExcerciseUI feeds it the pressing fingertip every frame;
-// the button sinks with the finger and reports a press once it is pushed past the click point.
+// A holographic push button on the hand menu. ExcerciseUI feeds it both index fingertips every frame;
+// the button sinks with the nearer finger and reports a press once it is pushed past the click point.
+// It can also be clicked with the VRChat UI pointer: a UI Button on the same object calls PointerClick.
 [AddComponentMenu("HomeGym/Menu Pad")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class MenuPad : UdonSharpBehaviour
 {
     public string eventName;
     public int argument;
+    [Tooltip("Receives pointer clicks.")]
+    public ExcerciseUI menu;
 
     public Transform mover;
     public Image fill;
@@ -35,6 +38,7 @@ public class MenuPad : UdonSharpBehaviour
     private const float ReleasePoint = 0.35f;
     private const float ArmRange = 0.08f;
     private const float HoverRange = 0.035f;
+    private const float FlashSeconds = 0.18f;
 
     private bool _armed;
     private bool _down;
@@ -42,6 +46,9 @@ public class MenuPad : UdonSharpBehaviour
     private float _push;
     private float _shownPush = -1f;
     private float _shownGlow = -1f;
+    private float _flash;
+
+    [HideInInspector] public bool pressedByRight;
 
     public void SetLabel(string text)
     {
@@ -56,17 +63,35 @@ public class MenuPad : UdonSharpBehaviour
         _push = 0f;
     }
 
-    public bool Probe(Vector3 tipWorld, float radius, float deltaTime)
+    // Called by the UI Button's onClick (pointer click). The menu decides whether the click counts.
+    public void PointerClick()
     {
-        Vector3 p = transform.InverseTransformPoint(tipWorld) / localUnitsPerMeter;
+        if (menu != null) menu.PointerPress(this);
+    }
+
+    // Lights the pad up briefly, for presses that didn't come from a finger pushing it in.
+    public void Flash()
+    {
+        _flash = FlashSeconds;
+    }
+
+    // Probes both fingertips; when both are over the pad, the one pushed in deeper drives it.
+    public bool Probe(Vector3 leftTip, Vector3 rightTip, float radius, float deltaTime)
+    {
         float hx = size.x * 0.5f + radius * 0.5f;
         float hy = size.y * 0.5f + radius * 0.5f;
-        bool inFootprint = Mathf.Abs(p.x) <= hx && Mathf.Abs(p.y) <= hy;
+        Vector3 pl = transform.InverseTransformPoint(leftTip) / localUnitsPerMeter;
+        Vector3 pr = transform.InverseTransformPoint(rightTip) / localUnitsPerMeter;
+        bool inLeft = Mathf.Abs(pl.x) <= hx && Mathf.Abs(pl.y) <= hy && pl.z <= 0.01f && pl.z >= -ArmRange;
+        bool inRight = Mathf.Abs(pr.x) <= hx && Mathf.Abs(pr.y) <= hy && pr.z <= 0.01f && pr.z >= -ArmRange;
+        bool useRight = inRight && (!inLeft || pr.z > pl.z);
+        Vector3 p = useRight ? pr : pl;
+        bool inFootprint = inLeft || inRight;
         float contact = p.z + radius + restHeight;
         float target = 0f;
         bool pressed = false;
 
-        if (!inFootprint || p.z > 0.01f || p.z < -ArmRange)
+        if (!inFootprint)
         {
             _armed = false;
             _hover = false;
@@ -88,6 +113,7 @@ public class MenuPad : UdonSharpBehaviour
         {
             _down = true;
             pressed = true;
+            pressedByRight = useRight;
         }
         else if (_down && _push < travel * ReleasePoint)
         {
@@ -106,6 +132,7 @@ public class MenuPad : UdonSharpBehaviour
 
     private void UpdateVisual(float deltaTime)
     {
+        _flash = Mathf.Max(0f, _flash - deltaTime);
         float rest = latched ? travel * 0.6f : 0f;
         float push = Mathf.Max(_push, rest);
         // Pushing follows the finger exactly; springing back is eased so the release is visible.
@@ -116,7 +143,7 @@ public class MenuPad : UdonSharpBehaviour
             mover.localPosition = new Vector3(0f, 0f, shown * localUnitsPerMeter);
         }
 
-        float glow = _down ? 1f : latched ? 0.55f : _hover ? 0.25f : 0f;
+        float glow = _down || _flash > 0f ? 1f : latched ? 0.55f : _hover ? 0.25f : 0f;
         if (Mathf.Abs(glow - _shownGlow) < 0.001f) return;
         _shownGlow = glow;
         if (fill != null) fill.color = Color.Lerp(baseColor, glowColor, glow);

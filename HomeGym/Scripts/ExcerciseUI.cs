@@ -7,10 +7,10 @@ using VRC.SDKBase;
 using VRC.Udon.Common;
 
 /// <summary>
-/// Holographic hand menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
-/// While inside a WorkoutArea, holding the right stick down projects a panel of push buttons above
-/// the off-hand wrist, which then stays fixed in the world where it opened. The other hand's index
-/// fingertip presses the pads; there is no pointer interaction.
+/// Holographic menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
+/// Holding the right stick down opens a large panel of push buttons in front of the player, turned to
+/// face the head, which then stays fixed in the world where it opened. It can be opened anywhere.
+/// Either hand's index fingertip presses the pads, and the VRChat UI pointer can click them too.
 /// Looking away from the deck tucks it away until it is looked at again.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
@@ -20,12 +20,11 @@ public class ExcerciseUI : UdonSharpBehaviour
     private const int TAB_TRAIN = 0;
     private const int TAB_SETTINGS = 1;
 
-    private const int SETTING_HAND = 0;
-    private const int SETTING_HUD = 1;
-    private const int SETTING_REP_SOUND = 2;
-    private const int SETTING_HAPTICS = 3;
-    private const int SETTING_TUCK = 4;
-    private const int SETTING_COUNT = 5;
+    private const int SETTING_HUD = 0;
+    private const int SETTING_REP_SOUND = 1;
+    private const int SETTING_HAPTICS = 2;
+    private const int SETTING_TUCK = 3;
+    private const int SETTING_COUNT = 4;
 
     private const int TUNE_COUNT = 6;
 
@@ -42,19 +41,19 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private Vector3 holdIndicatorOffset = new Vector3(0f, 0.08f, 0f);
 
     [Header("Deck")]
+    [Tooltip("Pivot at the centre of the main panel.")]
     [SerializeField] private Transform deck;
     [SerializeField] private Transform deckBody;
-    [SerializeField] private Transform beam;
     [SerializeField] private Transform tuneDeck;
-    [SerializeField] private float wristLift = 0.06f;
-    [Tooltip("Shifts the deck toward the body midline so it doesn't sit over the outside of the wrist.")]
-    [SerializeField] private float midlineShift = 0.04f;
+    [Tooltip("Horizontal distance from the head to the panel centre when it opens.")]
+    [SerializeField] private float menuDistance = 0.45f;
+    [Tooltip("How far below eye level the panel centre opens.")]
+    [SerializeField] private float menuDrop = 0.12f;
     [Tooltip("The deck stays where it was opened; it closes once the head moves this far away from it.")]
     [SerializeField] private float autoCloseDistance = 1.5f;
     [SerializeField] private float unfoldSeconds = 0.22f;
-    [SerializeField] private float revealAngle = 35f;
-    [SerializeField] private float tuckAngle = 55f;
-    [SerializeField] private float beamWidth = 0.05f;
+    [SerializeField] private float revealAngle = 40f;
+    [SerializeField] private float tuckAngle = 65f;
 
     [Header("Fingertip")]
     [SerializeField] private float fingerRadius = 0.008f;
@@ -95,7 +94,6 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private bool _menuOpen;
     private bool _initialized;
-    private int _workoutAreaCount;
     private bool _stickDown;
     private float _holdTimer;
     private bool _holdConsumed;
@@ -118,10 +116,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _snapNextFrame;
     private Vector3 _anchorPos;
     private Quaternion _anchorRot = Quaternion.identity;
-    private Vector3 _beamOrigin;
-    private float _tuneDeckX;
 
-    private bool _rightHanded;
     private bool _hudOn = true;
     private bool _repSoundOn = true;
     private bool _hapticsOn = true;
@@ -138,11 +133,9 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     void Start()
     {
-        if (tuneDeck != null) _tuneDeckX = Mathf.Abs(tuneDeck.localPosition.x);
         _menuOpen = false;
         _unfold = 0f;
         if (deck != null) deck.gameObject.SetActive(false);
-        if (beam != null) beam.gameObject.SetActive(false);
         SetHoldIndicatorVisible(false);
         CollectPads();
     }
@@ -247,33 +240,35 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (!Utilities.IsValid(player)) return;
         float dt = Time.deltaTime;
 
-        VRCPlayerApi.TrackingData hand = player.GetTrackingData(_rightHanded
-            ? VRCPlayerApi.TrackingDataType.RightHand
-            : VRCPlayerApi.TrackingDataType.LeftHand);
         VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
-        Vector3 tip = GetFingertip(player, !_rightHanded);
+        Vector3 leftTip = GetFingertip(player, false);
+        Vector3 rightTip = GetFingertip(player, true);
 
-        if (_snapNextFrame && PlaceAtHand(hand.position, head.position)) _snapNextFrame = false;
+        if (_snapNextFrame && PlaceInFront(head)) _snapNextFrame = false;
         if (_menuOpen && (head.position - _anchorPos).sqrMagnitude > autoCloseDistance * autoCloseDistance) CloseMenu();
 
-        HoldPlace(head, tip, dt);
+        HoldPlace(head, leftTip, rightTip, dt);
         UpdateUnfold(dt);
-        UpdateBeam();
-        UpdatePads(tip, dt);
+        UpdatePads(leftTip, rightTip, dt);
     }
 
-    private bool PlaceAtHand(Vector3 handPos, Vector3 headPos)
+    // Opens level with the view direction (ignoring head pitch), a little below the eyes, turned to face the head.
+    private bool PlaceInFront(VRCPlayerApi.TrackingData head)
     {
-        Vector3 anchor = handPos + Vector3.up * wristLift;
-        Vector3 toAnchor = anchor - headPos;
-        if (toAnchor.sqrMagnitude < 0.0001f) return false;
-        _anchorRot = Quaternion.LookRotation(toAnchor, Vector3.up);
-        _anchorPos = anchor + _anchorRot * new Vector3(_rightHanded ? -midlineShift : midlineShift, 0f, 0f);
-        _beamOrigin = handPos;
+        Vector3 forward = head.rotation * Vector3.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) forward = head.rotation * Vector3.up;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) return false;
+        forward.Normalize();
+
+        Vector3 anchor = head.position + forward * menuDistance + Vector3.down * menuDrop;
+        _anchorRot = Quaternion.LookRotation(anchor - head.position, Vector3.up);
+        _anchorPos = anchor;
         return true;
     }
 
-    private void HoldPlace(VRCPlayerApi.TrackingData head, Vector3 tip, float dt)
+    private void HoldPlace(VRCPlayerApi.TrackingData head, Vector3 leftTip, Vector3 rightTip, float dt)
     {
         _recoil = Mathf.MoveTowards(_recoil, 0f, dt * 8f);
         deck.SetPositionAndRotation(_anchorPos + _anchorRot * Vector3.forward * (_recoil * 0.004f), _anchorRot);
@@ -285,7 +280,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         Vector3 toAnchor = _anchorPos - head.position;
         float angle = Vector3.Angle(head.rotation * Vector3.forward, toAnchor);
-        bool fingerNear = (tip - _anchorPos).sqrMagnitude < 0.04f;
+        bool fingerNear = (leftTip - _anchorPos).sqrMagnitude < 0.09f || (rightTip - _anchorPos).sqrMagnitude < 0.09f;
         if (_revealed && angle > tuckAngle && !fingerNear) _revealed = false;
         else if (!_revealed && angle < revealAngle) _revealed = true;
     }
@@ -298,7 +293,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (_unfold <= 0f)
         {
             if (deck.gameObject.activeSelf) deck.gameObject.SetActive(false);
-            if (beam != null && beam.gameObject.activeSelf) beam.gameObject.SetActive(false);
             return;
         }
         if (!deck.gameObject.activeSelf) deck.gameObject.SetActive(true);
@@ -310,26 +304,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
     }
 
-    // A projection beam runs from where the wrist was at open time to the panel's emitter edge.
-    // The beam is a 1x1 canvas quad, so its scale is its size in metres; its y axis runs along the span.
-    private void UpdateBeam()
-    {
-        if (beam == null) return;
-        Vector3 handPos = _beamOrigin;
-        Vector3 end = Vector3.Lerp(handPos, deck.position, Mathf.Clamp01(_unfold * 1.3f));
-        Vector3 span = end - handPos;
-        float length = span.magnitude;
-        if (length < 0.002f || Vector3.Cross(span, deck.forward).sqrMagnitude < 0.000001f)
-        {
-            if (beam.gameObject.activeSelf) beam.gameObject.SetActive(false);
-            return;
-        }
-        if (!beam.gameObject.activeSelf) beam.gameObject.SetActive(true);
-        beam.SetPositionAndRotation(handPos + span * 0.5f, Quaternion.LookRotation(deck.forward, span));
-        beam.localScale = new Vector3(beamWidth * Mathf.Lerp(0.3f, 1f, _unfold), length, 1f);
-    }
-
-    private void UpdatePads(Vector3 tip, float dt)
+    private void UpdatePads(Vector3 leftTip, Vector3 rightTip, float dt)
     {
         bool interactive = _menuOpen && _unfold >= 1f;
         if (interactive != _interactive)
@@ -347,9 +322,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             MenuPad pad = _pads[i];
             if (pad == null || !pad.gameObject.activeInHierarchy) continue;
-            if (pad.Probe(tip, fingerRadius, dt) && pressed == null) pressed = pad;
+            if (pad.Probe(leftTip, rightTip, fingerRadius, dt) && pressed == null) pressed = pad;
         }
-        if (pressed != null) OnPadPressed(pressed);
+        if (pressed != null) OnPadPressed(pressed, true, pressed.pressedByRight);
     }
 
     private Vector3 GetFingertip(VRCPlayerApi player, bool right)
@@ -369,13 +344,21 @@ public class ExcerciseUI : UdonSharpBehaviour
         return distal + dir.normalized * fingerTipExtension;
     }
 
-    private void OnPadPressed(MenuPad pad)
+    // Called by a pad's UI Button when the VRChat pointer clicks it.
+    public void PointerPress(MenuPad pad)
+    {
+        if (!Networking.IsOwner(gameObject) || !_interactive || pad == null) return;
+        pad.Flash();
+        OnPadPressed(pad, false, false);
+    }
+
+    private void OnPadPressed(MenuPad pad, bool byFinger, bool rightHand)
     {
         if (clickSound != null) clickSound.Play();
-        if (_hapticsOn)
+        if (_hapticsOn && byFinger)
         {
             Networking.LocalPlayer.PlayHapticEventInHand(
-                _rightHanded ? VRC_Pickup.PickupHand.Left : VRC_Pickup.PickupHand.Right, 0.06f, 0.7f, 180f);
+                rightHand ? VRC_Pickup.PickupHand.Right : VRC_Pickup.PickupHand.Left, 0.06f, 0.7f, 180f);
         }
         _recoil = 1f;
         _padArg = pad.argument;
@@ -391,18 +374,14 @@ public class ExcerciseUI : UdonSharpBehaviour
     }
 
     // ── Workout Area (called by WorkoutArea triggers) ────────────────
+    // The menu opens anywhere now; these stay so existing WorkoutArea volumes keep compiling and working.
 
     public void EnterWorkoutArea()
     {
-        if (!Networking.IsOwner(gameObject)) return;
-        _workoutAreaCount++;
     }
 
     public void ExitWorkoutArea()
     {
-        if (!Networking.IsOwner(gameObject)) return;
-        _workoutAreaCount = Mathf.Max(0, _workoutAreaCount - 1);
-        if (_workoutAreaCount == 0) CloseMenu();
     }
 
     // ── Menu Gesture (hold right stick down) ─────────────────────────
@@ -417,7 +396,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void UpdateHoldGesture()
     {
-        if (!_stickDown || _workoutAreaCount == 0)
+        if (!_stickDown)
         {
             _holdTimer = 0f;
             _holdConsumed = false;
@@ -435,6 +414,11 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         _holdConsumed = true;
         SetHoldIndicatorVisible(false);
+        ToggleMenu();
+    }
+
+    private void ToggleMenu()
+    {
         if (_menuOpen) CloseMenu();
         else OpenMenu();
     }
@@ -470,7 +454,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void OpenMenu()
     {
-        if (_workoutAreaCount == 0 || !EnsureInitialized()) return;
+        if (!EnsureInitialized()) return;
         _menuOpen = true;
         _revealed = true;
         _snapNextFrame = true;
@@ -547,7 +531,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         switch (_padArg)
         {
-            case SETTING_HAND: _rightHanded = !_rightHanded; break;
             case SETTING_HUD: _hudOn = !_hudOn; break;
             case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
             case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
@@ -555,7 +538,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         ApplySettings();
         SaveSettings();
-        if (_padArg == SETTING_HAND) _snapNextFrame = true;
         RefreshPage();
     }
 
@@ -589,12 +571,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(settingsPage, !train);
 
         bool tune = train && !none && IsLocalSupporter();
-        if (tuneDeck != null)
-        {
-            SetActive(tuneDeck.gameObject, tune);
-            Vector3 p = tuneDeck.localPosition;
-            tuneDeck.localPosition = new Vector3(_rightHanded ? -_tuneDeckX : _tuneDeckX, p.y, p.z);
-        }
+        if (tuneDeck != null) SetActive(tuneDeck.gameObject, tune);
         if (tune && exercise != _lastTuneExercise)
         {
             _lastTuneExercise = exercise;
@@ -652,7 +629,6 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void RefreshSettingPads()
     {
-        settingPads[SETTING_HAND].SetLabel(_rightHanded ? "RIGHT" : "LEFT");
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
@@ -760,7 +736,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         // Writing before restore would be overwritten by the restored data anyway.
         if (!_restored) return;
-        PlayerData.SetBool("HandMenu.RightHand", _rightHanded);
         PlayerData.SetBool("HandMenu.Hud", _hudOn);
         PlayerData.SetBool("HandMenu.RepSound", _repSoundOn);
         PlayerData.SetBool("HandMenu.Haptics", _hapticsOn);
@@ -772,7 +747,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (!player.isLocal || !Networking.IsOwner(gameObject)) return;
         _restored = true;
         bool value;
-        if (PlayerData.TryGetBool(player, "HandMenu.RightHand", out value)) _rightHanded = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
