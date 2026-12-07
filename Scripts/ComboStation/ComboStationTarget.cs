@@ -78,6 +78,13 @@ public class ComboStationTarget : UdonSharpBehaviour
         if (flashUntil <= 0f) ApplyColor(on ? litColor : darkColor);
     }
 
+    // recolor the lit look (the combo zone takes the color of the hand the current step wants)
+    public void SetLitColor(Color color)
+    {
+        litColor = color;
+        if (lit && flashUntil <= 0f) ApplyColor(color);
+    }
+
     public void Flash(Color color, float duration)
     {
         flashColor = color;

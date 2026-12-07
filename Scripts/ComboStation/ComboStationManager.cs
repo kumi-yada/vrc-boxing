@@ -70,6 +70,9 @@ public class ComboStationManager : UdonSharpBehaviour
     [Header("Colors")]
     public Color successColor = new Color(0.2f, 1f, 0.35f, 0.9f);
     public Color breakColor = new Color(1f, 0.15f, 0.15f, 0.9f);
+    // each step is shown in its hand's color: the zone while it waits for that step, the marquee cards and the stats text
+    public Color leftHandColor = new Color(1f, 0.2f, 0.2f, 0.8f);
+    public Color rightHandColor = new Color(0.2f, 0.45f, 1f, 0.8f);
 
     [Header("Events")]
     public UdonSharpBehaviour runCompleteTarget;
@@ -115,7 +118,11 @@ public class ComboStationManager : UdonSharpBehaviour
         WireTarget(restartPad);
         if (zone != null) zone.SetLit(false);
         if (restartPad != null) restartPad.SetLit(false);
-        if (marquee != null) marquee.Clear(IdleMarquee);
+        if (marquee != null)
+        {
+            marquee.SetHandColors(leftHandColor, rightHandColor);
+            marquee.Clear(IdleMarquee);
+        }
         if (playArea != null) playArea.station = this;
         else Debug.LogWarning("[ComboStation] No StationPlayArea wired; the station cannot start");
         UpdateStats();
@@ -177,6 +184,30 @@ public class ComboStationManager : UdonSharpBehaviour
     public static string HandName(int hand)
     {
         return hand == HAND_LEFT ? "LEFT" : "RIGHT";
+    }
+
+    public Color HandColor(int hand)
+    {
+        return hand == HAND_LEFT ? leftHandColor : rightHandColor;
+    }
+
+    // the hand's name wrapped in a TMP color tag in that hand's color
+    private string ColoredHand(int hand)
+    {
+        Color c = HandColor(hand);
+        return string.Format("<color=#{0}{1}{2}>{3}</color>", Hex(c.r), Hex(c.g), Hex(c.b), HandName(hand));
+    }
+
+    private string Hex(float channel)
+    {
+        return Mathf.RoundToInt(Mathf.Clamp01(channel) * 255f).ToString("X2");
+    }
+
+    // tint the lit zone with the hand the current step wants
+    private void TintZoneForStep()
+    {
+        if (zone == null || comboIndex >= comboCount || step >= comboHands[comboIndex].Length) return;
+        zone.SetLitColor(HandColor(comboHands[comboIndex][step]));
     }
 
     private int TypeForCode(char c)
@@ -324,6 +355,7 @@ public class ComboStationManager : UdonSharpBehaviour
     {
         state = STATE_STEP;
         Cue(ComboCuePlayer.CUE_STEP_LIT);
+        TintZoneForStep();
         if (zone != null) zone.SetLit(true);
         if (marquee != null) marquee.SetStep(step);
     }
@@ -353,7 +385,7 @@ public class ComboStationManager : UdonSharpBehaviour
         int expected = comboTypes[comboIndex][step];
         if (hand != expectedHand)
         {
-            Break(string.Format("{0} HAND - WANTED {1} {2}", HandName(hand), HandName(expectedHand), PunchClassifier.TypeName((PunchType)expected)));
+            Break(string.Format("{0} HAND - WANTED {1} {2}", ColoredHand(hand), ColoredHand(expectedHand), PunchClassifier.TypeName((PunchType)expected)));
             return;
         }
         if (type != expected)
@@ -371,7 +403,7 @@ public class ComboStationManager : UdonSharpBehaviour
         runPoints += perfect ? PERFECT_POINTS : GOOD_POINTS;
         streak++;
         if (streak > bestStreak) bestStreak = streak;
-        lastJudgement = string.Format("{0}  {1} {2}  {3:0.0} m/s", perfect ? "PERFECT" : "GOOD", HandName(hand), PunchClassifier.TypeName((PunchType)type), speed);
+        lastJudgement = string.Format("{0}  {1} {2}  {3:0.0} m/s", perfect ? "PERFECT" : "GOOD", ColoredHand(hand), PunchClassifier.TypeName((PunchType)type), speed);
 
         Cue(perfect ? ComboCuePlayer.CUE_PERFECT : ComboCuePlayer.CUE_GOOD);
         if (zone != null) zone.Flash(successColor, flashDuration);
@@ -383,6 +415,7 @@ public class ComboStationManager : UdonSharpBehaviour
             ComboLanded();
             return;
         }
+        TintZoneForStep();
         if (marquee != null) marquee.SetStep(step);
         UpdateStats();
     }
@@ -535,7 +568,7 @@ public class ComboStationManager : UdonSharpBehaviour
             string next = "";
             if (WaitingForGuard()) next = "  GUARD UP";
             else if (state == STATE_STEP)
-                next = string.Format("  NEXT {0} {1}", HandName(comboHands[comboIndex][step]), PunchClassifier.TypeName((PunchType)comboTypes[comboIndex][step]));
+                next = string.Format("  NEXT {0} {1}", ColoredHand(comboHands[comboIndex][step]), PunchClassifier.TypeName((PunchType)comboTypes[comboIndex][step]));
             marquee.SetStats(string.Format("TRY {0}  ACCURACY {1:0.0}%  STREAK {2}{3}\n{4}",
                 comboTries, AccuracyPercent(runPoints, runPunches), streak, next, lastJudgement));
         }

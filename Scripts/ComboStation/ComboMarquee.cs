@@ -3,7 +3,7 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Marquee above the Holo-Coach: one icon card per punch of the called combo (hand + punch), with the run stats underneath.
+// Marquee above the Holo-Coach: one icon card per punch of the called combo (hand + punch, glyph tinted red = left / blue = right), with the run stats underneath.
 // Announce() flips every card in with a stagger so a re-announce after a break
 // reads as a fresh call; SetStep() recolors cards as steps land.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
@@ -31,6 +31,10 @@ public class ComboMarquee : UdonSharpBehaviour
     public Color activeColor = new Color(1f, 0.85f, 0.3f, 1f);
     public Color doneColor = new Color(0.2f, 1f, 0.35f, 1f);
     public Color brokenColor = new Color(1f, 0.15f, 0.15f, 1f);
+
+    [Header("Hand colors (set by ComboStationManager)")]
+    public Color leftHandColor = new Color(1f, 0.2f, 0.2f, 1f);
+    public Color rightHandColor = new Color(0.2f, 0.45f, 1f, 1f);
 
     private Quaternion[] cardBaseRot;
     private float flipStart = -999f;
@@ -69,6 +73,12 @@ public class ComboMarquee : UdonSharpBehaviour
             if (cards[i] != null) cards[i].gameObject.SetActive(false);
     }
 
+    public void SetHandColors(Color left, Color right)
+    {
+        leftHandColor = new Color(left.r, left.g, left.b, 1f);
+        rightHandColor = new Color(right.r, right.g, right.b, 1f);
+    }
+
     public void SetTitle(string text)
     {
         if (title != null) title.text = text;
@@ -90,10 +100,18 @@ public class ComboMarquee : UdonSharpBehaviour
             bool show = i < shownCount;
             cards[i].gameObject.SetActive(show);
             if (!show) continue;
+            bool hasHand = hands != null && i < hands.Length;
+            Color handColor = hasHand && hands[i] == ComboStationManager.HAND_LEFT ? leftHandColor : rightHandColor;
             if (cardIcons != null && i < cardIcons.Length && cardIcons[i] != null)
+            {
                 cardIcons[i].text = HandTag(hands, i) + IconFor(types[i]);
+                if (hasHand) cardIcons[i].color = handColor;
+            }
             if (cardLabels != null && i < cardLabels.Length && cardLabels[i] != null)
+            {
                 cardLabels[i].text = PunchClassifier.TypeName((PunchType)types[i]);
+                if (hasHand) cardLabels[i].color = handColor;
+            }
             SetCard(i, CARD_PENDING);
         }
         flipStart = Time.time;
