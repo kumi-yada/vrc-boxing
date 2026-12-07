@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Generates the holographic boxing room (Assets/Scenes/HoloRoom.prefab) that replaces the plain room model:
+// Generates the holographic boxing room (Assets/Scenes/HoloRoom.prefab) that replaced the plain room model:
 //  - a dark gunmetal shell (floor, walls, ceiling, with colliders) on the old room's 12 x 7.3 x 3.05 m footprint, so
 //    the training station, punch bags and workout area keep their places
 //  - wall panelling split by glowing seams, a chasing light strip along the floor and ceiling edges
@@ -14,8 +14,8 @@ using UnityEngine.Rendering;
 //  - a hard-light boxing ring by the north wall: grid canvas, corner pylons in red / blue / neutral, energy
 //    ropes and a matching light halo in the ceiling. Everything in the ring is light only (no colliders) so players
 //    walk straight through it.
-// Places one instance in the world scene, switches off the old room model (the punch bags under Room stay), and
-// cools the scene lighting so the emissive trim reads. Also restyles the punch bags (PunchBagHoloInstaller).
+// Places one instance in the world scene and cools the scene lighting so the emissive trim reads. Also restyles the
+// punch bags (PunchBagHoloInstaller).
 // Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
 //
 // Headless:
@@ -28,9 +28,6 @@ public static class HoloRoomBuilder
     private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
     private const string MaterialDir = "Assets/Materials/HoloRoom";
     private const string RootName = "HoloRoom";
-    // the old room model, under the scene's Room object
-    private const string OldRoomParent = "Room";
-    private const string OldRoomName = "room";
 
     // interior, matching the old room's colliders
     private const float HalfX = 6f;
@@ -401,11 +398,6 @@ public static class HoloRoomBuilder
         foreach (GameObject go in scene.GetRootGameObjects())
         {
             if (go.name == RootName) placed = true;
-            if (go.name == OldRoomParent)
-            {
-                Transform old = go.transform.Find(OldRoomName);
-                if (old != null) old.gameObject.SetActive(false);
-            }
             if (go.name == "Directional Light" && go.TryGetComponent(out Light sun))
             {
                 sun.color = new Color(0.78f, 0.88f, 1f);
