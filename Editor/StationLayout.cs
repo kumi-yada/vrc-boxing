@@ -44,12 +44,26 @@ public static class StationLayout
 
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
+    private const string MetalMaterialPath = "Assets/Materials/Metal.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
     private const string PadDir = "Assets/Materials/StationPads";
     private const string StanceDir = "Assets/Materials/StationStance";
     private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
     private static readonly Color StanceMatColor = new Color(0.04f, 0.045f, 0.065f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
+
+    // the dark gunmetal shared by every metal trim: the room's kick plates and ring pylon bases, the stance mat's bevel,
+    // the dummy projector's housing and the punch bags' emitters and anchors
+    public static Material Metal()
+    {
+        Material m = StanceMaterial(MetalMaterialPath, "Standard");
+        m.color = new Color(0.08f, 0.09f, 0.11f);
+        m.SetFloat("_Metallic", 0.85f);
+        m.SetFloat("_Glossiness", 0.65f);
+        m.DisableKeyword("_EMISSION");
+        m.enableInstancing = true;
+        return m;
+    }
 
     // the see-through cyan look every station's dummy is drawn with
     public static Material HoloMaterial()
@@ -87,10 +101,7 @@ public static class StationLayout
         face.SetFloat("_Glossiness", 0.2f);
         face.DisableKeyword("_EMISSION");
         face.SetColor("_EmissionColor", Color.black);
-        Material bevel = StanceMaterial(StanceDir + "/StanceBevel.mat", "Standard");
-        bevel.color = new Color(0.08f, 0.09f, 0.11f);
-        bevel.SetFloat("_Metallic", 0.85f);
-        bevel.SetFloat("_Glossiness", 0.65f);
+        Material bevel = Metal();
         Material edge = StanceMaterial(StanceDir + "/StanceEdge.mat", "HomeGym/HoloRoomStrip");
         edge.SetColor("_Color", new Color(HoloColor.r, HoloColor.g, HoloColor.b));
         edge.SetFloat("_Intensity", 0.7f);
@@ -177,10 +188,7 @@ public static class StationLayout
     private static void Projector(Transform parent, Vector3 floor, float unit)
     {
         Directory.CreateDirectory(ProjectorDir);
-        Material housing = ProjectorMaterial("Housing", "Standard");
-        housing.color = new Color(0.07f, 0.08f, 0.1f);
-        housing.SetFloat("_Metallic", 0.85f);
-        housing.SetFloat("_Glossiness", 0.65f);
+        Material housing = Metal();
         Material lens = ProjectorMaterial("Lens", "Standard");
         lens.color = new Color(0.1f, 0.3f, 0.35f);
         lens.EnableKeyword("_EMISSION");

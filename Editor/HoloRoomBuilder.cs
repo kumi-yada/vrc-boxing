@@ -118,7 +118,7 @@ public static class HoloRoomBuilder
             Floor = Standard("Floor", new Color(0.03f, 0.035f, 0.048f), 0.6f, 0.82f),
             Wall = Standard("Wall", new Color(0.07f, 0.085f, 0.11f), 0.55f, 0.6f),
             Ceiling = Standard("Ceiling", new Color(0.02f, 0.024f, 0.032f), 0.3f, 0.3f),
-            Metal = Standard("Metal", new Color(0.08f, 0.09f, 0.11f), 0.85f, 0.65f),
+            Metal = StationLayout.Metal(),
 
             Baseboard = Strip("Baseboard", Cyan, 1.8f, new Vector3(1f, 0f, 1f).normalized, 5f, 1.4f),
             Crown = Strip("Crown", DeepBlue, 1.4f, new Vector3(-1f, 0f, -1f).normalized, 7f, 1f),

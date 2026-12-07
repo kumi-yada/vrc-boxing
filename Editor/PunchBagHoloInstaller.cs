@@ -64,10 +64,7 @@ public static class PunchBagHoloInstaller
         band.SetFloat("_Intensity", 2f);
         band.SetVector("_PulseAxis", Vector3.up);
         band.SetFloat("_PulseBoost", 0f);
-        Material metal = LoadOrCreate("BagMetal", "Standard");
-        metal.color = new Color(0.08f, 0.09f, 0.11f);
-        metal.SetFloat("_Metallic", 0.85f);
-        metal.SetFloat("_Glossiness", 0.65f);
+        Material metal = StationLayout.Metal();
         Material lens = LoadOrCreate("BagLens", "HomeGym/HoloRoomStrip");
         lens.SetColor("_Color", Cyan);
         lens.SetFloat("_Intensity", 2.5f);
