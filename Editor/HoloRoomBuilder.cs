@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 //  - wall panelling split by glowing seams, a chasing light strip along the floor and ceiling edges, holo grid panels
 //    on the long walls and a title board on the north wall
 //  - a holo grid over the whole floor with a scan wave rippling out of the ring
-//  - a hard-light boxing ring in the middle of the room: grid canvas, corner pylons in red / blue / neutral, energy
+//  - a hard-light boxing ring under the north wall's title board, with a WORK IN PROGRESS notice standing in it: grid canvas, corner pylons in red / blue / neutral, energy
 //    ropes and a matching light halo in the ceiling. Everything in the ring is light only (no colliders) so players
 //    walk straight through it.
 // Places one instance in the world scene, switches off the old room model (the punch bags under Room stay), and
@@ -39,7 +39,9 @@ public static class HoloRoomBuilder
     public const float Height = 3.05f;
     private const float ShellThickness = 0.2f;
 
-    private const float RingHalf = 1.4f;
+    private const float RingHalf = 1.25f;
+    // pulled toward the north wall, under the HOLO BOXING board
+    private static readonly Vector3 RingCentre = new Vector3(0f, 0f, 1.7f);
     private static readonly float[] RopeHeights = { 0.5f, 0.85f, 1.2f };
     private const float RopeRadius = 0.018f;
     private const float PostHeight = 1.35f;
@@ -196,7 +198,7 @@ public static class HoloRoomBuilder
         m.SetFloat("_FrameAlpha", frameAlpha);
         m.SetFloat("_ScanSpeed", scanSpeed);
         m.SetFloat("_ScanAlpha", scanAlpha);
-        m.SetVector("_WaveCenter", Vector4.zero);
+        m.SetVector("_WaveCenter", new Vector4(RingCentre.x, RingCentre.z, 0f, 0f));
         m.SetFloat("_WaveAlpha", waveAlpha);
         return m;
     }
@@ -331,11 +333,24 @@ public static class HoloRoomBuilder
     {
         Transform ceiling = Group("CeilingLights", root).transform;
         float y = Height - 0.015f;
-        // two long light bars over the training and bag areas
+        // two long light bars over the training and bag areas, broken where one would cross the ring's halo
+        float barHalf = HalfX - 0.6f;
+        float haloGap = RingHalf + 0.3f;
         foreach (float z in new[] { -2.3f, 2.3f })
-            Part(PrimitiveType.Cube, z < 0f ? "BarSouth" : "BarNorth", ceiling, new Vector3(0f, y, z), new Vector3(HalfX * 2f - 1.2f, 0.03f, 0.14f), kit.CeilingBar);
+        {
+            string name = z < 0f ? "BarSouth" : "BarNorth";
+            if (Mathf.Abs(z - RingCentre.z) > haloGap)
+            {
+                Part(PrimitiveType.Cube, name, ceiling, new Vector3(0f, y, z), new Vector3(barHalf * 2f, 0.03f, 0.14f), kit.CeilingBar);
+                continue;
+            }
+            float left = RingCentre.x - haloGap, right = RingCentre.x + haloGap;
+            Part(PrimitiveType.Cube, name + "W", ceiling, new Vector3((-barHalf + left) * 0.5f, y, z), new Vector3(left + barHalf, 0.03f, 0.14f), kit.CeilingBar);
+            Part(PrimitiveType.Cube, name + "E", ceiling, new Vector3((barHalf + right) * 0.5f, y, z), new Vector3(barHalf - right, 0.03f, 0.14f), kit.CeilingBar);
+        }
         // the halo above the ring, mirroring its canvas
         Transform halo = Group("RingHalo", ceiling).transform;
+        halo.localPosition = new Vector3(RingCentre.x, 0f, RingCentre.z);
         Square(halo, "Halo", RingHalf, y, 0.08f, 0.03f, kit.Apron);
         Square(halo, "HaloInner", RingHalf - 0.35f, y, 0.03f, 0.03f, kit.Crown);
     }
@@ -358,6 +373,7 @@ public static class HoloRoomBuilder
     private static void Ring(Transform root, Kit kit)
     {
         Transform ring = Group("HoloRing", root).transform;
+        ring.localPosition = RingCentre;
         FloorQuad("Canvas", ring, new Vector3(0f, 0.004f, 0f), new Vector2(RingHalf * 2f, RingHalf * 2f), kit.RingCanvas);
         FloorQuad("Emblem", ring, new Vector3(0f, 0.006f, 0f), new Vector2(RingHalf * 0.95f, RingHalf * 0.95f), kit.RingEmblem);
         Square(ring, "Apron", RingHalf + 0.06f, 0.004f, 0.035f, 0.008f, kit.Apron);
@@ -408,12 +424,15 @@ public static class HoloRoomBuilder
         // canvases face along -z, so the board on the north wall looks straight on
         Sign(kit, signs, "NorthSign", new Vector3(0f, 2.05f, HalfZ - 0.06f), Quaternion.identity,
             "HOLO BOXING", "STRIKE  ·  SLIP  ·  REPEAT", "RING.SYS ONLINE");
+        // the ring isn't playable yet: a notice stands in the middle of it, facing the room
+        Sign(kit, signs, "RingNotice", RingCentre + new Vector3(0f, 1.45f, 0f), Quaternion.identity,
+            "NOTICE", "<color=#FFB347>WORK IN PROGRESS</color>", "RING.SYS OFFLINE", new Vector2(200f, 75f), 0.008f);
     }
 
     private static void Sign(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
-        string title, string body, string footer)
+        string title, string body, string footer, Vector2? size = null, float metersPerUnit = 0.0105f)
     {
-        HoloUi.Board(kit, parent, name, position, rotation, new Vector2(260f, 90f), 0.0105f,
+        HoloUi.Board(kit, parent, name, position, rotation, size ?? new Vector2(260f, 90f), metersPerUnit,
             title, footer, 11f, out TextMeshProUGUI text);
         text.characterSpacing = 10f;
         text.text = body;
