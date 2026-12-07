@@ -10,10 +10,9 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.UI;
 
 // Builds the Reaction mode of the training station (TrainingStationBuilder): the idle sparring dummy with its
-// hit spots, the START pad and the scoreboard.
+// hit spots and the scoreboard; the station's shared START pad (StationModeSelector) starts it.
 public static class ReactionStationBuilder
 {
     private const string MaterialDir = "Assets/Materials/ReactionStation";
@@ -35,7 +34,7 @@ public static class ReactionStationBuilder
         public float BoneScale;
     }
 
-    public static ReactionStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out GameObject startPadGo, out Renderer[] dummyLook)
+    public static ReactionStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out Renderer[] dummyLook)
     {
         Directory.CreateDirectory(MaterialDir);
         Material markerMat = LoadOrCreate("HitMarker", "HomeGym/HitMarker");
@@ -74,24 +73,9 @@ public static class ReactionStationBuilder
 
         dummyLook = StationLayout.DummyLook(dummy.transform);
 
-        GameObject startGo = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.Cyan, out Image fill, out Image frame);
-        PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startGo);
-        StationLayout.Bounce(startGo, startPunch);
-        startPadGo = startGo;
-        ReactionStationPad startPad = UdonSharpUndo.AddComponent<ReactionStationPad>(startGo);
-        startPad.isStartPad = true;
-        startPad.manager = manager;
-        startPad.tintFill = fill;
-        startPad.tintFrame = frame;
-        startPad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
-        startPad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
-        startPunch.hitEventReceiver = startPad;
-        startPunch.hitEventName = "OnPadHit";
-
         StationLayout.Board(kit, root.transform, "HUD", "REACTION", "MODE 01 // REFLEX LINK", out TextMeshProUGUI hud);
         hud.text = "PUNCH START";
 
-        manager.startPad = startPad;
         manager.hud = hud;
         manager.playArea = playArea;
         return manager;

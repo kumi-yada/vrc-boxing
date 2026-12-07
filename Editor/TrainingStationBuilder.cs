@@ -11,8 +11,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Generates the training station prefab (Assets/Scenes/TrainingStation.prefab): one stance mat, play area and holo
-// projector shared by the Reaction, Combo and Slip Gate modes, plus the mode pads that pick which one is live. The mode
-// pads and the live mode's START pad stand in the dummy's place until a game starts.
+// projector shared by the Reaction, Combo and Slip Gate modes, plus the START pad and the mode pads that pick and start
+// one. They stand in the dummy's place until a game starts: START first, then the mode pads.
 // Places one instance in the world scene where the three separate stations used to stand, removing them.
 // Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
 //
@@ -92,14 +92,23 @@ public static class TrainingStationBuilder
             StationPlayArea area = StationPlayAreaInstaller.Install(root.transform);
             HoloUi.HoloKit kit = HoloUi.LoadKit();
 
-            var startPads = new GameObject[3];
             var dummyLooks = new Renderer[3][];
             UdonSharpBehaviour[] managers =
             {
-                ReactionStationBuilder.BuildMode(root.transform, kit, area, out startPads[0], out dummyLooks[0]),
-                ComboStationBuilder.BuildMode(root.transform, kit, area, out startPads[1], out dummyLooks[1]),
-                SlipGateBuilder.BuildMode(root.transform, kit, area, out startPads[2], out dummyLooks[2]),
+                ReactionStationBuilder.BuildMode(root.transform, kit, area, out dummyLooks[0]),
+                ComboStationBuilder.BuildMode(root.transform, kit, area, out dummyLooks[1]),
+                SlipGateBuilder.BuildMode(root.transform, kit, area, out dummyLooks[2]),
             };
+
+            GameObject startPad = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out Image startFill, out Image startFrame);
+            PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startPad);
+            StationLayout.Bounce(startPad, startPunch);
+            startPunch.hitEventReceiver = selector;
+            startPunch.hitEventName = "OnStartPad";
+            selector.startPad = startPad;
+            selector.startPunch = startPunch;
+            selector.startFill = startFill;
+            selector.startFrame = startFrame;
 
             GameObject menu = new GameObject("ModeSelect");
             menu.transform.SetParent(root.transform, false);
@@ -118,9 +127,10 @@ public static class TrainingStationBuilder
                 selector.buttonFills[i] = fill;
                 selector.buttonFrames[i] = frame;
             }
+            // START comes first, the mode pads only after it is punched
+            menu.SetActive(false);
 
             selector.menu = menu;
-            selector.startPads = startPads;
             selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();
             selector.playArea = area;
             selector.modeManagers = managers;

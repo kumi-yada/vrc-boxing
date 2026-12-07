@@ -2,51 +2,80 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// One training station, several games. Until a game is started (and while one is paused) the dummy is hidden and
-// punch pads stand in its place: one per mode plus the live mode's START pad. Punching a mode pad swaps which game's
-// START pad and board are live and hands the shared StationPlayArea to that game's manager. Once START is punched
-// the pads go away and the dummy comes back for the game. A paused game is dropped when another mode is picked.
-// Fully local.
+// One training station, several games. Until a game is running the dummy is hidden and punch pads stand in its
+// place: first just START; punching it swaps START for one pad per mode, and punching a mode pad makes that mode's
+// game live (its board, its manager on the shared StationPlayArea) and starts it, so the pads go away and the dummy
+// comes back. The mode pads fall back to START after a while or when the player leaves the area. While a game is
+// paused START comes back too: picking the paused mode resumes it, picking another drops it. Fully local.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationModeSelector : UdonSharpBehaviour
 {
+    private const int STAGE_START = 0;
+    private const int STAGE_MODES = 1;
+    private const int STAGE_GAME = 2;
+
     [Header("Wiring (one entry per mode, same order everywhere)")]
     public StationPlayArea playArea;
     public GameObject[] modeRoots;
     public UdonSharpBehaviour[] modeManagers;
-    public GameObject[] startPads;
     public PunchTarget[] modeButtons;
     public Image[] buttonFills;
     public Image[] buttonFrames;
 
+    [Header("START pad")]
+    public GameObject startPad;
+    public PunchTarget startPunch;
+    public Image startFill;
+    public Image startFrame;
+
     [Header("Stage (what stands in front of the player)")]
-    [Tooltip("Shown only while no game is running: the mode pads.")]
+    [Tooltip("Parent of the mode pads, shown after START is punched.")]
     public GameObject menu;
-    [Tooltip("Every mode's dummy renderers, hidden while the menu is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
+    [Tooltip("Every mode's dummy renderers, hidden while a pad is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
     public Renderer[] dummyRenderers;
 
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
+    [Tooltip("s the mode pads stay up without a pick before START comes back")]
+    public float modeMenuTimeout = 15f;
 
     [Header("Pad tint")]
-    public Color selectedColor = new Color(0.3f, 1f, 0.65f, 0.9f);
+    [Tooltip("START when it can be punched, and the mode that is paused or was played last")]
+    public Color litColor = new Color(0.3f, 1f, 0.65f, 0.9f);
+    [Tooltip("START outside the play area or on desktop")]
+    public Color darkColor = new Color(0.3f, 0.9f, 1f, 0.2f);
     public Color availableColor = new Color(0.3f, 0.9f, 1f, 0.5f);
 
     private int current = -1;
-    private bool menuUp;
+    private int stage = -1;
+    private float modesShownAt;
+    private int startLook = -1;
 
     void Start()
     {
-        menuUp = CanSwitch();
         Activate(Mathf.Clamp(defaultMode, 0, modeRoots.Length - 1));
+        SetStage(CanSwitch() ? STAGE_START : STAGE_GAME);
     }
 
     void Update()
     {
-        bool want = CanSwitch();
-        if (want == menuUp) return;
-        menuUp = want;
-        ApplyStage();
+        if (!CanSwitch())
+        {
+            if (stage != STAGE_GAME) SetStage(STAGE_GAME);
+            return;
+        }
+        if (stage == STAGE_GAME) SetStage(STAGE_START);
+        else if (stage == STAGE_MODES && (Time.time - modesShownAt > modeMenuTimeout || (playArea != null && !playArea.IsInside())))
+            SetStage(STAGE_START);
+        if (stage == STAGE_START) PaintStart();
+    }
+
+    public void OnStartPad()
+    {
+        if (stage != STAGE_START) return;
+        if (startPunch != null && startPunch.LastPunchSpeed < minPunchSpeed) return;
+        if (playArea != null && !playArea.CanStart()) return;
+        SetStage(STAGE_MODES);
     }
 
     public void OnModeButton0() { Pick(0); }
@@ -55,15 +84,20 @@ public class StationModeSelector : UdonSharpBehaviour
 
     private void Pick(int mode)
     {
-        if (mode == current || mode >= modeRoots.Length) return;
+        if (stage != STAGE_MODES || mode >= modeRoots.Length) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
-        if (!CanSwitch()) return;
-        if (playArea != null && playArea.GetState() == StationPlayArea.AREA_PAUSED)
+        if (playArea == null || !playArea.CanStart()) return;
+        if (mode != current)
         {
-            if (modeManagers[current] != null) modeManagers[current].SendCustomEvent(StationPlayArea.EVENT_ABORT);
-            playArea.NotifyGameOver();
+            if (playArea.GetState() == StationPlayArea.AREA_PAUSED)
+            {
+                if (modeManagers[current] != null) modeManagers[current].SendCustomEvent(StationPlayArea.EVENT_ABORT);
+                playArea.NotifyGameOver();
+            }
+            Activate(mode);
         }
-        Activate(mode);
+        // the area tells the now-live manager when calibration is done, resuming it if it was the paused one
+        if (playArea.RequestStart()) SetStage(STAGE_GAME);
     }
 
     private void Activate(int mode)
@@ -72,20 +106,21 @@ public class StationModeSelector : UdonSharpBehaviour
         for (int i = 0; i < modeRoots.Length; i++)
             if (modeRoots[i] != null) modeRoots[i].SetActive(i == current);
         if (playArea != null) playArea.station = modeManagers[current];
-        ApplyStage();
-        Paint();
+        PaintModes();
     }
 
-    // menu and START pad while idle or paused, the dummy while calibrating or playing
-    private void ApplyStage()
+    private void SetStage(int next)
     {
-        if (menu != null) menu.SetActive(menuUp);
-        if (startPads != null)
-            for (int i = 0; i < startPads.Length; i++)
-                if (startPads[i] != null) startPads[i].SetActive(menuUp);
+        stage = next;
+        if (stage == STAGE_MODES) modesShownAt = Time.time;
+        if (startPad != null) startPad.SetActive(stage == STAGE_START);
+        if (menu != null) menu.SetActive(stage == STAGE_MODES);
+        bool dummy = stage == STAGE_GAME;
         if (dummyRenderers != null)
             for (int i = 0; i < dummyRenderers.Length; i++)
-                if (dummyRenderers[i] != null) dummyRenderers[i].enabled = !menuUp;
+                if (dummyRenderers[i] != null) dummyRenderers[i].enabled = dummy;
+        startLook = -1;
+        if (stage == STAGE_START) PaintStart();
     }
 
     private bool CanSwitch()
@@ -95,15 +130,27 @@ public class StationModeSelector : UdonSharpBehaviour
         return state == StationPlayArea.AREA_IDLE || state == StationPlayArea.AREA_PAUSED;
     }
 
-    private void Paint()
+    private void PaintStart()
+    {
+        int look = playArea == null || playArea.CanStart() ? 1 : 0;
+        if (look == startLook) return;
+        startLook = look;
+        Tint(startFill, startFrame, look == 1 ? litColor : darkColor);
+    }
+
+    private void PaintModes()
     {
         for (int i = 0; i < modeButtons.Length; i++)
         {
-            Color c = i == current ? selectedColor : availableColor;
-            if (buttonFills != null && i < buttonFills.Length && buttonFills[i] != null)
-                buttonFills[i].color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, Mathf.Lerp(0.3f, 0.7f, c.a));
-            if (buttonFrames != null && i < buttonFrames.Length && buttonFrames[i] != null)
-                buttonFrames[i].color = new Color(c.r, c.g, c.b, Mathf.Lerp(0.45f, 1f, c.a));
+            Image fill = buttonFills != null && i < buttonFills.Length ? buttonFills[i] : null;
+            Image frame = buttonFrames != null && i < buttonFrames.Length ? buttonFrames[i] : null;
+            Tint(fill, frame, i == current ? litColor : availableColor);
         }
+    }
+
+    private void Tint(Image fill, Image frame, Color c)
+    {
+        if (fill != null) fill.color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, Mathf.Lerp(0.3f, 0.7f, c.a));
+        if (frame != null) frame.color = new Color(c.r, c.g, c.b, Mathf.Lerp(0.45f, 1f, c.a));
     }
 }

@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 // Builds the Combo Cutter mode of the training station (TrainingStationBuilder): the frozen holo coach with its
-// punch zone, the START pad, the cue player and the marquee.
+// punch zone, the cue player and the marquee; the station's shared START pad (StationModeSelector) starts it.
 public static class ComboStationBuilder
 {
     private const string MaterialDir = "Assets/Materials/ComboStation";
@@ -17,7 +17,7 @@ public static class ComboStationBuilder
     // the punch zone keeps its original reach, which now puts it on the coach's chest behind its guard
     private const float ZoneDistance = 0.73f;
 
-    public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out GameObject startPadGo, out Renderer[] dummyLook)
+    public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out Renderer[] dummyLook)
     {
         Directory.CreateDirectory(MaterialDir);
         Material zoneMat = FadeMaterial("Zone", new Color(0.1f, 0.3f, 0.35f, 0.15f), 1f);
@@ -54,22 +54,9 @@ public static class ComboStationBuilder
 
         dummyLook = StationLayout.DummyLook(coachGo.transform);
 
-        GameObject padGo = StationLayout.StartPad(kit, root.transform, "RestartPad", HoloUi.Cyan, out Image padFill, out Image padFrame);
-        ComboStationTarget pad = PunchableTarget(padGo, manager);
-        StationLayout.Bounce(padGo, pad.punchTarget);
-        startPadGo = padGo;
-        pad.isRestartPad = true;
-        // PunchPadBounce gives the pad its hit feel
-        pad.squashAmount = 0f;
-        pad.tintFill = padFill;
-        pad.tintFrame = padFrame;
-        pad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
-        pad.litColor = HoloUi.WithAlpha(HoloUi.GoColor, 0.9f);
-
         ComboMarquee marquee = BuildMarquee(kit, root.transform);
 
         manager.zone = zone;
-        manager.restartPad = pad;
         manager.coach = coach;
         manager.marquee = marquee;
         manager.cues = cues;
