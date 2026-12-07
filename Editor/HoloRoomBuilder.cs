@@ -58,7 +58,7 @@ public static class HoloRoomBuilder
 
     private class Kit
     {
-        public Material Floor, Wall, Ceiling, Metal;
+        public Material Metal;
         public Material Baseboard, Crown, Seam, CeilingBar, Apron;
         public Material FloorGrid, WallGrid, RingCanvas, RingEmblem, Rope;
         public Material[] Corner = new Material[4];
@@ -115,10 +115,8 @@ public static class HoloRoomBuilder
     {
         var kit = new Kit
         {
-            Floor = Standard("Floor", new Color(0.03f, 0.035f, 0.048f), 0.6f, 0.82f),
-            Wall = Standard("Wall", new Color(0.07f, 0.085f, 0.11f), 0.55f, 0.6f),
-            Ceiling = Standard("Ceiling", new Color(0.02f, 0.024f, 0.032f), 0.3f, 0.3f),
-            Metal = StationLayout.Metal(),
+            // floor, walls, ceiling and metal trim share one gunmetal
+            Metal = HoloMaterials.Metal(),
 
             Baseboard = Strip("Baseboard", Cyan, 1.8f, new Vector3(1f, 0f, 1f).normalized, 5f, 1.4f),
             Crown = Strip("Crown", DeepBlue, 1.4f, new Vector3(-1f, 0f, -1f).normalized, 7f, 1f),
@@ -158,16 +156,6 @@ public static class HoloRoomBuilder
         m.shader = shader;
         m.enableInstancing = true;
         EditorUtility.SetDirty(m);
-        return m;
-    }
-
-    private static Material Standard(string name, Color color, float metallic, float smoothness)
-    {
-        Material m = LoadOrCreate(name, "Standard");
-        m.color = color;
-        m.SetFloat("_Metallic", metallic);
-        m.SetFloat("_Glossiness", smoothness);
-        m.DisableKeyword("_EMISSION");
         return m;
     }
 
@@ -260,13 +248,13 @@ public static class HoloRoomBuilder
         Transform shell = Group("Shell", root).transform;
         float t = ShellThickness;
         float w = HalfX * 2f + t * 2f, d = HalfZ * 2f + t * 2f;
-        Part(PrimitiveType.Cube, "Floor", shell, new Vector3(0f, -t * 0.5f, 0f), new Vector3(w, t, d), kit.Floor, true, true);
-        Part(PrimitiveType.Cube, "Ceiling", shell, new Vector3(0f, Height + t * 0.5f, 0f), new Vector3(w, t, d), kit.Ceiling, true, true);
+        Part(PrimitiveType.Cube, "Floor", shell, new Vector3(0f, -t * 0.5f, 0f), new Vector3(w, t, d), kit.Metal, true, true);
+        Part(PrimitiveType.Cube, "Ceiling", shell, new Vector3(0f, Height + t * 0.5f, 0f), new Vector3(w, t, d), kit.Metal, true, true);
         float h = Height + t * 2f;
-        Part(PrimitiveType.Cube, "WallNorth", shell, new Vector3(0f, Height * 0.5f, HalfZ + t * 0.5f), new Vector3(w, h, t), kit.Wall, true, true);
-        Part(PrimitiveType.Cube, "WallSouth", shell, new Vector3(0f, Height * 0.5f, -HalfZ - t * 0.5f), new Vector3(w, h, t), kit.Wall, true, true);
-        Part(PrimitiveType.Cube, "WallEast", shell, new Vector3(HalfX + t * 0.5f, Height * 0.5f, 0f), new Vector3(t, h, d), kit.Wall, true, true);
-        Part(PrimitiveType.Cube, "WallWest", shell, new Vector3(-HalfX - t * 0.5f, Height * 0.5f, 0f), new Vector3(t, h, d), kit.Wall, true, true);
+        Part(PrimitiveType.Cube, "WallNorth", shell, new Vector3(0f, Height * 0.5f, HalfZ + t * 0.5f), new Vector3(w, h, t), kit.Metal, true, true);
+        Part(PrimitiveType.Cube, "WallSouth", shell, new Vector3(0f, Height * 0.5f, -HalfZ - t * 0.5f), new Vector3(w, h, t), kit.Metal, true, true);
+        Part(PrimitiveType.Cube, "WallEast", shell, new Vector3(HalfX + t * 0.5f, Height * 0.5f, 0f), new Vector3(t, h, d), kit.Metal, true, true);
+        Part(PrimitiveType.Cube, "WallWest", shell, new Vector3(-HalfX - t * 0.5f, Height * 0.5f, 0f), new Vector3(t, h, d), kit.Metal, true, true);
     }
 
     private static void Walls(Transform root, Kit kit)

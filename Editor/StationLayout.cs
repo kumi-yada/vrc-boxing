@@ -43,27 +43,11 @@ public static class StationLayout
     private static readonly Color StrikeHolo = new Color(0.02f, 0.1f, 0.13f, 1f);
 
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
-    private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
-    private const string MetalMaterialPath = "Assets/Materials/Metal.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
     private const string PadDir = "Assets/Materials/StationPads";
     private const string StanceDir = "Assets/Materials/StationStance";
     private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
-    private static readonly Color StanceMatColor = new Color(0.04f, 0.045f, 0.065f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
-
-    // the dark gunmetal shared by every metal trim: the room's kick plates and ring pylon bases, the stance mat's bevel,
-    // the dummy projector's housing and the punch bags' emitters and anchors
-    public static Material Metal()
-    {
-        Material m = StanceMaterial(MetalMaterialPath, "Standard");
-        m.color = new Color(0.08f, 0.09f, 0.11f);
-        m.SetFloat("_Metallic", 0.85f);
-        m.SetFloat("_Glossiness", 0.65f);
-        m.DisableKeyword("_EMISSION");
-        m.enableInstancing = true;
-        return m;
-    }
 
     // the see-through cyan look every station's dummy is drawn with
     public static Material HoloMaterial()
@@ -90,18 +74,12 @@ public static class StationLayout
         return m;
     }
 
-    // A dark gunmetal disc in the holo room's style. The face stays matte on purpose (any glow there made the mat read
+    // A dark gunmetal disc in the holo room's style. The face has no glow on purpose (any glow there made the mat read
     // as a pressable pad), so the holo look lives on its edge only: a metal bevel ring, a thin dim light ring round the
     // rim and faint dial ticks marking the eight directions.
     public static GameObject StanceMat(Transform parent)
     {
-        Material face = StanceMaterial(StanceMatMaterialPath, "Standard");
-        face.color = StanceMatColor;
-        face.SetFloat("_Metallic", 0.35f);
-        face.SetFloat("_Glossiness", 0.2f);
-        face.DisableKeyword("_EMISSION");
-        face.SetColor("_EmissionColor", Color.black);
-        Material bevel = Metal();
+        Material metal = HoloMaterials.Metal();
         Material edge = StanceMaterial(StanceDir + "/StanceEdge.mat", "HomeGym/HoloRoomStrip");
         edge.SetColor("_Color", new Color(HoloColor.r, HoloColor.g, HoloColor.b));
         edge.SetFloat("_Intensity", 0.7f);
@@ -119,9 +97,9 @@ public static class StationLayout
         Transform t = go.transform;
         float d = StanceMatDiameter;
         // cylinder primitives are 2 tall, so a y scale of h/2 makes them h thick
-        MatPart(PrimitiveType.Cylinder, "Bevel", t, new Vector3(0f, 0.006f, 0f), new Vector3(d + 0.06f, 0.006f, d + 0.06f), bevel, true);
+        MatPart(PrimitiveType.Cylinder, "Bevel", t, new Vector3(0f, 0.006f, 0f), new Vector3(d + 0.06f, 0.006f, d + 0.06f), metal, true);
         MatPart(PrimitiveType.Cylinder, "Edge", t, new Vector3(0f, 0.0125f, 0f), new Vector3(d + 0.015f, 0.0005f, d + 0.015f), edge, false);
-        MatPart(PrimitiveType.Cylinder, "Face", t, new Vector3(0f, 0.0135f, 0f), new Vector3(d - 0.01f, 0.0005f, d - 0.01f), face, true);
+        MatPart(PrimitiveType.Cylinder, "Face", t, new Vector3(0f, 0.0135f, 0f), new Vector3(d - 0.01f, 0.0005f, d - 0.01f), metal, true);
         for (int i = 0; i < 8; i++)
         {
             float a = i * 45f;
@@ -188,7 +166,7 @@ public static class StationLayout
     private static void Projector(Transform parent, Vector3 floor, float unit)
     {
         Directory.CreateDirectory(ProjectorDir);
-        Material housing = Metal();
+        Material housing = HoloMaterials.Metal();
         Material lens = ProjectorMaterial("Lens", "Standard");
         lens.color = new Color(0.1f, 0.3f, 0.35f);
         lens.EnableKeyword("_EMISSION");
