@@ -22,6 +22,21 @@ public static class HoloMaterials
         return m;
     }
 
+    // the cyan light trim: the room's baseboard, wall seams and ring apron/halo, the punch bags' band and lenses and
+    // the dummy projector's lens, all with the baseboard's slow diagonal chase
+    public static Material Trim()
+    {
+        Material m = LoadOrCreate("Trim", "HomeGym/HoloRoomStrip");
+        m.SetColor("_Color", HoloRoomBuilder.Cyan);
+        m.SetFloat("_Intensity", 1.8f);
+        m.SetVector("_PulseAxis", new Vector3(1f, 0f, 1f).normalized);
+        m.SetFloat("_PulseSpacing", 5f);
+        m.SetFloat("_PulseSpeed", 5f * 0.35f);
+        m.SetFloat("_PulseBoost", 1.4f);
+        m.SetFloat("_Breathe", 0.15f);
+        return m;
+    }
+
     private static Material LoadOrCreate(string name, string shaderName)
     {
         Shader shader = Shader.Find(shaderName);

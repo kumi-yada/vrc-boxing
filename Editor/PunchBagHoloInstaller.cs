@@ -59,16 +59,9 @@ public static class PunchBagHoloInstaller
         Material shell = LoadOrCreate("BagShell", "HomeGym/HoloBag");
         shell.SetColor("_Color", new Color(0.03f, 0.04f, 0.06f));
         shell.SetColor("_HoloColor", Cyan);
-        Material band = LoadOrCreate("BagBand", "HomeGym/HoloRoomStrip");
-        band.SetColor("_Color", Cyan);
-        band.SetFloat("_Intensity", 2f);
-        band.SetVector("_PulseAxis", Vector3.up);
-        band.SetFloat("_PulseBoost", 0f);
+        Material band = HoloMaterials.Trim();
         Material metal = HoloMaterials.Metal();
-        Material lens = LoadOrCreate("BagLens", "HomeGym/HoloRoomStrip");
-        lens.SetColor("_Color", Cyan);
-        lens.SetFloat("_Intensity", 2.5f);
-        lens.SetFloat("_PulseBoost", 0f);
+        Material lens = band;
         Material beam = LoadOrCreate("BagBeam", "HomeGym/HoloBeam");
         beam.color = new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f);
         beam.SetFloat("_TopFade", 0.15f);

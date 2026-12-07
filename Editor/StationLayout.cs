@@ -86,11 +86,8 @@ public static class StationLayout
         edge.SetVector("_PulseAxis", Vector3.right);
         edge.SetFloat("_PulseBoost", 0f);
         edge.SetFloat("_Breathe", 0.2f);
-        Material tick = StanceMaterial(StanceDir + "/StanceTick.mat", "HomeGym/HoloRoomStrip");
-        tick.SetColor("_Color", new Color(HoloColor.r, HoloColor.g, HoloColor.b));
-        tick.SetFloat("_Intensity", 0.35f);
-        tick.SetFloat("_PulseBoost", 0f);
-        tick.SetFloat("_Breathe", 0f);
+        // the dial ticks share the dim rim ring's material
+        Material tick = edge;
 
         GameObject go = new GameObject("StanceMat");
         go.transform.SetParent(parent, false);
@@ -167,11 +164,7 @@ public static class StationLayout
     {
         Directory.CreateDirectory(ProjectorDir);
         Material housing = HoloMaterials.Metal();
-        Material lens = ProjectorMaterial("Lens", "Standard");
-        lens.color = new Color(0.1f, 0.3f, 0.35f);
-        lens.EnableKeyword("_EMISSION");
-        lens.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        lens.SetColor("_EmissionColor", new Color(HoloColor.r, HoloColor.g, HoloColor.b) * 2.5f);
+        Material lens = HoloMaterials.Trim();
         Material beam = ProjectorMaterial("Beam", "HomeGym/HoloBeam");
         beam.color = new Color(HoloColor.r, HoloColor.g, HoloColor.b, 0.5f);
         Material glow = ProjectorMaterial("FloorGlow", "HomeGym/HoloProjectorGlow");

@@ -50,7 +50,7 @@ public static class HoloRoomBuilder
     private const float CrownHeight = Height - 0.18f;
     private const float PanelWidth = 1.5f;
 
-    private static readonly Color Cyan = new Color(0.2f, 0.85f, 1f, 1f);
+    public static readonly Color Cyan = new Color(0.2f, 0.85f, 1f, 1f);
     private static readonly Color DeepBlue = new Color(0.12f, 0.35f, 1f, 1f);
     private static readonly Color CornerRed = new Color(1f, 0.18f, 0.28f, 1f);
     private static readonly Color CornerBlue = new Color(0.2f, 0.45f, 1f, 1f);
@@ -59,7 +59,7 @@ public static class HoloRoomBuilder
     private class Kit
     {
         public Material Metal;
-        public Material Baseboard, Crown, Seam, CeilingBar, Apron;
+        public Material Trim, Crown, CeilingBar;
         public Material FloorGrid, WallGrid, RingCanvas, RingEmblem, Rope;
         public Material[] Corner = new Material[4];
         public Material[] CornerSolid = new Material[4];
@@ -118,11 +118,10 @@ public static class HoloRoomBuilder
             // floor, walls, ceiling and metal trim share one gunmetal
             Metal = HoloMaterials.Metal(),
 
-            Baseboard = Strip("Baseboard", Cyan, 1.8f, new Vector3(1f, 0f, 1f).normalized, 5f, 1.4f),
+            // baseboard, seams and the ring's apron and halo
+            Trim = HoloMaterials.Trim(),
             Crown = Strip("Crown", DeepBlue, 1.4f, new Vector3(-1f, 0f, -1f).normalized, 7f, 1f),
-            Seam = Strip("Seam", Cyan, 0.9f, Vector3.up, 3.5f, 0.6f),
             CeilingBar = Strip("CeilingBar", new Color(0.75f, 0.92f, 1f), 1.6f, Vector3.right, 12f, 0f),
-            Apron = Strip("Apron", Cyan, 2.2f, new Vector3(1f, 0f, 1f).normalized, 2.5f, 1.2f),
 
             FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f),
             WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f),
@@ -271,7 +270,7 @@ public static class HoloRoomBuilder
         {
             float x = (i % 2 == 0 ? -1f : 1f) * (HalfX - 0.03f);
             float z = (i / 2 == 0 ? -1f : 1f) * (HalfZ - 0.03f);
-            Part(PrimitiveType.Cube, "Corner" + i, corners, new Vector3(x, Height * 0.5f, z), new Vector3(0.06f, Height, 0.06f), kit.Seam);
+            Part(PrimitiveType.Cube, "Corner" + i, corners, new Vector3(x, Height * 0.5f, z), new Vector3(0.06f, Height, 0.06f), kit.Trim);
         }
     }
 
@@ -284,7 +283,7 @@ public static class HoloRoomBuilder
 
         // kick plate, baseboard light, crown light
         Part(PrimitiveType.Cube, "Kick", wall, new Vector3(0f, KickHeight * 0.5f, 0.04f), new Vector3(length, KickHeight, 0.08f), kit.Metal, false, true);
-        Part(PrimitiveType.Cube, "Baseboard", wall, new Vector3(0f, KickHeight + StripHeight * 0.5f, 0.05f), new Vector3(length, StripHeight, 0.1f), kit.Baseboard);
+        Part(PrimitiveType.Cube, "Baseboard", wall, new Vector3(0f, KickHeight + StripHeight * 0.5f, 0.05f), new Vector3(length, StripHeight, 0.1f), kit.Trim);
         Part(PrimitiveType.Cube, "Crown", wall, new Vector3(0f, CrownHeight + StripHeight * 0.5f, 0.02f), new Vector3(length, StripHeight, 0.04f), kit.Crown);
 
         int panels = Mathf.Max(1, Mathf.RoundToInt(length / PanelWidth));
@@ -295,7 +294,7 @@ public static class HoloRoomBuilder
         const float seamWidth = 0.03f;
         for (int i = 1; i < panels; i++)
             Part(PrimitiveType.Cube, "Seam" + i, wall, new Vector3(-length * 0.5f + pitch * i, bottom + panelHeight * 0.5f, 0.008f),
-                new Vector3(seamWidth, panelHeight, 0.016f), kit.Seam);
+                new Vector3(seamWidth, panelHeight, 0.016f), kit.Trim);
     }
 
     // the holo grid panel the walls used to carry, as a standalone prefab to drop in wherever UI is needed
@@ -334,7 +333,7 @@ public static class HoloRoomBuilder
         // the halo above the ring, mirroring its canvas
         Transform halo = Group("RingHalo", ceiling).transform;
         halo.localPosition = new Vector3(RingCentre.x, 0f, RingCentre.z);
-        Square(halo, "Halo", RingHalf, y, 0.08f, 0.03f, kit.Apron);
+        Square(halo, "Halo", RingHalf, y, 0.08f, 0.03f, kit.Trim);
         Square(halo, "HaloInner", RingHalf - 0.35f, y, 0.03f, 0.03f, kit.Crown);
     }
 
@@ -359,7 +358,7 @@ public static class HoloRoomBuilder
         ring.localPosition = RingCentre;
         FloorQuad("Canvas", ring, new Vector3(0f, 0.004f, 0f), new Vector2(RingHalf * 2f, RingHalf * 2f), kit.RingCanvas);
         FloorQuad("Emblem", ring, new Vector3(0f, 0.006f, 0f), new Vector2(RingHalf * 0.95f, RingHalf * 0.95f), kit.RingEmblem);
-        Square(ring, "Apron", RingHalf + 0.06f, 0.004f, 0.035f, 0.008f, kit.Apron);
+        Square(ring, "Apron", RingHalf + 0.06f, 0.004f, 0.035f, 0.008f, kit.Trim);
 
         // corners go round the ring: red at north-west, blue diagonally opposite at south-east
         Vector3[] corners =
