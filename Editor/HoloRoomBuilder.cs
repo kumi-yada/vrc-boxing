@@ -42,9 +42,9 @@ public static class HoloRoomBuilder
     private const float RingHalf = 1.25f;
     // pulled toward the north wall, under the HOLO BOXING board
     private static readonly Vector3 RingCentre = new Vector3(0f, 0f, 1.7f);
-    private static readonly float[] RopeHeights = { 0.5f, 0.85f, 1.2f };
+    private static readonly float[] RopeHeights = { 0.35f, 0.6f, 0.85f };
     private const float RopeRadius = 0.018f;
-    private const float PostHeight = 1.35f;
+    private const float PostHeight = 0.95f;
 
     private const float KickHeight = 0.12f;
     private const float StripHeight = 0.025f;
