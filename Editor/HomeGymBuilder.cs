@@ -6,7 +6,9 @@ using UdonSharp;
 using UdonSharp.Compiler;
 using UdonSharpEditor;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 using VRC.SDK3.Components;
 using VRC.Udon;
@@ -15,9 +17,9 @@ using static HoloUi;
 // Builds the home gym prefabs:
 //  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD and the
 //    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
-//  - WorkoutArea.prefab: trigger volume in which players may open their exercise menu.
+//  - WorkoutArea.prefab: trigger volume marking a workout spot (the menu itself opens anywhere).
 //  - ExerciseHud.prefab: head-locked, always-on-top gauge showing head height against the thresholds.
-//  - ExerciseMenu.prefab: the holographic hand menu projected above the off-hand wrist.
+//  - ExerciseMenu.prefab: the holographic menu opened in front of the player, pressed by either fingertip or the UI pointer.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -192,14 +194,17 @@ public static class HomeGymBuilder
         }
     }
 
-    // ── Holographic hand menu ───────────────────────────────────────
-    // Panel space is a world-space canvas in millimetres: origin at the bottom edge (the emitter above the wrist),
-    // +y up, the buttons face the player along -z.
+    // ── Holographic menu ────────────────────────────────────────────
+    // Panel space is a world-space canvas laid out in hand-menu units (MenuScale metres each): origin at the bottom
+    // edge (the emitter), +y up, the buttons face the player along -z. The Deck pivot sits at the panel centre.
     private const float PanelWidth = 240f;
     private const float PanelHeight = 220f;
     private const float TuneWidth = 150f;
-    private const float PadRestHeight = 0.008f;
-    private const float PadTravel = 0.007f;
+    private const float MenuScale = 2f * Mm;
+    private const float PadRestHeight = 0.01f;
+    private const float PadTravel = 0.008f;
+    // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
+    private const int PointerLayer = 0;
 
     private static void BuildMenuPrefab()
     {
@@ -211,13 +216,10 @@ public static class HomeGymBuilder
             AudioSource repSound = AddAudio(root.transform, "RepSound", RepSoundPath, 0.6f);
             AudioSource clickSound = AddAudio(root.transform, "ClickSound", ClickSoundPath, 0.5f);
 
-            RectTransform beam = NewWorldCanvas("Beam", root.transform, Vector2.one, new Vector2(0.5f, 0.5f), 1f);
-            AddImage(Stretch(NewUi("Glow", beam)), kit.Glow, WithAlpha(Cyan, 0.45f)).sprite = kit.Beam;
-            beam.gameObject.SetActive(false);
-
             Transform deck = NewChild("Deck", root.transform, Vector3.zero);
-            Transform body = NewChild("Body", deck, Vector3.zero);
-            RectTransform panel = NewWorldCanvas("Panel", body, new Vector2(PanelWidth, PanelHeight), new Vector2(0.5f, 0f), Mm);
+            Transform body = NewChild("Body", deck, new Vector3(0f, -PanelHeight * MenuScale * 0.5f, 0f));
+            RectTransform panel = NewWorldCanvas("Panel", body, new Vector2(PanelWidth, PanelHeight), new Vector2(0.5f, 0f), MenuScale);
+            AddPointerTarget(panel, new Vector3(0f, PanelHeight * 0.5f, 0f), new Vector2(PanelWidth, PanelHeight));
             AddPanelChrome(kit, panel);
 
             Place(AddImage(NewUi("Emitter", panel), kit.Glow, Cyan).rectTransform, 0f, -3f, 64f, 1.6f);
@@ -234,7 +236,7 @@ public static class HomeGymBuilder
 
             TextMeshProUGUI footer = AddLabel(kit, Place(NewUi("Footer", panel), -50f, 11f, 120f, 7f), 6f, DimTextColor, TextAlignmentOptions.Left);
             footer.characterSpacing = 8f;
-            footer.text = "HOMEGYM // HAND LINK";
+            footer.text = "HOMEGYM // HOLO LINK";
             for (int i = 0; i < 5; i++)
             {
                 Place(AddImage(NewUi("Pip" + i, panel), kit.Glow, WithAlpha(Cyan, 0.9f - i * 0.17f)).rectTransform, 70f + i * 7f, 11f, 4f, 4f);
@@ -267,7 +269,7 @@ public static class HomeGymBuilder
             MenuPad finish = NewPad(kit, sessionPage, "Finish", 0f, 40f, 150f, 34f, StopColor, "FINISH", 14f, "_OnFinish", 0);
 
             RectTransform settingsPage = Stretch(NewUi("SettingsPage", panel));
-            string[] settingNames = { "Menu hand", "Exercise HUD", "Rep sound", "Haptics", "Wrist tuck" };
+            string[] settingNames = { "Exercise HUD", "Rep sound", "Haptics", "Auto hide" };
             MenuPad[] settingPads = new MenuPad[settingNames.Length];
             for (int i = 0; i < settingNames.Length; i++)
             {
@@ -279,6 +281,8 @@ public static class HomeGymBuilder
 
             float tuneX = PanelWidth * 0.5f + 14f + TuneWidth * 0.5f;
             RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), tuneX, PanelHeight * 0.5f, TuneWidth, PanelHeight);
+            tuneDeck.gameObject.AddComponent<Canvas>();
+            AddPointerTarget(tuneDeck, Vector3.zero, new Vector2(TuneWidth, PanelHeight));
             AddPanelChrome(kit, tuneDeck);
             TextMeshProUGUI tuneTitle = AddLabel(kit, Place(NewUi("Title", tuneDeck), 0f, PanelHeight - 20f, TuneWidth - 20f, 12f), 9f, AccentTextColor, TextAlignmentOptions.Center);
             tuneTitle.fontStyle = FontStyles.Bold;
@@ -300,12 +304,12 @@ public static class HomeGymBuilder
             settingsPage.gameObject.SetActive(false);
             tuneDeck.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
+            SetLayerRecursive(deck, PointerLayer);
 
             ExcerciseUI ui = UdonSharpUndo.AddComponent<ExcerciseUI>(root);
             SerializedObject so = new SerializedObject(ui);
             so.FindProperty("deck").objectReferenceValue = deck;
             so.FindProperty("deckBody").objectReferenceValue = body;
-            so.FindProperty("beam").objectReferenceValue = beam;
             so.FindProperty("tuneDeck").objectReferenceValue = tuneDeck;
             so.FindProperty("clickSound").objectReferenceValue = clickSound;
             so.FindProperty("repSound").objectReferenceValue = repSound;
@@ -329,6 +333,12 @@ public static class HomeGymBuilder
             so.ApplyModifiedPropertiesWithoutUndo();
             UdonSharpEditorUtility.CopyProxyToUdon(ui);
 
+            foreach (MenuPad pad in deck.GetComponentsInChildren<MenuPad>(true))
+            {
+                pad.menu = ui;
+                UdonSharpEditorUtility.CopyProxyToUdon(pad);
+            }
+
             PrefabUtility.SaveAsPrefabAsset(root, MenuPrefabPath);
         }
         finally
@@ -337,14 +347,14 @@ public static class HomeGymBuilder
         }
     }
 
-    // Root (pressed by fingertip tests) > Mover (sinks with the finger) > Face (floats PadRestHeight in front of the panel).
+    // Root (pressed by fingertip tests, clicked by the pointer) > Mover (sinks with the finger) > Face (floats PadRestHeight in front of the panel).
     private static MenuPad NewPad(HoloKit kit, RectTransform parent, string name, float x, float y, float width, float height,
         Color accent, string text, float fontSize, string eventName, int argument)
     {
         RectTransform root = Place(NewUi(name, parent), x, y, width, height);
         RectTransform mover = Stretch(NewUi("Mover", root));
         RectTransform face = Stretch(NewUi("Face", mover));
-        face.anchoredPosition3D = new Vector3(0f, 0f, -PadRestHeight / Mm);
+        face.anchoredPosition3D = new Vector3(0f, 0f, -PadRestHeight / MenuScale);
 
         Color baseColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.35f);
         Color frameColor = WithAlpha(accent, 0.5f);
@@ -371,15 +381,41 @@ public static class HomeGymBuilder
         pad.fill = fill;
         pad.frame = frame;
         pad.label = label;
-        pad.localUnitsPerMeter = 1f / Mm;
-        pad.size = new Vector2(width, height) * Mm;
+        pad.localUnitsPerMeter = 1f / MenuScale;
+        pad.size = new Vector2(width, height) * MenuScale;
         pad.restHeight = PadRestHeight;
         pad.travel = PadTravel;
         pad.baseColor = baseColor;
         pad.frameColor = frameColor;
         pad.glowColor = WithAlpha(accent, 0.6f);
         UdonSharpEditorUtility.CopyProxyToUdon(pad);
+
+        // Pointer clicks: the fill is the raycast target; MenuPad draws its own pressed look.
+        fill.raycastTarget = true;
+        Button button = root.gameObject.AddComponent<Button>();
+        button.transition = Selectable.Transition.None;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        button.targetGraphic = fill;
+        UdonBehaviour udon = UdonSharpEditorUtility.GetBackingUdonBehaviour(pad);
+        UnityEventTools.AddStringPersistentListener(button.onClick, new UnityAction<string>(udon.SendCustomEvent), nameof(MenuPad.PointerClick));
         return pad;
+    }
+
+    // Makes a world canvas clickable by the VRChat pointer. The collider is a trigger so the player can't bump into it.
+    private static void AddPointerTarget(RectTransform canvas, Vector3 center, Vector2 size)
+    {
+        canvas.gameObject.AddComponent<GraphicRaycaster>();
+        BoxCollider collider = canvas.gameObject.AddComponent<BoxCollider>();
+        collider.isTrigger = true;
+        collider.center = center;
+        collider.size = new Vector3(size.x, size.y, 1f);
+        canvas.gameObject.AddComponent<VRCUiShape>();
+    }
+
+    private static void SetLayerRecursive(Transform root, int layer)
+    {
+        root.gameObject.layer = layer;
+        foreach (Transform child in root) SetLayerRecursive(child, layer);
     }
 
     private static Transform NewChild(string name, Transform parent, Vector3 localPosition)
