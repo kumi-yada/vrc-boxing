@@ -11,9 +11,8 @@ using UnityEngine.Rendering;
 //  - a dark gunmetal shell (floor, walls, ceiling, with colliders) on the old room's 12 x 7.3 x 3.05 m footprint, so
 //    the training station, punch bags and workout area keep their places
 //  - wall panelling split by glowing seams, a chasing light strip along the floor and ceiling edges
-//    and a title board on the north wall
 //  - a holo grid over the whole floor
-//  - a hard-light boxing ring under the north wall's title board, with a WORK IN PROGRESS notice standing in it: grid canvas, corner pylons in red / blue / neutral, energy
+//  - a hard-light boxing ring by the north wall: grid canvas, corner pylons in red / blue / neutral, energy
 //    ropes and a matching light halo in the ceiling. Everything in the ring is light only (no colliders) so players
 //    walk straight through it.
 // Places one instance in the world scene, switches off the old room model (the punch bags under Room stay), and
@@ -41,7 +40,7 @@ public static class HoloRoomBuilder
     private const float ShellThickness = 0.2f;
 
     private const float RingHalf = 0.75f;
-    // pulled toward the north wall, under the HOLO BOXING board
+    // pulled toward the north wall
     private static readonly Vector3 RingCentre = new Vector3(0f, 0f, 2.6f);
     private static readonly float[] RopeHeights = { 0.35f, 0.6f, 0.85f };
     private const float RopeRadius = 0.018f;
@@ -99,7 +98,6 @@ public static class HoloRoomBuilder
             Ceiling(root.transform, kit);
             FloorGrid(root.transform, kit);
             Ring(root.transform, kit);
-            Signs(root.transform);
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             SaveWallPanelPrefab(kit);
         }
@@ -420,27 +418,6 @@ public static class HoloRoomBuilder
                 rope.transform.localRotation = rot;
             }
         }
-    }
-
-    private static void Signs(Transform root)
-    {
-        HoloUi.HoloKit kit = HoloUi.LoadKit();
-        Transform signs = Group("Signs", root).transform;
-        // canvases face along -z, so the board on the north wall looks straight on
-        Sign(kit, signs, "NorthSign", new Vector3(0f, 2.05f, HalfZ - 0.06f), Quaternion.identity,
-            "HOLO BOXING", "STRIKE  ·  SLIP  ·  REPEAT", "RING.SYS ONLINE");
-        // the ring isn't playable yet: a notice stands in the middle of it, facing the room
-        Sign(kit, signs, "RingNotice", RingCentre + new Vector3(0f, 1.25f, 0f), Quaternion.identity,
-            null, "<color=#FFB347>WORK IN PROGRESS</color>", null, new Vector2(170f, 36f), 0.005f);
-    }
-
-    private static void Sign(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
-        string title, string body, string footer, Vector2? size = null, float metersPerUnit = 0.0105f)
-    {
-        HoloUi.Board(kit, parent, name, position, rotation, size ?? new Vector2(260f, 90f), metersPerUnit,
-            title, footer, 11f, out TextMeshProUGUI text);
-        text.characterSpacing = 10f;
-        text.text = body;
     }
 
     // ---------------------------------------------------------------- scene
