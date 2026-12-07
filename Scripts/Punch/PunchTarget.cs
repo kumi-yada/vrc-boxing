@@ -21,6 +21,7 @@ public class PunchTarget : UdonSharpBehaviour
     [HideInInspector] public bool LastPunchWasLeft = false;
     [HideInInspector] public Vector3 LastHitPoint;
     [HideInInspector] public Vector3 LastPunchDirection;
+    [HideInInspector] public int HitCount = 0;    // bumped on every hit, for look-only scripts that poll instead of taking the hook
 
     // per-hand latch/cooldown, driven by PunchDetector; one swing = one hit on this target
     [HideInInspector] public bool[] latched = new bool[2];
@@ -57,6 +58,7 @@ public class PunchTarget : UdonSharpBehaviour
         LastPunchWasLeft = isLeft;
         LastHitPoint = hitPoint;
         LastPunchDirection = direction;
+        HitCount++;
         if (hitEventReceiver != null && !string.IsNullOrEmpty(hitEventName))
             hitEventReceiver.SendCustomEvent(hitEventName);
         player.PlayHapticEventInHand(
