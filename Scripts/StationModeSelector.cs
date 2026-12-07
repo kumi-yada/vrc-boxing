@@ -38,6 +38,8 @@ public class StationModeSelector : UdonSharpBehaviour
     public float minPunchSpeed = 1.5f;
     [Tooltip("s the mode pads stay up without a pick before START comes back")]
     public float modeMenuTimeout = 15f;
+    [Tooltip("s after the mode pads appear before they take a hit; the middle one stands where START was, so this keeps the punch that hit START from picking it")]
+    public float modeArmDelay = 0.4f;
 
     [Header("Pad tint")]
     [Tooltip("START when it can be punched, and the mode that is paused or was played last")]
@@ -85,6 +87,7 @@ public class StationModeSelector : UdonSharpBehaviour
     private void Pick(int mode)
     {
         if (stage != STAGE_MODES || mode >= modeRoots.Length) return;
+        if (Time.time - modesShownAt < modeArmDelay) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
         if (playArea == null || !playArea.CanStart()) return;
         if (mode != current)

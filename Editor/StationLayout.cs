@@ -23,14 +23,14 @@ public static class StationLayout
     public const float BoardBodySize = 14f;
 
     // While no game is running the dummy is hidden and punch pads stand where it does, their faces on the dummy's
-    // face plane so they sit at the same straight-punch reach: first the big START pad at body height, then in its
-    // place the mode pads in a row at head height. Kept apart so the punch that hits START can't carry on into a
-    // mode pad that has just appeared.
+    // face plane so they sit at the same straight-punch reach, all at head height: first the big START pad, then in
+    // its place the mode pads in a row (StationModeSelector ignores the mode pads for a moment after they appear, so
+    // the punch that hit START can't carry on into the middle one).
     public const float ModePadDiameter = 0.2f;
     public const float ModePadSpacing = 0.3f;
     public const float ModePadHeight = StationPlayArea.PLAY_EYE_HEIGHT - 0.1f;
     public const float StartPadDiameter = 0.28f;
-    public const float StartPadHeight = 1.15f;
+    public const float StartPadHeight = ModePadHeight;
     // the head bone sits about a head's depth behind the face
     private const float FaceInFrontOfHeadBone = 0.1f;
     private const float PadDepth = 0.12f;
