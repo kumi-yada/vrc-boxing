@@ -34,6 +34,11 @@ public class StationModeSelector : UdonSharpBehaviour
     [Tooltip("Every mode's dummy renderers, hidden while a pad is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
     public Renderer[] dummyRenderers;
 
+    [Header("Sound")]
+    public AudioSource audioSource;
+    [Tooltip("Played when START or a mode pad takes a punch")]
+    public AudioClip pressClip;
+
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
     [Tooltip("s the mode pads stay up without a pick before START comes back")]
@@ -77,6 +82,7 @@ public class StationModeSelector : UdonSharpBehaviour
         if (stage != STAGE_START) return;
         if (startPunch != null && startPunch.LastPunchSpeed < minPunchSpeed) return;
         if (playArea != null && !playArea.CanStart()) return;
+        PlayPress();
         SetStage(STAGE_MODES);
     }
 
@@ -90,6 +96,7 @@ public class StationModeSelector : UdonSharpBehaviour
         if (Time.time - modesShownAt < modeArmDelay) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
         if (playArea == null || !playArea.CanStart()) return;
+        PlayPress();
         if (mode != current)
         {
             if (playArea.GetState() == StationPlayArea.AREA_PAUSED)
@@ -101,6 +108,11 @@ public class StationModeSelector : UdonSharpBehaviour
         }
         // the area tells the now-live manager when calibration is done, resuming it if it was the paused one
         if (playArea.RequestStart()) SetStage(STAGE_GAME);
+    }
+
+    private void PlayPress()
+    {
+        if (audioSource != null && pressClip != null) audioSource.PlayOneShot(pressClip);
     }
 
     private void Activate(int mode)

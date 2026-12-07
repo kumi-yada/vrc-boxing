@@ -142,6 +142,9 @@ public static class TrainingStationBuilder
             startPad.transform.SetParent(pads.transform, false);
             menu.transform.SetParent(pads.transform, false);
             Power(root, area, pads, managers, startPad, selector.modeButtons);
+            // the station's shared audio source, added by Power
+            selector.audioSource = root.GetComponent<AudioSource>();
+            selector.pressClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/決定ボタンを押す6.mp3");
 
             selector.menu = menu;
             selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();
