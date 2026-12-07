@@ -25,6 +25,8 @@ public static class PunchBagFxInstaller
     public static void InstallMenu()
     {
         EnsureProgramAsset();
+        // a program asset made just now has no compiled program yet, and adding its component would fail
+        UdonSharpCompilerV1.CompileSync();
         Install();
     }
 

@@ -47,6 +47,8 @@ public static class TrainingStationBuilder
     public static void BuildMenu()
     {
         EnsureProgramAssets();
+        // a program asset made just now has no compiled program yet, and adding its component would fail
+        UdonSharpCompilerV1.CompileSync();
         Build();
     }
 
