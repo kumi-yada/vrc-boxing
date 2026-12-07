@@ -94,7 +94,6 @@ public static class TrainingStationBuilder
         try
         {
             StationModeSelector selector = UdonSharpUndo.AddComponent<StationModeSelector>(root);
-            StationLayout.StanceMat(root.transform);
             StationLayout.HoloProjector(root.transform);
             StationPlayArea area = StationPlayAreaInstaller.Install(root.transform);
             HoloUi.HoloKit kit = HoloUi.LoadKit();

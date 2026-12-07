@@ -12,8 +12,6 @@ using UnityEngine.UI;
 // Station space: the player stands on the stance mat at the origin facing +z, the dummy faces back along -z.
 public static class StationLayout
 {
-    public const float StanceMatDiameter = 1.2f;
-
     // centred above and just behind the dummy, tilted down toward the player; a station needs about 1.4 m of
     // free floor in front of the player for the dummy and the board
     public static readonly Vector3 BoardPosition = new Vector3(0f, 2.35f, 1.3f);
@@ -45,7 +43,6 @@ public static class StationLayout
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
     private const string PadDir = "Assets/Materials/StationPads";
-    private const string StanceDir = "Assets/Materials/StationStance";
     private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
 
@@ -70,71 +67,6 @@ public static class StationLayout
         m.EnableKeyword("_EMISSION");
         m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
         m.SetColor("_EmissionColor", new Color(HoloColor.r, HoloColor.g, HoloColor.b) * 0.8f);
-        EditorUtility.SetDirty(m);
-        return m;
-    }
-
-    // A dark gunmetal disc in the holo room's style. The face has no glow on purpose (any glow there made the mat read
-    // as a pressable pad), so the holo look lives on its edge only: a metal bevel ring, a thin dim light ring round the
-    // rim and faint dial ticks marking the eight directions.
-    public static GameObject StanceMat(Transform parent)
-    {
-        Material metal = HoloMaterials.Metal();
-        Material edge = StanceMaterial(StanceDir + "/StanceEdge.mat", "HomeGym/HoloRoomStrip");
-        edge.SetColor("_Color", new Color(HoloColor.r, HoloColor.g, HoloColor.b));
-        edge.SetFloat("_Intensity", 0.7f);
-        edge.SetVector("_PulseAxis", Vector3.right);
-        edge.SetFloat("_PulseBoost", 0f);
-        edge.SetFloat("_Breathe", 0.2f);
-        // the dial ticks share the dim rim ring's material
-        Material tick = edge;
-
-        GameObject go = new GameObject("StanceMat");
-        go.transform.SetParent(parent, false);
-        Transform t = go.transform;
-        float d = StanceMatDiameter;
-        // cylinder primitives are 2 tall, so a y scale of h/2 makes them h thick
-        MatPart(PrimitiveType.Cylinder, "Bevel", t, new Vector3(0f, 0.006f, 0f), new Vector3(d + 0.06f, 0.006f, d + 0.06f), metal, true);
-        MatPart(PrimitiveType.Cylinder, "Edge", t, new Vector3(0f, 0.0125f, 0f), new Vector3(d + 0.015f, 0.0005f, d + 0.015f), edge, false);
-        MatPart(PrimitiveType.Cylinder, "Face", t, new Vector3(0f, 0.0135f, 0f), new Vector3(d - 0.01f, 0.0005f, d - 0.01f), metal, true);
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * 45f;
-            float len = i % 2 == 0 ? 0.08f : 0.045f;
-            GameObject mark = MatPart(PrimitiveType.Cube, "Tick" + i, t, Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0.0142f, d * 0.5f - 0.02f - len * 0.5f),
-                new Vector3(0.008f, 0.001f, len), tick, false);
-            mark.transform.localRotation = Quaternion.Euler(0f, a, 0f);
-        }
-        return go;
-    }
-
-    private static GameObject MatPart(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat, bool lit)
-    {
-        GameObject go = GameObject.CreatePrimitive(type);
-        go.name = name;
-        Object.DestroyImmediate(go.GetComponent<Collider>());
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = pos;
-        go.transform.localScale = scale;
-        Renderer r = go.GetComponent<Renderer>();
-        r.sharedMaterial = mat;
-        r.shadowCastingMode = ShadowCastingMode.Off;
-        r.receiveShadows = lit;
-        return go;
-    }
-
-    private static Material StanceMaterial(string path, string shaderName)
-    {
-        Shader shader = Shader.Find(shaderName);
-        if (shader == null) throw new System.Exception("Missing shader " + shaderName);
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
-        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (m == null)
-        {
-            m = new Material(shader);
-            AssetDatabase.CreateAsset(m, path);
-        }
-        m.shader = shader;
         EditorUtility.SetDirty(m);
         return m;
     }
