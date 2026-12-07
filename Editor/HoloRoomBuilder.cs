@@ -50,7 +50,6 @@ public static class HoloRoomBuilder
     private const float StripHeight = 0.025f;
     private const float CrownHeight = Height - 0.18f;
     private const float PanelWidth = 1.5f;
-    private const float PanelDepth = 0.03f;
 
     private static readonly Color Cyan = new Color(0.2f, 0.85f, 1f, 1f);
     private static readonly Color DeepBlue = new Color(0.12f, 0.35f, 1f, 1f);
@@ -60,7 +59,7 @@ public static class HoloRoomBuilder
 
     private class Kit
     {
-        public Material Floor, Wall, Panel, Ceiling, Metal;
+        public Material Floor, Wall, Ceiling, Metal;
         public Material Baseboard, Crown, Seam, CeilingBar, Apron;
         public Material FloorGrid, WallGrid, RingCanvas, RingEmblem, Rope;
         public Material[] Corner = new Material[4];
@@ -118,8 +117,7 @@ public static class HoloRoomBuilder
         var kit = new Kit
         {
             Floor = Standard("Floor", new Color(0.03f, 0.035f, 0.048f), 0.6f, 0.82f),
-            Wall = Standard("Wall", new Color(0.045f, 0.055f, 0.075f), 0.45f, 0.45f),
-            Panel = Standard("Panel", new Color(0.07f, 0.085f, 0.11f), 0.55f, 0.6f),
+            Wall = Standard("Wall", new Color(0.07f, 0.085f, 0.11f), 0.55f, 0.6f),
             Ceiling = Standard("Ceiling", new Color(0.02f, 0.024f, 0.032f), 0.3f, 0.3f),
             Metal = Standard("Metal", new Color(0.08f, 0.09f, 0.11f), 0.85f, 0.65f),
 
@@ -307,15 +305,9 @@ public static class HoloRoomBuilder
         float top = CrownHeight - 0.04f;
         float panelHeight = top - bottom;
         const float seamWidth = 0.03f;
-        for (int i = 0; i < panels; i++)
-        {
-            float x = -length * 0.5f + pitch * (i + 0.5f);
-            Part(PrimitiveType.Cube, "Panel" + i, wall, new Vector3(x, bottom + panelHeight * 0.5f, PanelDepth * 0.5f),
-                new Vector3(pitch - seamWidth * 2f, panelHeight, PanelDepth), kit.Panel, false, true);
-            if (i > 0)
-                Part(PrimitiveType.Cube, "Seam" + i, wall, new Vector3(-length * 0.5f + pitch * i, bottom + panelHeight * 0.5f, 0.008f),
-                    new Vector3(seamWidth, panelHeight, 0.016f), kit.Seam);
-        }
+        for (int i = 1; i < panels; i++)
+            Part(PrimitiveType.Cube, "Seam" + i, wall, new Vector3(-length * 0.5f + pitch * i, bottom + panelHeight * 0.5f, 0.008f),
+                new Vector3(seamWidth, panelHeight, 0.016f), kit.Seam);
     }
 
     // the holo grid panel the walls used to carry, as a standalone prefab to drop in wherever UI is needed
