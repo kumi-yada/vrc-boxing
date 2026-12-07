@@ -40,7 +40,7 @@ public static class TrainingStationBuilder
         typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget), typeof(PunchPadBounce), typeof(StationPower),
         typeof(ReactionStationManager), typeof(ReactionStationPad),
         typeof(ComboStationManager), typeof(ComboStationTarget), typeof(ComboHoloCoach), typeof(ComboMarquee), typeof(ComboCuePlayer),
-        typeof(SlipGateManager), typeof(SlipGateDummy),
+        typeof(SlipGateManager), typeof(SlipGateDummy), typeof(PunchImpactFx),
     };
 
     [MenuItem("Tools/Training Station/Build Prefab")]
@@ -104,6 +104,7 @@ public static class TrainingStationBuilder
                 ComboStationBuilder.BuildMode(root.transform, kit, area, out dummyLooks[1]),
                 SlipGateBuilder.BuildMode(root.transform, kit, area, out dummyLooks[2]),
             };
+            DummyHitFx(root.transform, (ReactionStationManager)managers[0], (ComboStationManager)managers[1], dummyLooks);
 
             GameObject startPad = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out Image startFill, out Image startFrame);
             PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startPad);
@@ -157,6 +158,26 @@ public static class TrainingStationBuilder
         }
 
         PlaceInScene();
+    }
+
+    // the punch bags' streak burst on every dummy target: the reaction hit spots and the combo zone, each muted
+    // while its mode's dummy is hidden behind the pads (the slip gate dummy only swings, it takes no punches)
+    private static void DummyHitFx(Transform station, ReactionStationManager reaction, ComboStationManager combo, Renderer[][] dummyLooks)
+    {
+        var targets = new List<PunchTarget>();
+        var gates = new List<Renderer>();
+        foreach (ReactionStationPad pad in reaction.pads)
+        {
+            targets.Add(pad.GetComponent<PunchTarget>());
+            gates.Add(dummyLooks[0][0]);
+        }
+        targets.Add(combo.zone.GetComponent<PunchTarget>());
+        gates.Add(combo.zone.GetComponent<Renderer>());
+        if (targets.Any(t => t == null) || gates.Any(g => g == null)) throw new Exception("A dummy target is missing its PunchTarget or look");
+
+        GameObject fx = new GameObject("DummyHitFx");
+        fx.transform.SetParent(station, false);
+        PunchImpactFxRig.Build(fx.transform, targets.ToArray(), gates.ToArray());
     }
 
     // the holograms power up in this order when the player steps in, and down in reverse when they leave
