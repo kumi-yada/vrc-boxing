@@ -33,7 +33,7 @@ public static class TrainingStationBuilder
     private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
     // each mode's board, as its builder names it
     private static readonly string[] BoardNames = { "HUD", "Marquee", "Scoreboard" };
-    private const string SoundDir = "Assets/Sounds/TrainingStation";
+    private const string SoundDir = "Assets/Sounds";
 
     private static readonly Type[] ProgramTypes =
     {
@@ -178,7 +178,7 @@ public static class TrainingStationBuilder
 
         GameObject fx = new GameObject("DummyHitFx");
         fx.transform.SetParent(station, false);
-        PunchImpactFxRig.Build(fx.transform, targets.ToArray(), gates.ToArray());
+        PunchImpactFxRig.Build(fx.transform, targets.ToArray(), gates.ToArray(), true);
     }
 
     // the holograms power up in this order when the player steps in, and down in reverse when they leave
@@ -217,10 +217,9 @@ public static class TrainingStationBuilder
         audio.minDistance = 1.5f;
         audio.maxDistance = 10f;
         audio.rolloffMode = AudioRolloffMode.Linear;
-        Directory.CreateDirectory(SoundDir);
         power.audioSource = audio;
-        power.powerUpClip = SlipGateBuilder.Tone(SoundDir + "/power_up.wav", 180f, 900f, 0.55f, 1, 0f);
-        power.powerDownClip = SlipGateBuilder.Tone(SoundDir + "/power_down.wav", 700f, 140f, 0.35f, 1, 0f);
+        power.powerUpClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/メニューを開く4.mp3");
+        power.powerDownClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/データ表示2.mp3");
     }
 
     private static void PlaceInScene()

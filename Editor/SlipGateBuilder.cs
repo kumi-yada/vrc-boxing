@@ -12,12 +12,11 @@ using UnityEngine.Rendering;
 
 // Builds the Slip Gate (dodge) mode of the training station (TrainingStationBuilder): the animated sparring dummy
 // (Assets/Models/dummy_target.fbx) with its animator controller and telegraph gloves, the head zone, the placeholder
-// telegraph beeps (Assets/Sounds/SlipGate) and the scoreboard; the station's shared START pad (StationModeSelector)
+// telegraph/dodge/hit sounds (Assets/Sounds) and the scoreboard; the station's shared START pad (StationModeSelector)
 // starts it.
 public static class SlipGateBuilder
 {
     private const string MaterialDir = "Assets/Materials/SlipGate";
-    private const string SoundDir = "Assets/Sounds/SlipGate";
     private const string ControllerPath = "Assets/Animations/SlipGate/SlipGateDummy.controller";
 
     // index = attackType * 2 + rear, matching SlipGateDummy
@@ -29,7 +28,6 @@ public static class SlipGateBuilder
     private static readonly Color Magenta = new Color(1f, 0f, 0.85f, 1f);
 
     private const float DefaultHeadY = StationPlayArea.PLAY_EYE_HEIGHT;
-    private const int SampleRate = 44100;
 
     public static SlipGateManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out Renderer[] dummyLook)
     {
@@ -40,10 +38,10 @@ public static class SlipGateBuilder
         EditorUtility.SetDirty(gloveMat);
         Material zoneMat = HoloMaterials.Zone();
 
-        AudioClip[] telegraphClips = GenerateBeeps(out AudioClip dodgeClip);
-        AudioClip hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
-        AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
-        AudioClip endGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合終了のゴング.mp3");
+        AudioClip telegraph = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/パンチ寸止め.mp3");
+        AudioClip[] telegraphClips = { telegraph, telegraph, telegraph };
+        AudioClip dodgeClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/パンチの素振り3.mp3");
+        AudioClip hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/重いパンチ2.mp3");
 
         GameObject dummyModel = DummyModel.LoadModel();
         AnimationClip idleClip = DummyModel.LoadClip(DummyModel.IdleClip);
@@ -71,8 +69,6 @@ public static class SlipGateBuilder
         manager.feedbackSource = feedback;
         manager.dodgeClip = dodgeClip;
         manager.hitClip = hitClip;
-        manager.sessionStartClip = startGong;
-        manager.runEndClip = endGong;
         manager.telegraphColors = new[] { Cyan, Orange, Magenta };
         manager.telegraphClips = telegraphClips;
         manager.playArea = playArea;
@@ -191,69 +187,6 @@ public static class SlipGateBuilder
         audio.maxDistance = 12f;
         audio.rolloffMode = AudioRolloffMode.Linear;
         return audio;
-    }
-
-    // one distinct placeholder tone per telegraph type, so each is identifiable without looking
-    private static AudioClip[] GenerateBeeps(out AudioClip dodgeClip)
-    {
-        Directory.CreateDirectory(SoundDir);
-        AudioClip slip = Beep("telegraph_slip", 1320f, 1320f, 0.06f, 2, 0.04f);
-        AudioClip duck = Beep("telegraph_duck", 520f, 260f, 0.2f, 1, 0f);
-        AudioClip lean = Beep("telegraph_leanback", 620f, 1240f, 0.2f, 1, 0f);
-        dodgeClip = Beep("dodge_tick", 1760f, 1760f, 0.035f, 1, 0f);
-        return new[] { slip, duck, lean };
-    }
-
-    private static AudioClip Beep(string name, float f0, float f1, float pulse, int pulses, float gap)
-    {
-        return Tone($"{SoundDir}/{name}.wav", f0, f1, pulse, pulses, gap);
-    }
-
-    // a sine sweeping f0 -> f1 over each pulse, written to `path` (its folder must exist) and imported
-    public static AudioClip Tone(string path, float f0, float f1, float pulse, int pulses, float gap)
-    {
-        int pulseSamples = Mathf.RoundToInt(pulse * SampleRate);
-        int gapSamples = Mathf.RoundToInt(gap * SampleRate);
-        int total = pulses * pulseSamples + (pulses - 1) * gapSamples;
-        short[] data = new short[total];
-        int fade = Mathf.Min(SampleRate / 200, pulseSamples / 2);
-        int w = 0;
-        for (int p = 0; p < pulses; p++)
-        {
-            double phase = 0;
-            for (int i = 0; i < pulseSamples; i++)
-            {
-                float k = (float)i / pulseSamples;
-                phase += 2.0 * Math.PI * Mathf.Lerp(f0, f1, k) / SampleRate;
-                float env = Mathf.Min(1f, Mathf.Min(i, pulseSamples - 1 - i) / (float)Mathf.Max(fade, 1));
-                data[w++] = (short)(Math.Sin(phase) * env * 0.6 * short.MaxValue);
-            }
-            if (p < pulses - 1) w += gapSamples;
-        }
-        WriteWav(path, data);
-        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-        return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-    }
-
-    private static void WriteWav(string path, short[] samples)
-    {
-        using (BinaryWriter bw = new BinaryWriter(File.Create(path)))
-        {
-            int dataBytes = samples.Length * 2;
-            bw.Write(new[] { 'R', 'I', 'F', 'F' });
-            bw.Write(36 + dataBytes);
-            bw.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
-            bw.Write(16);
-            bw.Write((short)1);
-            bw.Write((short)1);
-            bw.Write(SampleRate);
-            bw.Write(SampleRate * 2);
-            bw.Write((short)2);
-            bw.Write((short)16);
-            bw.Write(new[] { 'd', 'a', 't', 'a' });
-            bw.Write(dataBytes);
-            foreach (short s in samples) bw.Write(s);
-        }
     }
 
     private enum ColliderMode { None, Trigger }

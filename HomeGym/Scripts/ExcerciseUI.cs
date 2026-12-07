@@ -86,6 +86,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     [Header("Audio")]
     [SerializeField] private AudioSource clickSound;
+    [SerializeField] private AudioClip openClip;
+    [SerializeField] private AudioClip closeClip;
     [SerializeField] private AudioSource repSound;
 
     [Header("Tabs")]
@@ -622,11 +624,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         _lastTrackerState = -1;
         _lastExercise = -2;
         RefreshPage();
+        if (clickSound != null && openClip != null) clickSound.PlayOneShot(openClip);
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
     }
 
     private void CloseMenu()
     {
+        if (_menuOpen && clickSound != null && closeClip != null) clickSound.PlayOneShot(closeClip);
         _menuOpen = false;
     }
 

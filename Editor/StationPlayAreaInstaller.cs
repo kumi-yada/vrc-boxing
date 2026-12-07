@@ -65,9 +65,10 @@ public static class StationPlayAreaInstaller
         area.size = AreaSize;
         area.floorMarker = floorRenderer;
         area.audioSource = audio;
-        area.calibrateStartClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
-        area.calibrateRetryClip = area.calibrateStartClip;
-        area.calibrateDoneClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
+        area.calibrateLoopClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/データ表示1.mp3");
+        area.calibrateRetryClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/小パンチ.mp3");
+        area.gameStartClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
+        area.gameEndClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合終了のゴング.mp3");
         UdonSharpEditorUtility.CopyProxyToUdon(area);
         return area;
     }

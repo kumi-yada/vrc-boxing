@@ -19,7 +19,7 @@ public static class PunchBagFxInstaller
     private const string PrefabPath = "Assets/Scenes/PunchBag.prefab";
     private const string ScriptPath = "Assets/Scripts/Punch/PunchBagFx.cs";
     private const string ImpactScriptPath = "Assets/Scripts/Punch/PunchImpactFx.cs";
-    private const string SoundDir = "Assets/Sounds/PunchBag";
+    private const string SoundDir = "Assets/Sounds";
 
     [MenuItem("Tools/Punch Bag/Install Hit FX")]
     public static void InstallMenu()
@@ -98,14 +98,10 @@ public static class PunchBagFxInstaller
             fx.punchTarget = target;
             fx.fxRoot = fxT;
             fx.source = audio;
-            fx.impactClips = new[]
-            {
-                AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/bag_light.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/bag_medium.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/bag_heavy.wav"),
-            };
-            foreach (AudioClip c in fx.impactClips)
-                if (c == null) throw new Exception("Missing bag impact clip in " + SoundDir);
+            // one clip for every power level; PunchBagFx varies its pitch and volume with the punch speed
+            AudioClip punch = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/小パンチ.mp3");
+            fx.impactClips = new[] { punch, punch, punch };
+            if (punch == null) throw new Exception("Missing bag impact clip in " + SoundDir);
             UdonSharpEditorUtility.CopyProxyToUdon(fx);
 
             target.hitEventReceiver = fx;

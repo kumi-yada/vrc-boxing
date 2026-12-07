@@ -470,7 +470,11 @@ public class ComboStationManager : UdonSharpBehaviour
         restartArmedAt = Time.time + restartDebounce;
         if (zone != null) zone.SetLit(false);
         if (restartPad != null) restartPad.SetLit(false);
-        if (playArea != null) playArea.NotifyGameOver();
+        if (playArea != null)
+        {
+            playArea.NotifyGameOver();
+            playArea.PlayEndGong();
+        }
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
         if (marquee != null) marquee.Clear("GRADE " + lastGrade);
         UpdateStats();

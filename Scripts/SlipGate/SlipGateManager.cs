@@ -38,8 +38,6 @@ public class SlipGateManager : UdonSharpBehaviour
     public AudioSource feedbackSource;
     public AudioClip dodgeClip;
     public AudioClip hitClip;
-    public AudioClip sessionStartClip;
-    public AudioClip runEndClip;
 
     [Header("Telegraph language (index = ATTACK_*: straight/slip, hook/duck, uppercut/lean back)")]
     public Color[] telegraphColors =
@@ -482,7 +480,6 @@ public class SlipGateManager : UdonSharpBehaviour
             sessionEndsAt = now + sessionDuration;
         }
         nextAttackAt = now + firstAttackDelay;
-        PlayFeedback(sessionStartClip, 0.8f);
         UpdateScoreboard();
     }
 
@@ -503,7 +500,7 @@ public class SlipGateManager : UdonSharpBehaviour
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
         if (playArea != null) playArea.NotifyGameOver();
-        PlayFeedback(runEndClip, 1f);
+        if (playArea != null) playArea.PlayEndGong();   // the start and end gongs belong to the play area
         UpdateScoreboard();
         FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, score {4:0}%",
             lastGrade, lastDodges, total, lastBestStreak, lastScore));

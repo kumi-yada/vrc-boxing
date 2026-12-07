@@ -16,6 +16,15 @@ public class PunchImpactFx : UdonSharpBehaviour
     public float softSpeed = 1.5f;
     public float hardSpeed = 7f;
 
+    [Header("SFX (optional: leave source empty where another script owns the hit sound, e.g. the punch bags)")]
+    public AudioSource source;
+    public AudioClip hitClip;         // one clip; faster punches play louder and lower
+    public float minVolume = 0.3f;
+    public float maxVolume = 1f;
+    public float softPitch = 1.12f;
+    public float hardPitch = 0.92f;
+    public float pitchJitter = 0.04f;
+
     [Header("Ring")]
     public ParticleSystem ring;
     public float minRingSize = 0.12f;
@@ -67,6 +76,8 @@ public class PunchImpactFx : UdonSharpBehaviour
         fxRoot.position = point;
         fxRoot.rotation = Quaternion.LookRotation(-dir.normalized);
 
+        PlaySound(power);
+
         if (ring != null)
         {
             ParticleSystem.MainModule main = ring.main;
@@ -81,5 +92,12 @@ public class PunchImpactFx : UdonSharpBehaviour
             main.startSizeMultiplier = Mathf.Lerp(minStreakWidth, maxStreakWidth, power);
             streaks.Emit(Mathf.RoundToInt(Mathf.Lerp(minStreaks, maxStreaks, power)));
         }
+    }
+
+    private void PlaySound(float power)
+    {
+        if (source == null || hitClip == null) return;
+        source.pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
+        source.PlayOneShot(hitClip, Mathf.Lerp(minVolume, maxVolume, power));
     }
 }

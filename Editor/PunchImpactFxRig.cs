@@ -15,9 +15,11 @@ public static class PunchImpactFxRig
     private const string MaterialDir = "Assets/Materials/PunchBagFx";
     private const string StreakPath = MaterialDir + "/Streak.png";
     private const string RingTexturePath = "Assets/HomeGym/Materials/HoloRing.png";
+    private const string SmallPunchPath = "Assets/Sounds/小パンチ.mp3";
     private static readonly string[] Retired = { "Dust", "Sparks" };
 
-    public static PunchImpactFx Build(Transform fxT, PunchTarget[] targets, Renderer[] gates)
+    // withSound adds the speed-scaled hit sound; the punch bags leave it off because PunchBagFx plays theirs
+    public static PunchImpactFx Build(Transform fxT, PunchTarget[] targets, Renderer[] gates, bool withSound = false)
     {
         Material ringMat = ParticleMaterial("ImpactRing",
             AssetDatabase.LoadAssetAtPath<Texture2D>(RingTexturePath), new Color(0.35f, 0.9f, 1f, 0.5f));
@@ -41,6 +43,20 @@ public static class PunchImpactFxRig
         fx.fxRoot = fxT;
         fx.ring = ring;
         fx.streaks = streaks;
+        if (withSound)
+        {
+            AudioSource audio = fxT.GetComponent<AudioSource>();
+            if (audio == null) audio = fxT.gameObject.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+            audio.loop = false;
+            audio.spatialBlend = 1f;
+            audio.dopplerLevel = 0f;
+            audio.minDistance = 1f;
+            audio.maxDistance = 15f;
+            audio.rolloffMode = AudioRolloffMode.Logarithmic;
+            fx.source = audio;
+            fx.hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SmallPunchPath);
+        }
         UdonSharpEditorUtility.CopyProxyToUdon(fx);
         return fx;
     }

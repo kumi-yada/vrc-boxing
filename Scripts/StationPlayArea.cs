@@ -51,9 +51,13 @@ public class StationPlayArea : UdonSharpBehaviour
     public Color playingColor = new Color(0.1f, 0.95f, 1f, 0.06f);
     public Color pausedColor = new Color(1f, 0.55f, 0f, 0.3f);
     public AudioSource audioSource;
-    public AudioClip calibrateStartClip;
+    [Tooltip("Loops for as long as the calibration runs")]
+    public AudioClip calibrateLoopClip;
     public AudioClip calibrateRetryClip;
-    public AudioClip calibrateDoneClip;
+    [Tooltip("Played whenever a station game starts (not on a resume after a pause)")]
+    public AudioClip gameStartClip;
+    [Tooltip("Played by the stations when a game finishes (PlayEndGong)")]
+    public AudioClip gameEndClip;
 
     [HideInInspector] public UdonSharpBehaviour station;
 
@@ -139,9 +143,15 @@ public class StationPlayArea : UdonSharpBehaviour
         if (!CanStart()) return false;
         resumeAfterCalibration = state == AREA_PAUSED;
         state = AREA_CALIBRATING;
-        Play(calibrateStartClip);
+        StartCalibrationLoop();
         RestartCapture(Networking.LocalPlayer, "HOLD A RELAXED GUARD");
         return true;
+    }
+
+    // the stations call this when a run finishes (not when it is aborted)
+    public void PlayEndGong()
+    {
+        Play(gameEndClip);
     }
 
     public void NotifyGameOver()
@@ -226,6 +236,7 @@ public class StationPlayArea : UdonSharpBehaviour
 
     private void CancelCalibration()
     {
+        StopCalibrationLoop();
         state = resumeAfterCalibration ? AREA_PAUSED : AREA_IDLE;
         pausedAt = Time.time;
     }
@@ -297,7 +308,7 @@ public class StationPlayArea : UdonSharpBehaviour
             player.SetAvatarEyeHeightByMeters(desired);
         }
 
-        Play(calibrateDoneClip);
+        StopCalibrationLoop();
         state = AREA_SETTLING;
         settleEndsAt = now + settleDuration;
     }
@@ -305,6 +316,7 @@ public class StationPlayArea : UdonSharpBehaviour
     private void BeginPlay()
     {
         state = AREA_PLAYING;
+        if (!resumeAfterCalibration) Play(gameStartClip);
         Fire(resumeAfterCalibration ? EVENT_RESUME : EVENT_START);
         resumeAfterCalibration = false;
     }
@@ -329,6 +341,23 @@ public class StationPlayArea : UdonSharpBehaviour
     private void Fire(string eventName)
     {
         if (station != null) station.SendCustomEvent(eventName);
+    }
+
+    private void StartCalibrationLoop()
+    {
+        if (audioSource == null || calibrateLoopClip == null) return;
+        audioSource.Stop();
+        audioSource.clip = calibrateLoopClip;
+        audioSource.loop = true;
+        audioSource.Play();
+    }
+
+    private void StopCalibrationLoop()
+    {
+        if (audioSource == null || audioSource.clip != calibrateLoopClip) return;
+        audioSource.Stop();
+        audioSource.loop = false;
+        audioSource.clip = null;
     }
 
     private void Play(AudioClip clip)

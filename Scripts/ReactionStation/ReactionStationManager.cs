@@ -296,7 +296,11 @@ public class ReactionStationManager : UdonSharpBehaviour
         lastGrade = GradeFor(lastAvgReaction, runHits);
         hasResults = true;
         state = STATE_IDLE;   // instantly back to Idle; START can be re-punched
-        if (playArea != null) playArea.NotifyGameOver();
+        if (playArea != null)
+        {
+            playArea.NotifyGameOver();
+            playArea.PlayEndGong();
+        }
         FireEvent(runCompleteTarget, runCompleteEvent);
         UpdateHud();
     }

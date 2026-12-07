@@ -31,8 +31,8 @@ public static class HomeGymBuilder
     private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
     private const string WorkoutAreaPrefabPath = Root + "/WorkoutArea.prefab";
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
-    private const string RepSoundPath = Root + "/Sounds/pickupCoin.wav";
-    private const string ClickSoundPath = Root + "/Sounds/Press.mp3";
+    private const string RepSoundPath = "Assets/Sounds/pickupCoin.wav";
+    private const string ClickSoundPath = "Assets/Sounds/決定ボタンを押す6.mp3";
 
     private static readonly Vector3 StandaloneAreaSize = new Vector3(4f, 3f, 4f);
 
@@ -311,6 +311,8 @@ public static class HomeGymBuilder
             so.FindProperty("deckBody").objectReferenceValue = body;
             so.FindProperty("tuneDeck").objectReferenceValue = tuneDeck;
             so.FindProperty("clickSound").objectReferenceValue = clickSound;
+            so.FindProperty("openClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/メニューを開く1.mp3");
+            so.FindProperty("closeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/データ表示2.mp3");
             so.FindProperty("repSound").objectReferenceValue = repSound;
             so.FindProperty("trainTab").objectReferenceValue = trainTab;
             so.FindProperty("settingsTab").objectReferenceValue = settingsTab;

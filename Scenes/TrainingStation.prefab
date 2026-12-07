@@ -2356,8 +2356,8 @@ MonoBehaviour:
   powerUpTime: 1.4
   powerDownTime: 0.7
   audioSource: {fileID: 9071952970033917317}
-  powerUpClip: {fileID: 8300000, guid: 8b72eeed39f4d90449858d044dbadc88, type: 3}
-  powerDownClip: {fileID: 8300000, guid: 563090d3eb66311a698ff86394c00b27, type: 3}
+  powerUpClip: {fileID: 8300000, guid: e59d626d170653227ac1d2a99cebcc83, type: 3}
+  powerDownClip: {fileID: 8300000, guid: 05e0091c5e672a862b526285ef31fcfd, type: 3}
 --- !u!114 &3687561946080558517
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4126,6 +4126,7 @@ GameObject:
   - component: {fileID: 6215040661090539321}
   - component: {fileID: 1206354202384754023}
   - component: {fileID: 4499402301896498854}
+  - component: {fileID: 7300000000000000001}
   m_Layer: 0
   m_Name: DummyHitFx
   m_TagString: Untagged
@@ -4194,6 +4195,13 @@ MonoBehaviour:
   ring: {fileID: 3148263657519358563}
   minRingSize: 0.12
   maxRingSize: 0.55
+  source: {fileID: 7300000000000000001}
+  hitClip: {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  minVolume: 0.3
+  maxVolume: 1
+  softPitch: 1.12
+  hardPitch: 0.92
+  pitchJitter: 0.04
   streaks: {fileID: 3333907138976274497}
   minStreaks: 5
   maxStreaks: 18
@@ -4201,6 +4209,102 @@ MonoBehaviour:
   maxStreakSpeed: 7
   minStreakWidth: 0.008
   maxStreakWidth: 0.018
+--- !u!82 &7300000000000000001
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2402878312106931492}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 0
+  MinDistance: 1
+  MaxDistance: 15
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!114 &4499402301896498854
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4438,18 +4542,16 @@ MonoBehaviour:
   headZone: {fileID: 196226697480622237}
   scoreboard: {fileID: 7101882301958100067}
   feedbackSource: {fileID: 1923294365049547269}
-  dodgeClip: {fileID: 8300000, guid: 2cb5c73c90298336ba3077d67c42bc90, type: 3}
-  hitClip: {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  sessionStartClip: {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
-  runEndClip: {fileID: 8300000, guid: a3694b2b29c274bdca8fb2adede44d7f, type: 3}
+  dodgeClip: {fileID: 8300000, guid: 808aabf08272ee102b3ab53953930126, type: 3}
+  hitClip: {fileID: 8300000, guid: b39017dd46cf66c1cbbb4e72d9d7f3ae, type: 3}
   telegraphColors:
   - {r: 0, g: 0.95, b: 1, a: 1}
   - {r: 1, g: 0.5, b: 0, a: 1}
   - {r: 1, g: 0, b: 0.85, a: 1}
   telegraphClips:
-  - {fileID: 8300000, guid: 66e706c89b6c184018f5076465dfef9a, type: 3}
-  - {fileID: 8300000, guid: d1c414237d686e5ec97f5a4abfc616ef, type: 3}
-  - {fileID: 8300000, guid: 79a168e59ee840450a57520a85fbc27f, type: 3}
+  - {fileID: 8300000, guid: 7972038bed08798cd8eed968a76b7a56, type: 3}
+  - {fileID: 8300000, guid: 7972038bed08798cd8eed968a76b7a56, type: 3}
+  - {fileID: 8300000, guid: 7972038bed08798cd8eed968a76b7a56, type: 3}
   headZoneSize: {x: 0.32, y: 0.3, z: 0.32}
   neutralMargin: 0.05
   requireDodgeDirection: 1
@@ -21870,9 +21972,10 @@ MonoBehaviour:
   playingColor: {r: 0.1, g: 0.95, b: 1, a: 0.06}
   pausedColor: {r: 1, g: 0.55, b: 0, a: 0.3}
   audioSource: {fileID: 6385438243543436692}
-  calibrateStartClip: {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  calibrateRetryClip: {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  calibrateDoneClip: {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
+  calibrateLoopClip: {fileID: 8300000, guid: 100d3efdf97644babc0c9e37e8b82a66, type: 3}
+  calibrateRetryClip: {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  gameStartClip: {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
+  gameEndClip: {fileID: 8300000, guid: a3694b2b29c274bdca8fb2adede44d7f, type: 3}
   station: {fileID: 0}
 --- !u!114 &6203299839680357488
 MonoBehaviour:
@@ -21901,7 +22004,7 @@ MonoBehaviour:
   publicVariablesUnityEngineObjects:
   - {fileID: 4945595686651276477}
   - {fileID: 6385438243543436692}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
   - {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
   publicVariablesSerializationDataFormat: 0
 --- !u!82 &6385438243543436692
@@ -22542,19 +22645,19 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 2947943719714199904}
   source: {fileID: 7360281261540259204}
   clips:
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  - {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  - {fileID: 0}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
   - {fileID: 8300000, guid: a3694b2b29c274bdca8fb2adede44d7f, type: 3}
   - {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
-  - {fileID: 8300000, guid: a3694b2b29c274bdca8fb2adede44d7f, type: 3}
-  - {fileID: 8300000, guid: 85317c1ee4096030a90eb66877cec93d, type: 3}
-  - {fileID: 8300000, guid: dc6f3ecb096bf9962b8598a93448aa7a, type: 3}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 8300000, guid: 5b11ea4d9c0705249a5b41e990c96f97, type: 3}
   pitches:
   - 1.6
   - 0.7

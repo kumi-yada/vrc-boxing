@@ -135,7 +135,7 @@ public static class ComboStationBuilder
 
     private static void WireCues(ComboCuePlayer cues, AudioSource audio)
     {
-        AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
+        AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/小パンチ.mp3");
         AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         AudioClip endGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合終了のゴング.mp3");
         cues.source = audio;
@@ -144,7 +144,7 @@ public static class ComboStationBuilder
         cues.volumes = new float[ComboCuePlayer.CUE_COUNT];
         SetCue(cues, ComboCuePlayer.CUE_CALIBRATE_START, hit, 1.6f, 0.4f);
         SetCue(cues, ComboCuePlayer.CUE_CALIBRATE_RETRY, hit, 0.7f, 0.5f);
-        SetCue(cues, ComboCuePlayer.CUE_CALIBRATE_DONE, startGong, 1.4f, 0.6f);
+        // the start/end gongs (done, run complete, restart) are played by StationPlayArea; the cues keep only their event hook
         SetCue(cues, ComboCuePlayer.CUE_ANNOUNCE, hit, 2.0f, 0.35f);
         SetCue(cues, ComboCuePlayer.CUE_STEP_LIT, hit, 2.6f, 0.15f);
         SetCue(cues, ComboCuePlayer.CUE_PERFECT, hit, 1.25f, 1f);
@@ -152,8 +152,6 @@ public static class ComboStationBuilder
         SetCue(cues, ComboCuePlayer.CUE_MISS, endGong, 0.6f, 0.7f);
         SetCue(cues, ComboCuePlayer.CUE_COMBO_LANDED, startGong, 1.2f, 0.8f);
         SetCue(cues, ComboCuePlayer.CUE_GUARD_READY, hit, 3f, 0.12f);
-        SetCue(cues, ComboCuePlayer.CUE_RUN_COMPLETE, endGong, 1f, 1f);
-        SetCue(cues, ComboCuePlayer.CUE_RESTART, startGong, 1f, 0.8f);
         SetCue(cues, ComboCuePlayer.CUE_VR_ONLY, hit, 0.5f, 0.5f);
     }
 
