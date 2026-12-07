@@ -72,11 +72,10 @@ public static class SlipGateBuilder
         manager.feedbackSource = feedback;
         manager.dodgeClip = dodgeClip;
         manager.hitClip = hitClip;
-        manager.roundStartClip = startGong;
+        manager.sessionStartClip = startGong;
         manager.runEndClip = endGong;
         manager.telegraphColors = new[] { Cyan, Orange, Magenta };
         manager.telegraphClips = telegraphClips;
-        manager.windowCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
         manager.playArea = playArea;
         return manager;
     }
