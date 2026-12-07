@@ -1,7 +1,6 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
-using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -127,9 +126,9 @@ public static class HoloRoomBuilder
             CeilingBar = Strip("CeilingBar", new Color(0.75f, 0.92f, 1f), 1.6f, Vector3.right, 12f, 0f),
             Apron = Strip("Apron", Cyan, 2.2f, new Vector3(1f, 0f, 1f).normalized, 2.5f, 1.2f),
 
-            FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f, 0f),
-            WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f, 0f),
-            RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(4f, 4f), 2f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f, 0f),
+            FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f),
+            WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f),
+            RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(4f, 4f), 2f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f),
             RingEmblem = Shaded("RingEmblem", "HomeGym/HoloProjectorGlow", new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f)),
             Rope = HoloTube("Rope", new Color(0.55f, 0.92f, 1f, 0.75f), 0.3f),
         };
@@ -184,7 +183,7 @@ public static class HoloRoomBuilder
     }
 
     private static Material Grid(string name, Color color, Vector2 cells, float majorEvery, float lineWidth, float gridAlpha,
-        float frameWidth, float frameAlpha, float scanSpeed, float scanAlpha, float waveAlpha)
+        float frameWidth, float frameAlpha, float scanSpeed, float scanAlpha)
     {
         Material m = LoadOrCreate(name, "HomeGym/HoloRoomGrid");
         m.SetColor("_Color", color);
@@ -196,8 +195,8 @@ public static class HoloRoomBuilder
         m.SetFloat("_FrameAlpha", frameAlpha);
         m.SetFloat("_ScanSpeed", scanSpeed);
         m.SetFloat("_ScanAlpha", scanAlpha);
-        m.SetVector("_WaveCenter", new Vector4(RingCentre.x, RingCentre.z, 0f, 0f));
-        m.SetFloat("_WaveAlpha", waveAlpha);
+        // the scan wave that used to ripple out of the ring stays off
+        m.SetFloat("_WaveAlpha", 0f);
         return m;
     }
 
