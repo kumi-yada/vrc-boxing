@@ -133,7 +133,8 @@ public static class HoloRoomBuilder
             Rope = HoloTube("Rope", new Color(0.55f, 0.92f, 1f, 0.75f), 0.3f),
         };
         Color[] corners = { CornerRed, CornerNeutral, CornerBlue, CornerNeutral };
-        string[] names = { "Red", "NeutralA", "Blue", "NeutralB" };
+        // both neutral corners share one material pair
+        string[] names = { "Red", "Neutral", "Blue", "Neutral" };
         for (int i = 0; i < 4; i++)
         {
             kit.Corner[i] = HoloTube("Post" + names[i], new Color(corners[i].r, corners[i].g, corners[i].b, 0.85f), 0.45f);

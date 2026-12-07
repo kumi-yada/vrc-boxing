@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: PostNeutralB
-  m_Shader: {fileID: 4800000, guid: 419b0bbf95fa4e37a08655110938692e, type: 3}
+  m_Name: CapNeutral
+  m_Shader: {fileID: 4800000, guid: 32099065db4e4b1085eb5df9dd8a657e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,10 +25,12 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Core: 0.45
-    - _DashBoost: 0.8
-    - _DashCount: 6
-    - _DashSpeed: 0.4
+    - _Breathe: 0.15
+    - _Intensity: 2
+    - _PulseBoost: 0
+    - _PulseSpacing: 1
+    - _PulseSpeed: 0.35
     m_Colors:
-    - _Color: {r: 0.85, g: 0.95, b: 1, a: 0.85}
+    - _Color: {r: 0.85, g: 0.95, b: 1, a: 1}
+    - _PulseAxis: {r: 0, g: 1, b: 0, a: 0}
   m_BuildTextureStacks: []
