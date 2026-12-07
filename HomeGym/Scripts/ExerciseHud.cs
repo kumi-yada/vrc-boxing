@@ -33,10 +33,11 @@ public class ExerciseHud : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI promptLabel;
 
     [Header("Colors")]
-    [SerializeField] private Color goodColor = new Color(0.35f, 0.95f, 0.55f, 1f);
-    [SerializeField] private Color activeColor = new Color(1f, 1f, 1f, 1f);
-    [SerializeField] private Color dimColor = new Color(1f, 1f, 1f, 0.3f);
-    [SerializeField] private Color warnColor = new Color(1f, 0.65f, 0.2f, 1f);
+    // Matches the holo kit: GoColor, TextColor and a dimmed Cyan, with an amber warning.
+    [SerializeField] private Color goodColor = new Color(0.3f, 1f, 0.65f, 1f);
+    [SerializeField] private Color activeColor = new Color(0.86f, 0.97f, 1f, 1f);
+    [SerializeField] private Color dimColor = new Color(0.3f, 0.9f, 1f, 0.3f);
+    [SerializeField] private Color warnColor = new Color(1f, 0.7f, 0.25f, 1f);
 
     [Header("Gauge")]
     [Tooltip("Minimum headroom shown above and below the thresholds, as a fraction of standing head height.")]

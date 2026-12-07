@@ -18,7 +18,7 @@ using static HoloUi;
 //  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD and the
 //    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
 //  - WorkoutArea.prefab: trigger volume marking a workout spot (the menu itself opens anywhere).
-//  - ExerciseHud.prefab: head-locked, always-on-top gauge showing head height against the thresholds.
+//  - ExerciseHud.prefab: head-locked, always-on-top holo gauge showing head height against the thresholds.
 //  - ExerciseMenu.prefab: the holographic menu opened in front of the player, pressed by either fingertip or the UI pointer.
 //
 // Headless:
@@ -31,8 +31,6 @@ public static class HomeGymBuilder
     private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
     private const string WorkoutAreaPrefabPath = Root + "/WorkoutArea.prefab";
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
-    private const string HudTextMaterialPath = Root + "/HudTextOverlay.mat";
-    private const string OverlayMaterialPath = "Assets/Shared/Notification/AlwaysOnTopUI.mat";
     private const string RepSoundPath = Root + "/Sounds/pickupCoin.wav";
     private const string ClickSoundPath = Root + "/Sounds/Press.mp3";
 
@@ -68,10 +66,12 @@ public static class HomeGymBuilder
 
     private static void BuildAll()
     {
+        HoloKit kit = LoadKit();
+        HoloKit overlayKit = OverlayKit(kit);
         BuildWorkoutAreaPrefab();
-        BuildMenuPrefab();
-        BuildHudPrefab();
-        BuildPlayerObjects();
+        BuildMenuPrefab(kit);
+        BuildHudPrefab(overlayKit);
+        BuildPlayerObjects(overlayKit);
     }
 
     private static void EnsureProgramAssets()
@@ -144,7 +144,7 @@ public static class HomeGymBuilder
         UdonSharpUndo.AddComponent<WorkoutArea>(go);
     }
 
-    private static void BuildPlayerObjects()
+    private static void BuildPlayerObjects(HoloKit overlayKit)
     {
         GameObject root = new GameObject("HomeGymPlayerObjects");
         try
@@ -178,7 +178,7 @@ public static class HomeGymBuilder
             hudSo.ApplyModifiedPropertiesWithoutUndo();
             UdonSharpEditorUtility.CopyProxyToUdon(hudScript);
 
-            GameObject indicator = BuildHoldIndicator(root.transform, out Image indicatorFill);
+            GameObject indicator = BuildHoldIndicator(overlayKit, root.transform, out Image indicatorFill);
             ExcerciseUI menuScript = menu.GetComponent<ExcerciseUI>();
             SerializedObject menuSo = new SerializedObject(menuScript);
             menuSo.FindProperty("holdIndicator").objectReferenceValue = indicator;
@@ -206,9 +206,8 @@ public static class HomeGymBuilder
     // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
     private const int PointerLayer = 0;
 
-    private static void BuildMenuPrefab()
+    private static void BuildMenuPrefab(HoloKit kit)
     {
-        HoloKit kit = LoadKit();
 
         GameObject root = new GameObject("ExerciseMenu");
         try
@@ -448,16 +447,9 @@ public static class HomeGymBuilder
 
     // One head-locked anchor carries three canvases spread across the view, each turned to face the eye.
     // Canvas units are millimetres (scale 0.001), so sizes below read as physical sizes at the HUD.
-    private static void BuildHudPrefab()
+    // Drawn with the holo kit's overlay materials so it matches the menu and stations but stays on top of the world.
+    private static void BuildHudPrefab(HoloKit kit)
     {
-        Material overlay = AssetDatabase.LoadAssetAtPath<Material>(OverlayMaterialPath);
-        if (overlay == null) throw new Exception("Missing " + OverlayMaterialPath);
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
-        if (font == null) throw new Exception("Missing " + FontPath);
-        Material textMaterial = GetHudTextMaterial(font);
-        Sprite rounded = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-        Sprite knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
-        Color panelColor = new Color(0.04f, 0.05f, 0.08f, 0.6f);
         const float distance = 0.55f;
 
         GameObject root = new GameObject("ExerciseHud");
@@ -475,48 +467,61 @@ public static class HomeGymBuilder
             content.layer = UiLayer;
             content.transform.SetParent(root.transform, false);
 
-            RectTransform title = NewHudCanvas("TitleCanvas", content.transform, new Vector2(150f, 24f), new Vector2(0f, 0.2f), distance);
-            AddPanel(Stretch(NewUi("Background", title)), overlay, rounded, panelColor);
-            TextMeshProUGUI exerciseLabel = AddText(Stretch(NewUi("Exercise", title)), font, textMaterial, 13f, new Color(1f, 1f, 1f, 0.85f));
+            RectTransform title = NewHudCanvas("TitleCanvas", content.transform, new Vector2(160f, 26f), new Vector2(0f, 0.2f), distance);
+            AddPanelChrome(kit, title);
+            TextMeshProUGUI exerciseLabel = AddLabel(kit, Inset(NewUi("Exercise", title), 10f, 3f, 10f, 3f), 12f, AccentTextColor, TextAlignmentOptions.Center);
             exerciseLabel.fontStyle = FontStyles.Bold;
+            exerciseLabel.characterSpacing = 10f;
 
-            RectTransform side = NewHudCanvas("GaugeCanvas", content.transform, new Vector2(90f, 230f), new Vector2(0.3f, -0.02f), distance);
-            AddPanel(Stretch(NewUi("Background", side)), overlay, rounded, panelColor);
-            TextMeshProUGUI countLabel = AddText(TopBand(NewUi("Count", side), -8f, 46f), font, textMaterial, 42f, Color.white);
+            const float sideWidth = 90f, sideHeight = 230f;
+            RectTransform side = NewHudCanvas("GaugeCanvas", content.transform, new Vector2(sideWidth, sideHeight), new Vector2(0.3f, -0.02f), distance);
+            AddPanelChrome(kit, side);
+            TextMeshProUGUI countLabel = AddLabel(kit, TopBand(NewUi("Count", side), -8f, 46f), 40f, TextColor, TextAlignmentOptions.Center);
             countLabel.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI unitLabel = AddText(TopBand(NewUi("Unit", side), -54f, 12f), font, textMaterial, 9f, new Color(1f, 1f, 1f, 0.6f));
+            TextMeshProUGUI unitLabel = AddLabel(kit, TopBand(NewUi("Unit", side), -54f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            unitLabel.characterSpacing = 10f;
+            AddDivider(kit, side, sideHeight - 72f, sideWidth - 20f);
 
             RectTransform gauge = NewUi("Gauge", side);
             gauge.anchorMin = Vector2.zero;
             gauge.anchorMax = Vector2.one;
             gauge.offsetMin = new Vector2(0f, 16f);
-            gauge.offsetMax = new Vector2(0f, -80f);
+            gauge.offsetMax = new Vector2(0f, -84f);
 
             RectTransform track = NewUi("Track", gauge);
             track.anchorMin = new Vector2(0.5f, 0f);
             track.anchorMax = new Vector2(0.5f, 1f);
-            track.sizeDelta = new Vector2(8f, 0f);
-            AddImage(track, overlay, new Color(1f, 1f, 1f, 0.15f));
+            track.sizeDelta = new Vector2(4f, 0f);
+            AddImage(track, kit.Glow, WithAlpha(Cyan, 0.2f));
+            for (int i = 0; i <= 4; i++)
+            {
+                RectTransform tick = NewUi("Tick" + i, track);
+                tick.anchorMin = new Vector2(0.5f, i / 4f);
+                tick.anchorMax = new Vector2(0.5f, i / 4f);
+                tick.sizeDelta = new Vector2(i % 2 == 0 ? 14f : 8f, 0.6f);
+                AddImage(tick, kit.Glow, WithAlpha(Cyan, 0.45f));
+            }
 
             RectTransform zone = NewUi("Zone", track);
             zone.anchorMin = Vector2.zero;
             zone.anchorMax = new Vector2(1f, 0f);
             zone.pivot = new Vector2(0.5f, 0f);
-            zone.sizeDelta = new Vector2(10f, 0f);
-            Image zoneImage = AddImage(zone, overlay, new Color(0.35f, 0.95f, 0.55f, 0.2f));
+            zone.sizeDelta = new Vector2(12f, 0f);
+            Image zoneImage = AddImage(zone, kit.Glow, WithAlpha(GoColor, 0.2f));
 
-            RectTransform lineB = BottomAnchored(NewUi("LineB", track), new Vector2(48f, 3f));
-            Image lineBImage = AddImage(lineB, overlay, Color.white);
-            RectTransform lineA = BottomAnchored(NewUi("LineA", track), new Vector2(48f, 3f));
-            Image lineAImage = AddImage(lineA, overlay, Color.white);
-            RectTransform marker = BottomAnchored(NewUi("Marker", track), new Vector2(20f, 20f));
-            Image markerImage = AddImage(marker, overlay, Color.white);
-            markerImage.sprite = knob;
+            RectTransform lineB = BottomAnchored(NewUi("LineB", track), new Vector2(48f, 2f));
+            Image lineBImage = AddImage(lineB, kit.Glow, TextColor);
+            RectTransform lineA = BottomAnchored(NewUi("LineA", track), new Vector2(48f, 2f));
+            Image lineAImage = AddImage(lineA, kit.Glow, TextColor);
+            RectTransform marker = BottomAnchored(NewUi("Marker", track), new Vector2(18f, 18f));
+            Image markerImage = AddImage(marker, kit.Glow, TextColor);
+            markerImage.sprite = kit.Disc;
 
             RectTransform prompt = NewHudCanvas("PromptCanvas", content.transform, new Vector2(170f, 32f), new Vector2(0f, -0.15f), distance);
-            AddPanel(Stretch(NewUi("Background", prompt)), overlay, rounded, panelColor);
-            TextMeshProUGUI promptLabel = AddText(Stretch(NewUi("Prompt", prompt)), font, textMaterial, 18f, Color.white);
+            AddPanelChrome(kit, prompt);
+            TextMeshProUGUI promptLabel = AddLabel(kit, Inset(NewUi("Prompt", prompt), 12f, 4f, 12f, 4f), 16f, TextColor, TextAlignmentOptions.Center);
             promptLabel.fontStyle = FontStyles.Bold;
+            promptLabel.characterSpacing = 8f;
 
             ExerciseHud hud = UdonSharpUndo.AddComponent<ExerciseHud>(root);
             SerializedObject so = new SerializedObject(hud);
@@ -547,22 +552,18 @@ public static class HomeGymBuilder
         }
     }
 
-    // Radial ring shown at the right hand while the menu gesture is held; ExcerciseUI positions it and drives the fill.
-    private static GameObject BuildHoldIndicator(Transform parent, out Image fill)
+    // Holo ring shown at the right hand while the menu stick gesture is held; ExcerciseUI positions it and drives the fill.
+    private static GameObject BuildHoldIndicator(HoloKit kit, Transform parent, out Image fill)
     {
-        Material overlay = AssetDatabase.LoadAssetAtPath<Material>(OverlayMaterialPath);
-        if (overlay == null) throw new Exception("Missing " + OverlayMaterialPath);
-        Sprite knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
-
         RectTransform canvas = NewUi("MenuHoldIndicator", parent);
         canvas.sizeDelta = new Vector2(50f, 50f);
-        canvas.localScale = Vector3.one * 0.001f;
+        canvas.localScale = Vector3.one * Mm;
         canvas.gameObject.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
 
-        AddImage(Stretch(NewUi("Background", canvas)), overlay, new Color(0.04f, 0.05f, 0.08f, 0.6f)).sprite = knob;
+        AddImage(Stretch(NewUi("Background", canvas)), kit.Panel, PanelColor).sprite = kit.Disc;
 
-        fill = AddImage(Stretch(NewUi("Fill", canvas)), overlay, Cyan);
-        fill.sprite = knob;
+        fill = AddImage(Stretch(NewUi("Fill", canvas)), kit.Glow, WithAlpha(Cyan, 0.8f));
+        fill.sprite = kit.Disc;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Radial360;
         fill.fillOrigin = (int)Image.Origin360.Top;
@@ -571,7 +572,9 @@ public static class HomeGymBuilder
 
         RectTransform hole = NewUi("Hole", canvas);
         hole.sizeDelta = new Vector2(34f, 34f);
-        AddImage(hole, overlay, new Color(0.04f, 0.05f, 0.08f, 0.85f)).sprite = knob;
+        AddImage(hole, kit.Panel, WithAlpha(PanelColor, 0.95f)).sprite = kit.Disc;
+
+        AddImage(Stretch(NewUi("Ring", canvas)), kit.Glow, WithAlpha(Cyan, 0.7f)).sprite = kit.Ring;
 
         canvas.gameObject.SetActive(false);
         return canvas.gameObject;
@@ -590,26 +593,6 @@ public static class HomeGymBuilder
         return rt;
     }
 
-    private static void AddPanel(RectTransform rt, Material material, Sprite sprite, Color color)
-    {
-        Image image = AddImage(rt, material, color);
-        image.sprite = sprite;
-        image.type = Image.Type.Sliced;
-    }
-
-    // TMP's SDF shaders can't use AlwaysOnTopUI, so text gets TMP's own overlay (ZTest Always) variant.
-    private static Material GetHudTextMaterial(TMP_FontAsset font)
-    {
-        Material existing = AssetDatabase.LoadAssetAtPath<Material>(HudTextMaterialPath);
-        if (existing != null) return existing;
-        Shader shader = Shader.Find("TextMeshPro/Mobile/Distance Field Overlay");
-        if (shader == null) throw new Exception("Missing TMP overlay shader");
-        Material material = new Material(font.material) { name = "HudTextOverlay" };
-        material.shader = shader;
-        AssetDatabase.CreateAsset(material, HudTextMaterialPath);
-        return material;
-    }
-
     private static RectTransform TopBand(RectTransform rt, float top, float height)
     {
         rt.anchorMin = new Vector2(0f, 1f);
@@ -626,19 +609,6 @@ public static class HomeGymBuilder
         rt.anchorMax = new Vector2(0.5f, 0f);
         rt.sizeDelta = size;
         return rt;
-    }
-
-    private static TextMeshProUGUI AddText(RectTransform rt, TMP_FontAsset font, Material material, float size, Color color)
-    {
-        TextMeshProUGUI text = rt.gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = font;
-        text.fontSharedMaterial = material;
-        text.fontSize = size;
-        text.color = color;
-        text.alignment = TextAlignmentOptions.Center;
-        text.enableWordWrapping = false;
-        text.raycastTarget = false;
-        return text;
     }
 
     private static GameObject InstantiatePrefab(string path, Transform parent)
