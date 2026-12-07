@@ -34,15 +34,17 @@ public static class StationLayout
     private const float FaceInFrontOfHeadBone = 0.1f;
     private const float PadDepth = 0.12f;
 
-    public static readonly Color StartPadLeather = new Color(0.62f, 0.12f, 0.1f);
-    public static readonly Color ModePadLeather = new Color(0.1f, 0.2f, 0.45f);
-    private static readonly Color StrikeLeather = new Color(0.05f, 0.05f, 0.06f);
+    // drawn like the slip gate dummy's gloves: see-through with a near-solid rim and scan bands, so the pads read
+    // as projected by the same holo projector as the dummy they stand in for
+    public static readonly Color StartPadHolo = new Color(0.15f, 0.6f, 0.35f, 1f);
+    public static readonly Color ModePadHolo = new Color(0.1f, 0.45f, 0.55f, 1f);
+    // the strike disc is filled in darker so the label on it stays readable
+    private static readonly Color StrikeHolo = new Color(0.02f, 0.1f, 0.13f, 1f);
 
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
     private const string PadDir = "Assets/Materials/StationPads";
-    private const string LeatherPath = "Assets/Materials/Leather.mat";
     private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
     private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
@@ -245,13 +247,13 @@ public static class StationLayout
     public static GameObject StartPad(HoloUi.HoloKit kit, Transform parent, string name, Color accent, out Image fill, out Image frame)
     {
         Vector3 position = new Vector3(0f, StartPadHeight, PadFaceZ());
-        return PunchPad(kit, parent, name, position, StartPadDiameter, "START", PadMaterial("StartLeather", StartPadLeather), accent, out fill, out frame);
+        return PunchPad(kit, parent, name, position, StartPadDiameter, "START", PadMaterial("StartHolo", StartPadHolo, 0.3f), accent, out fill, out frame);
     }
 
     public static GameObject ModePad(HoloUi.HoloKit kit, Transform parent, int index, int count, string label, out Image fill, out Image frame)
     {
         Vector3 position = new Vector3((index - (count - 1) * 0.5f) * ModePadSpacing, ModePadHeight, PadFaceZ());
-        return PunchPad(kit, parent, "Mode" + label, position, ModePadDiameter, label, PadMaterial("ModeLeather", ModePadLeather), HoloUi.Cyan, out fill, out frame);
+        return PunchPad(kit, parent, "Mode" + label, position, ModePadDiameter, label, PadMaterial("ModeHolo", ModePadHolo, 0.3f), HoloUi.Cyan, out fill, out frame);
     }
 
     // z of the pads' faces: on the dummy's face, so a pad is exactly as far away as the dummy it stands in for
@@ -260,7 +262,7 @@ public static class StationLayout
         return DummyModel.StationHeadPosition().z - FaceInFrontOfHeadBone;
     }
 
-    // A leather focus mitt facing the player at the station origin: the plain root carries the trigger collider and
+    // A holographic focus mitt facing the player at the station origin: the plain root carries the trigger collider and
     // scripts, the "Pad" child (cushion, strike disc, glow ring, label, halo) is what PunchPadBounce knocks back.
     // fill is the halo glowing around the rim, frame the ring on the strike disc; both are tinted for state.
     public static GameObject PunchPad(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, float diameter,
@@ -288,7 +290,7 @@ public static class StationLayout
         PadPart(PrimitiveType.Sphere, "Cushion", visual.transform, new Vector3(0f, 0f, PadDepth * 0.5f),
             new Vector3(diameter, diameter, PadDepth), cushion);
         GameObject strike = PadPart(PrimitiveType.Cylinder, "Strike", visual.transform, new Vector3(0f, 0f, (strikeFront + strikeBack) * 0.5f),
-            new Vector3(diameter * strikeRatio, (strikeBack - strikeFront) * 0.5f, diameter * strikeRatio), PadMaterial("StrikeLeather", StrikeLeather));
+            new Vector3(diameter * strikeRatio, (strikeBack - strikeFront) * 0.5f, diameter * strikeRatio), PadMaterial("StrikeHolo", StrikeHolo, 0.85f));
         strike.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
         float mm = diameter / HoloUi.Mm;
@@ -298,7 +300,7 @@ public static class StationLayout
         fill = HoloUi.AddImage(HoloUi.Place(HoloUi.NewUi("Halo", face), 0f, mm * 0.5f, mm * 1.45f, mm * 1.45f), kit.Glow,
             new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.45f));
         fill.sprite = kit.Disc;
-        // behind the cushion, so only the glow spilling past its rim shows
+        // behind the cushion: it glows through the see-through pad and spills past its rim
         Vector3 haloPos = fill.rectTransform.localPosition;
         fill.rectTransform.localPosition = new Vector3(haloPos.x, haloPos.y, (PadDepth + 0.005f - face.localPosition.z) / HoloUi.Mm);
 
@@ -337,30 +339,31 @@ public static class StationLayout
         go.transform.localScale = scale;
         Renderer r = go.GetComponent<Renderer>();
         r.sharedMaterial = mat;
-        r.shadowCastingMode = ShadowCastingMode.On;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
         return go;
     }
 
-    // the gym's leather texture, tinted
-    private static Material PadMaterial(string name, Color color)
+    // coreAlpha: how much the see-through middle fills in; the rim is near-solid either way
+    private static Material PadMaterial(string name, Color color, float coreAlpha)
     {
+        Shader shader = Shader.Find("HomeGym/HoloGlove");
+        if (shader == null) throw new System.Exception("Missing shader HomeGym/HoloGlove");
         Directory.CreateDirectory(PadDir);
         string path = $"{PadDir}/Pad{name}.mat";
         Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (m == null)
         {
-            m = new Material(Shader.Find("Standard"));
+            m = new Material(shader);
             AssetDatabase.CreateAsset(m, path);
         }
-        Material leather = AssetDatabase.LoadAssetAtPath<Material>(LeatherPath);
-        if (leather != null)
-        {
-            m.shader = leather.shader;
-            m.CopyPropertiesFromMaterial(leather);
-            m.shaderKeywords = leather.shaderKeywords;
-        }
+        m.shader = shader;
         m.color = color;
-        m.SetFloat("_Glossiness", 0.45f);
+        m.SetFloat("_CoreAlpha", coreAlpha);
+        m.SetFloat("_RimPower", 2f);
+        m.SetFloat("_Brightness", 1.4f);
+        // just under the canvas queue, so the ring and label on the face draw over the pad and not behind it
+        m.renderQueue = (int)RenderQueue.Transparent - 1;
         EditorUtility.SetDirty(m);
         return m;
     }
