@@ -208,7 +208,12 @@ public static class SlipGateBuilder
 
     private static AudioClip Beep(string name, float f0, float f1, float pulse, int pulses, float gap)
     {
-        string path = $"{SoundDir}/{name}.wav";
+        return Tone($"{SoundDir}/{name}.wav", f0, f1, pulse, pulses, gap);
+    }
+
+    // a sine sweeping f0 -> f1 over each pulse, written to `path` (its folder must exist) and imported
+    public static AudioClip Tone(string path, float f0, float f1, float pulse, int pulses, float gap)
+    {
         int pulseSamples = Mathf.RoundToInt(pulse * SampleRate);
         int gapSamples = Mathf.RoundToInt(gap * SampleRate);
         int total = pulses * pulseSamples + (pulses - 1) * gapSamples;

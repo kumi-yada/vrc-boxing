@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UdonSharp;
@@ -13,6 +14,7 @@ using UnityEngine.UI;
 // Generates the training station prefab (Assets/Scenes/TrainingStation.prefab): one stance mat, play area and holo
 // projector shared by the Reaction, Combo and Slip Gate modes, plus the START pad and the mode pads that pick and start
 // one. They stand in the dummy's place until a game starts: START first, then the mode pads.
+// The holograms (projector beam and glow, boards, pads) are powered down until the player steps into the play area.
 // Places one instance in the world scene where the three separate stations used to stand, removing them.
 // Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
 //
@@ -29,10 +31,13 @@ public static class TrainingStationBuilder
     private static readonly string[] ReplacedStations = { "ReactionStation", "ComboStation", "SlipGateStation" };
 
     private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
+    // each mode's board, as its builder names it
+    private static readonly string[] BoardNames = { "HUD", "Marquee", "Scoreboard" };
+    private const string SoundDir = "Assets/Sounds/TrainingStation";
 
     private static readonly Type[] ProgramTypes =
     {
-        typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget), typeof(PunchPadBounce),
+        typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget), typeof(PunchPadBounce), typeof(StationPower),
         typeof(ReactionStationManager), typeof(ReactionStationPad),
         typeof(ComboStationManager), typeof(ComboStationTarget), typeof(ComboHoloCoach), typeof(ComboMarquee), typeof(ComboCuePlayer),
         typeof(SlipGateManager), typeof(SlipGateDummy),
@@ -130,6 +135,12 @@ public static class TrainingStationBuilder
             // START comes first, the mode pads only after it is punched
             menu.SetActive(false);
 
+            GameObject pads = new GameObject("Pads");
+            pads.transform.SetParent(root.transform, false);
+            startPad.transform.SetParent(pads.transform, false);
+            menu.transform.SetParent(pads.transform, false);
+            Power(root, area, pads, managers, startPad, selector.modeButtons);
+
             selector.menu = menu;
             selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();
             selector.playArea = area;
@@ -146,6 +157,48 @@ public static class TrainingStationBuilder
         }
 
         PlaceInScene();
+    }
+
+    // the holograms power up in this order when the player steps in, and down in reverse when they leave
+    private static void Power(GameObject root, StationPlayArea area, GameObject pads, UdonSharpBehaviour[] managers,
+        GameObject startPad, PunchTarget[] modePads)
+    {
+        Transform projector = root.transform.Find("HoloProjector");
+        var parts = new List<(Transform t, int style, float start, float end)>
+        {
+            (projector.Find("FloorGlow"), StationPower.STYLE_DISC, 0f, 0.3f),
+            (projector.Find("Beam"), StationPower.STYLE_BEAM, 0.08f, 0.45f),
+        };
+        for (int i = 0; i < managers.Length; i++)
+            parts.Add((managers[i].transform.Find(BoardNames[i]), StationPower.STYLE_PANEL, 0.3f, 0.8f));
+        const float padsFrom = 0.55f;
+        parts.Add((startPad.transform, StationPower.STYLE_POP, padsFrom, 1f));
+        // the mode pads pop in one after another
+        for (int i = 0; i < modePads.Length; i++)
+            parts.Add((modePads[i].transform, StationPower.STYLE_POP, padsFrom + 0.08f * i, 0.84f + 0.08f * i));
+        if (parts.Any(p => p.t == null)) throw new Exception("A powered station part is missing");
+
+        StationPower power = UdonSharpUndo.AddComponent<StationPower>(root);
+        power.playArea = area;
+        power.parts = parts.Select(p => p.t).ToArray();
+        power.partStyles = parts.Select(p => p.style).ToArray();
+        power.partStarts = parts.Select(p => p.start).ToArray();
+        power.partEnds = parts.Select(p => Mathf.Min(p.end, 1f)).ToArray();
+        power.padsRoot = pads;
+        power.padsFrom = padsFrom;
+        power.lens = projector.Find("Lens").GetComponent<Renderer>();
+
+        AudioSource audio = root.AddComponent<AudioSource>();
+        audio.playOnAwake = false;
+        audio.spatialBlend = 1f;
+        audio.volume = 0.35f;
+        audio.minDistance = 1.5f;
+        audio.maxDistance = 10f;
+        audio.rolloffMode = AudioRolloffMode.Linear;
+        Directory.CreateDirectory(SoundDir);
+        power.audioSource = audio;
+        power.powerUpClip = SlipGateBuilder.Tone(SoundDir + "/power_up.wav", 180f, 900f, 0.55f, 1, 0f);
+        power.powerDownClip = SlipGateBuilder.Tone(SoundDir + "/power_down.wav", 700f, 140f, 0.35f, 1, 0f);
     }
 
     private static void PlaceInScene()
