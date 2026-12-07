@@ -35,9 +35,17 @@ public class StationModeSelector : UdonSharpBehaviour
     public Renderer[] dummyRenderers;
 
     [Header("Sound")]
+    [Tooltip("Dedicated to the punch sound, since the pitch is set on every play")]
     public AudioSource audioSource;
-    [Tooltip("Played when START or a mode pad takes a punch")]
-    public AudioClip pressClip;
+    [Tooltip("Played when START or a mode pad takes a punch; faster punches play louder and lower")]
+    public AudioClip punchClip;
+    public float softSpeed = 1.5f;
+    public float hardSpeed = 7f;
+    public float minVolume = 0.3f;
+    public float maxVolume = 1f;
+    public float softPitch = 1.12f;
+    public float hardPitch = 0.92f;
+    public float pitchJitter = 0.04f;
 
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
@@ -82,7 +90,7 @@ public class StationModeSelector : UdonSharpBehaviour
         if (stage != STAGE_START) return;
         if (startPunch != null && startPunch.LastPunchSpeed < minPunchSpeed) return;
         if (playArea != null && !playArea.CanStart()) return;
-        PlayPress();
+        PlayPunch(startPunch);
         SetStage(STAGE_MODES);
     }
 
@@ -96,7 +104,7 @@ public class StationModeSelector : UdonSharpBehaviour
         if (Time.time - modesShownAt < modeArmDelay) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
         if (playArea == null || !playArea.CanStart()) return;
-        PlayPress();
+        PlayPunch(modeButtons[mode]);
         if (mode != current)
         {
             if (playArea.GetState() == StationPlayArea.AREA_PAUSED)
@@ -110,9 +118,12 @@ public class StationModeSelector : UdonSharpBehaviour
         if (playArea.RequestStart()) SetStage(STAGE_GAME);
     }
 
-    private void PlayPress()
+    private void PlayPunch(PunchTarget pad)
     {
-        if (audioSource != null && pressClip != null) audioSource.PlayOneShot(pressClip);
+        if (audioSource == null || punchClip == null || pad == null) return;
+        float power = Mathf.InverseLerp(softSpeed, hardSpeed, pad.LastPunchSpeed);
+        audioSource.pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
+        audioSource.PlayOneShot(punchClip, Mathf.Lerp(minVolume, maxVolume, power));
     }
 
     private void Activate(int mode)
