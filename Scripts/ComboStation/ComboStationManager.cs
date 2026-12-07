@@ -4,22 +4,28 @@ using VRC.SDKBase;
 
 // Combo Cutter Station: step into the play area -> punch the start pad -> guard
 // calibration (StationPlayArea) -> a fixed ladder of called combos punched into
-// one cyan zone on the Holo-Coach -> accuracy % and C/B/A/S grade. Leaving the
+// one cyan zone on the Holo-Coach -> accuracy % and C/B/A/S grade. Every step
+// names the hand and the punch; there is no clock on the player: once the combo
+// is called and the guard is up the zone stays lit until the combo lands or
+// breaks, and each punch is judged only on hand, type and speed. Leaving the
 // area pauses the run; resuming re-announces the interrupted combo. Fully local (no [UdonSynced]),
 // VR-only; hits arrive via the zone's PunchTarget hook through
-// ComboStationTarget.OnTargetHit. Timed phases are driven from Update against
-// phaseEndsAt so a stale delayed event can never fire into a newer run.
+// ComboStationTarget.OnTargetHit. The station's own short phases (announce,
+// break, landed) are driven from Update against phaseEndsAt so a stale delayed
+// event can never fire into a newer run.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class ComboStationManager : UdonSharpBehaviour
 {
     private const int STATE_IDLE = 0;
     private const int STATE_ANNOUNCE = 1;
     private const int STATE_STEP = 2;
-    private const int STATE_GAP = 3;
-    private const int STATE_BREAK = 4;
-    private const int STATE_LANDED = 5;
-    private const int STATE_RESULTS = 6;
-    private const int STATE_PAUSED = 7;
+    private const int STATE_BREAK = 3;
+    private const int STATE_LANDED = 4;
+    private const int STATE_RESULTS = 5;
+    private const int STATE_PAUSED = 6;
+
+    public const int HAND_LEFT = 0;
+    public const int HAND_RIGHT = 1;
 
     private const int PERFECT_POINTS = 100;
     private const int GOOD_POINTS = 50;
@@ -34,25 +40,24 @@ public class ComboStationManager : UdonSharpBehaviour
     public ComboCuePlayer cues;
     public StationPlayArea playArea;
 
-    [Header("Guard (m from the calibrated guard; a combo opens from guardRadius, later steps from chainGuardRadius)")]
+    [Header("Guard (m from the calibrated guard; a combo opens only with both hands inside it)")]
     public float guardRadius = 0.15f;
-    public float chainGuardRadius = 0.25f;
 
-    [Header("Ladder (J = jab, H = hook, U = uppercut)")]
-    public string[] comboNames = { "Jab-Hook", "Jab-Uppercut", "Hook-Uppercut", "Jab-Hook-Uppercut", "Uppercut-Hook-Jab", "Hook-Jab-Uppercut" };
-    public string[] comboSequences = { "JH", "JU", "HU", "JHU", "UHJ", "HJU" };
+    // one hand + punch pair per step: L/R = left/right hand, J = jab (straight), H = hook, U = uppercut;
+    // spaces are ignored. Names use orthodox terms (jab = left straight, cross = right straight).
+    [Header("Ladder (steps like \"LJ RJ LH\": L/R hand + J/H/U punch)")]
+    public string[] comboNames = { "Jab-Cross", "Jab-Lead Hook", "Jab-Rear Uppercut", "Jab-Cross-Hook", "Jab-Uppercut-Hook", "Cross-Hook-Cross" };
+    public string[] comboSequences = { "LJ RJ", "LJ LH", "LJ RU", "LJ RJ LH", "LJ RU LH", "RJ LH RJ" };
 
     [Header("Form grading (m/s)")]
     public float ignoreBelowSpeed = 1.5f;
     public float minPunchSpeed = 2.5f;
     public float perfectSpeed = 4.5f;
 
-    [Header("Timing (s)")]
+    [Header("Station pacing (s); the player is never timed")]
     public float announceDuration = 1.2f;
-    public float stepGap = 0.12f;
     public float breakDuration = 0.9f;
     public float landedDuration = 0.9f;
-    public float stallTimeout = 10f;
     public float restartDebounce = 1f;
     public float flashDuration = 0.35f;
     public float guardCueInterval = 0.4f;
@@ -80,6 +85,8 @@ public class ComboStationManager : UdonSharpBehaviour
     private float phaseEndsAt;
 
     private int[][] comboTypes;
+    private int[][] comboHands;
+    private string[] comboSourceNames;
     private int comboCount;
 
     private bool guardCaptured;
@@ -87,13 +94,11 @@ public class ComboStationManager : UdonSharpBehaviour
     private Vector3 guardR;
     private bool outOfGuard;
     private bool inGuard;
-    private bool inChainGuard;
     private int lastAreaState = -1;
     private float lastGuardCue = -999f;
 
     private int comboIndex;
     private int step;
-    private float stepLitAt;
     private int runPoints;
     private int runPunches;
     private int streak;
@@ -132,25 +137,46 @@ public class ComboStationManager : UdonSharpBehaviour
     {
         int n = comboSequences != null ? comboSequences.Length : 0;
         comboTypes = new int[n][];
+        comboHands = new int[n][];
+        comboSourceNames = new string[n];
         comboCount = 0;
         for (int i = 0; i < n; i++)
         {
             string seq = comboSequences[i];
             if (string.IsNullOrEmpty(seq)) continue;
-            int[] types = new int[seq.Length];
-            bool ok = true;
-            for (int c = 0; c < seq.Length; c++)
+            string codes = seq.Replace(" ", "").Replace("-", "");
+            bool ok = codes.Length > 0 && codes.Length % 2 == 0;
+            int steps = codes.Length / 2;
+            int[] types = new int[steps];
+            int[] hands = new int[steps];
+            for (int c = 0; ok && c < steps; c++)
             {
-                types[c] = TypeForCode(seq[c]);
-                if (types[c] == (int)PunchType.None) ok = false;
+                hands[c] = HandForCode(codes[c * 2]);
+                types[c] = TypeForCode(codes[c * 2 + 1]);
+                if (hands[c] < 0 || types[c] == (int)PunchType.None) ok = false;
             }
             if (!ok)
             {
-                Debug.LogWarning("[ComboStation] Skipping combo with bad sequence: " + seq);
+                Debug.LogWarning("[ComboStation] Skipping combo with bad sequence (want hand + punch pairs like \"LJ RH\"): " + seq);
                 continue;
             }
-            comboTypes[comboCount++] = types;
+            comboTypes[comboCount] = types;
+            comboHands[comboCount] = hands;
+            comboSourceNames[comboCount] = comboNames != null && i < comboNames.Length ? comboNames[i] : null;
+            comboCount++;
         }
+    }
+
+    private int HandForCode(char c)
+    {
+        if (c == 'L' || c == 'l') return HAND_LEFT;
+        if (c == 'R' || c == 'r') return HAND_RIGHT;
+        return -1;
+    }
+
+    public static string HandName(int hand)
+    {
+        return hand == HAND_LEFT ? "LEFT" : "RIGHT";
     }
 
     private int TypeForCode(char c)
@@ -187,19 +213,6 @@ public class ComboStationManager : UdonSharpBehaviour
         {
             if (now >= phaseEndsAt && inGuard) LightStep();
         }
-        else if (state == STATE_STEP)
-        {
-            if (now - stepLitAt >= stallTimeout)
-            {
-                // a stall is a "no contact" MISS, so it costs one punch of accuracy
-                runPunches++;
-                Break("STALL");
-            }
-        }
-        else if (state == STATE_GAP)
-        {
-            if (now >= phaseEndsAt && inChainGuard) LightStep();
-        }
         else if (state == STATE_BREAK)
         {
             if (now >= phaseEndsAt) Announce();
@@ -221,12 +234,10 @@ public class ComboStationManager : UdonSharpBehaviour
     private void TickGuard(VRCPlayerApi player, float now)
     {
         inGuard = false;
-        inChainGuard = false;
         if (!guardCaptured || playArea == null || !playArea.SampleGuard(player)) return;
         float dl = Vector3.Distance(playArea.LastSampleLeft(), guardL);
         float dr = Vector3.Distance(playArea.LastSampleRight(), guardR);
         inGuard = dl <= guardRadius && dr <= guardRadius;
-        inChainGuard = dl <= chainGuardRadius && dr <= chainGuardRadius;
         if (!inGuard) { outOfGuard = true; return; }
         if (!outOfGuard) return;
         outOfGuard = false;
@@ -303,15 +314,15 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee != null)
         {
             int[] types = comboTypes[comboIndex];
-            marquee.Announce(string.Format("COMBO {0}/{1}\n{2}", comboIndex + 1, comboCount, ComboName(comboIndex)), types, types.Length);
+            marquee.Announce(string.Format("COMBO {0}/{1}\n{2}", comboIndex + 1, comboCount, ComboName(comboIndex)), types, comboHands[comboIndex], types.Length);
         }
         UpdateStats();
     }
 
+    // the zone stays lit for the whole combo; the player throws each step whenever ready
     private void LightStep()
     {
         state = STATE_STEP;
-        stepLitAt = Time.time;
         Cue(ComboCuePlayer.CUE_STEP_LIT);
         if (zone != null) zone.SetLit(true);
         if (marquee != null) marquee.SetStep(step);
@@ -330,21 +341,21 @@ public class ComboStationManager : UdonSharpBehaviour
         // a glove drifting through the zone is not a thrown punch at all
         if (speed < ignoreBelowSpeed) return;
 
-        if (state == STATE_STEP)
-        {
-            GradePunch((int)zone.punchTarget.LastPunchType, speed);
-        }
-        else if (state == STATE_ANNOUNCE || state == STATE_GAP)
-        {
-            runPunches++;
-            Break("EARLY");
-        }
+        // punches into the dark zone (while the combo is being called or between combos) are not judged
+        if (state != STATE_STEP) return;
+        GradePunch(zone.punchTarget.LastPunchWasLeft ? HAND_LEFT : HAND_RIGHT, (int)zone.punchTarget.LastPunchType, speed);
     }
 
-    private void GradePunch(int type, float speed)
+    private void GradePunch(int hand, int type, float speed)
     {
         runPunches++;
+        int expectedHand = comboHands[comboIndex][step];
         int expected = comboTypes[comboIndex][step];
+        if (hand != expectedHand)
+        {
+            Break(string.Format("{0} HAND - WANTED {1} {2}", HandName(hand), HandName(expectedHand), PunchClassifier.TypeName((PunchType)expected)));
+            return;
+        }
         if (type != expected)
         {
             Break(string.Format("{0} - WANTED {1}", PunchClassifier.TypeName((PunchType)type), PunchClassifier.TypeName((PunchType)expected)));
@@ -360,7 +371,7 @@ public class ComboStationManager : UdonSharpBehaviour
         runPoints += perfect ? PERFECT_POINTS : GOOD_POINTS;
         streak++;
         if (streak > bestStreak) bestStreak = streak;
-        lastJudgement = string.Format("{0}  {1}  {2:0.0} m/s", perfect ? "PERFECT" : "GOOD", PunchClassifier.TypeName((PunchType)type), speed);
+        lastJudgement = string.Format("{0}  {1} {2}  {3:0.0} m/s", perfect ? "PERFECT" : "GOOD", HandName(hand), PunchClassifier.TypeName((PunchType)type), speed);
 
         Cue(perfect ? ComboCuePlayer.CUE_PERFECT : ComboCuePlayer.CUE_GOOD);
         if (zone != null) zone.Flash(successColor, flashDuration);
@@ -372,9 +383,6 @@ public class ComboStationManager : UdonSharpBehaviour
             ComboLanded();
             return;
         }
-        state = STATE_GAP;
-        phaseEndsAt = Time.time + stepGap;
-        if (zone != null) zone.SetLit(false);
         if (marquee != null) marquee.SetStep(step);
         UpdateStats();
     }
@@ -471,10 +479,7 @@ public class ComboStationManager : UdonSharpBehaviour
 
     private bool WaitingForGuard()
     {
-        if (Time.time < phaseEndsAt) return false;
-        if (state == STATE_ANNOUNCE) return !inGuard;
-        if (state == STATE_GAP) return !inChainGuard;
-        return false;
+        return state == STATE_ANNOUNCE && Time.time >= phaseEndsAt && !inGuard;
     }
 
     public float AccuracyPercent(int points, int punches)
@@ -493,7 +498,7 @@ public class ComboStationManager : UdonSharpBehaviour
 
     private string ComboName(int i)
     {
-        if (comboNames != null && i < comboNames.Length && !string.IsNullOrEmpty(comboNames[i])) return comboNames[i];
+        if (comboSourceNames != null && i < comboSourceNames.Length && !string.IsNullOrEmpty(comboSourceNames[i])) return comboSourceNames[i];
         return "COMBO " + (i + 1);
     }
 
@@ -527,12 +532,12 @@ public class ComboStationManager : UdonSharpBehaviour
         }
         else
         {
-            string stall = state == STATE_STEP
-                ? string.Format("  STALL {0:0}", Mathf.Max(0f, stallTimeout - (Time.time - stepLitAt)))
-                : "";
-            if (WaitingForGuard()) stall = "  GUARD UP";
+            string next = "";
+            if (WaitingForGuard()) next = "  GUARD UP";
+            else if (state == STATE_STEP)
+                next = string.Format("  NEXT {0} {1}", HandName(comboHands[comboIndex][step]), PunchClassifier.TypeName((PunchType)comboTypes[comboIndex][step]));
             marquee.SetStats(string.Format("TRY {0}  ACCURACY {1:0.0}%  STREAK {2}{3}\n{4}",
-                comboTries, AccuracyPercent(runPoints, runPunches), streak, stall, lastJudgement));
+                comboTries, AccuracyPercent(runPoints, runPunches), streak, next, lastJudgement));
         }
     }
 }

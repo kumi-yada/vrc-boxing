@@ -3,7 +3,7 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Marquee above the Holo-Coach: one icon card per punch of the called combo, with the run stats underneath.
+// Marquee above the Holo-Coach: one icon card per punch of the called combo (hand + punch), with the run stats underneath.
 // Announce() flips every card in with a stagger so a re-announce after a break
 // reads as a fresh call; SetStep() recolors cards as steps land.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
@@ -79,7 +79,7 @@ public class ComboMarquee : UdonSharpBehaviour
         if (stats != null) stats.text = text;
     }
 
-    public void Announce(string text, int[] types, int count)
+    public void Announce(string text, int[] types, int[] hands, int count)
     {
         if (title != null) title.text = text;
         if (cards == null) return;
@@ -91,7 +91,7 @@ public class ComboMarquee : UdonSharpBehaviour
             cards[i].gameObject.SetActive(show);
             if (!show) continue;
             if (cardIcons != null && i < cardIcons.Length && cardIcons[i] != null)
-                cardIcons[i].text = IconFor(types[i]);
+                cardIcons[i].text = HandTag(hands, i) + IconFor(types[i]);
             if (cardLabels != null && i < cardLabels.Length && cardLabels[i] != null)
                 cardLabels[i].text = PunchClassifier.TypeName((PunchType)types[i]);
             SetCard(i, CARD_PENDING);
@@ -126,6 +126,13 @@ public class ComboMarquee : UdonSharpBehaviour
             cardFaces[i].color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, pending ? 0.35f : 0.6f);
         if (cardFrames != null && i < cardFrames.Length && cardFrames[i] != null)
             cardFrames[i].color = new Color(c.r, c.g, c.b, pending ? 0.4f : 0.9f);
+    }
+
+    // small L/R in front of the punch glyph so the hand reads at a glance
+    private string HandTag(int[] hands, int i)
+    {
+        if (hands == null || i >= hands.Length) return "";
+        return hands[i] == ComboStationManager.HAND_LEFT ? "<size=60%>L</size>" : "<size=60%>R</size>";
     }
 
     // Placeholder glyphs until the icon art lands; LiberationSans has no arrows.

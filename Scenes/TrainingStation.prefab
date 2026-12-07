@@ -13900,29 +13900,26 @@ MonoBehaviour:
   cues: {fileID: 1497634517153558663}
   playArea: {fileID: 699284998247979310}
   guardRadius: 0.15
-  chainGuardRadius: 0.25
   comboNames:
-  - Jab-Hook
-  - Jab-Uppercut
-  - Hook-Uppercut
-  - Jab-Hook-Uppercut
-  - Uppercut-Hook-Jab
-  - Hook-Jab-Uppercut
+  - Jab-Cross
+  - Jab-Lead Hook
+  - Jab-Rear Uppercut
+  - Jab-Cross-Hook
+  - Jab-Uppercut-Hook
+  - Cross-Hook-Cross
   comboSequences:
-  - JH
-  - JU
-  - HU
-  - JHU
-  - UHJ
-  - HJU
+  - LJ RJ
+  - LJ LH
+  - LJ RU
+  - LJ RJ LH
+  - LJ RU LH
+  - RJ LH RJ
   ignoreBelowSpeed: 1.5
   minPunchSpeed: 2.5
   perfectSpeed: 4.5
   announceDuration: 1.2
-  stepGap: 0.12
   breakDuration: 0.9
   landedDuration: 0.9
-  stallTimeout: 10
   restartDebounce: 1
   flashDuration: 0.35
   guardCueInterval: 0.4
