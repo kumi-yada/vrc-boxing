@@ -10,9 +10,9 @@ using UnityEngine.Rendering;
 // Generates the holographic boxing room (Assets/Scenes/HoloRoom.prefab) that replaces the plain room model:
 //  - a dark gunmetal shell (floor, walls, ceiling, with colliders) on the old room's 12 x 7.3 x 3.05 m footprint, so
 //    the training station, punch bags and workout area keep their places
-//  - wall panelling split by glowing seams, a chasing light strip along the floor and ceiling edges, holo grid panels
-//    on the long walls and a title board on the north wall
-//  - a holo grid over the whole floor with a scan wave rippling out of the ring
+//  - wall panelling split by wide glowing seams, a chasing light strip along the floor and ceiling edges
+//    and a title board on the north wall
+//  - a holo grid over the whole floor
 //  - a hard-light boxing ring under the north wall's title board, with a WORK IN PROGRESS notice standing in it: grid canvas, corner pylons in red / blue / neutral, energy
 //    ropes and a matching light halo in the ceiling. Everything in the ring is light only (no colliders) so players
 //    walk straight through it.
@@ -26,6 +26,7 @@ using UnityEngine.Rendering;
 public static class HoloRoomBuilder
 {
     private const string PrefabPath = "Assets/Scenes/HoloRoom.prefab";
+    private const string PanelPrefabPath = "Assets/Scenes/HoloWallPanel.prefab";
     private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
     private const string MaterialDir = "Assets/Materials/HoloRoom";
     private const string RootName = "HoloRoom";
@@ -100,6 +101,7 @@ public static class HoloRoomBuilder
             Ring(root.transform, kit);
             Signs(root.transform);
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+            SaveWallPanelPrefab(kit);
         }
         finally
         {
@@ -129,7 +131,7 @@ public static class HoloRoomBuilder
             CeilingBar = Strip("CeilingBar", new Color(0.75f, 0.92f, 1f), 1.6f, Vector3.right, 12f, 0f),
             Apron = Strip("Apron", Cyan, 2.2f, new Vector3(1f, 0f, 1f).normalized, 2.5f, 1.2f),
 
-            FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f, 0.5f),
+            FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f, 0f),
             WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f, 0f),
             RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(4f, 4f), 2f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f, 0f),
             RingEmblem = Shaded("RingEmblem", "HomeGym/HoloProjectorGlow", new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f)),
@@ -274,12 +276,11 @@ public static class HoloRoomBuilder
     private static void Walls(Transform root, Kit kit)
     {
         Transform walls = Group("WallTrim", root).transform;
-        // each wall as (name, centre of its inner face on the floor, direction along it, length, holo grid panels)
-        WallRun(walls, kit, "North", new Vector3(0f, 0f, HalfZ), Vector3.right, HalfX * 2f, true);
-        WallRun(walls, kit, "South", new Vector3(0f, 0f, -HalfZ), Vector3.left, HalfX * 2f, true);
-        // the short walls stay plain behind the training station's boards and the workout area
-        WallRun(walls, kit, "East", new Vector3(HalfX, 0f, 0f), Vector3.back, HalfZ * 2f, false);
-        WallRun(walls, kit, "West", new Vector3(-HalfX, 0f, 0f), Vector3.forward, HalfZ * 2f, false);
+        // each wall as (name, centre of its inner face on the floor, direction along it, length)
+        WallRun(walls, kit, "North", new Vector3(0f, 0f, HalfZ), Vector3.right, HalfX * 2f);
+        WallRun(walls, kit, "South", new Vector3(0f, 0f, -HalfZ), Vector3.left, HalfX * 2f);
+        WallRun(walls, kit, "East", new Vector3(HalfX, 0f, 0f), Vector3.back, HalfZ * 2f);
+        WallRun(walls, kit, "West", new Vector3(-HalfX, 0f, 0f), Vector3.forward, HalfZ * 2f);
 
         Transform corners = Group("CornerLights", walls).transform;
         for (int i = 0; i < 4; i++)
@@ -290,7 +291,7 @@ public static class HoloRoomBuilder
         }
     }
 
-    private static void WallRun(Transform parent, Kit kit, string name, Vector3 baseCentre, Vector3 along, float length, bool holoPanels)
+    private static void WallRun(Transform parent, Kit kit, string name, Vector3 baseCentre, Vector3 along, float length)
     {
         Transform wall = Group(name, parent).transform;
         // local space: x along the wall, z out of it into the room, origin at the floor in the middle of the wall
@@ -307,7 +308,7 @@ public static class HoloRoomBuilder
         float bottom = KickHeight + StripHeight + 0.04f;
         float top = CrownHeight - 0.04f;
         float panelHeight = top - bottom;
-        const float seamWidth = 0.03f;
+        const float seamWidth = 0.1f;
         for (int i = 0; i < panels; i++)
         {
             float x = -length * 0.5f + pitch * (i + 0.5f);
@@ -316,17 +317,21 @@ public static class HoloRoomBuilder
             if (i > 0)
                 Part(PrimitiveType.Cube, "Seam" + i, wall, new Vector3(-length * 0.5f + pitch * i, bottom + panelHeight * 0.5f, 0.008f),
                     new Vector3(seamWidth, panelHeight, 0.016f), kit.Seam);
-
-            // every other panel carries a holo grid, mirrored about the middle, which stays free for the title board
-            int fromMiddle = Mathf.RoundToInt(Mathf.Abs(i - (panels - 1) * 0.5f) - 0.5f);
-            if (holoPanels && fromMiddle % 2 == 1)
-            {
-                GameObject grid = Part(PrimitiveType.Quad, "HoloPanel" + i, wall, new Vector3(x, bottom + panelHeight * 0.5f, PanelDepth + 0.004f),
-                    new Vector3(pitch - 0.2f, panelHeight - 0.3f, 1f), kit.WallGrid);
-                // quads face -z, turn this one to face into the room (+z)
-                grid.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            }
         }
+    }
+
+    // the holo grid panel the walls used to carry, as a standalone prefab to drop in wherever UI is needed
+    private static void SaveWallPanelPrefab(Kit kit)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        go.name = "HoloWallPanel";
+        UnityEngine.Object.DestroyImmediate(go.GetComponent<MeshCollider>());
+        go.transform.localScale = new Vector3(1.3f, 2.3f, 1f);
+        go.GetComponent<MeshRenderer>().sharedMaterial = kit.WallGrid;
+        // quads face -z; turn it so the front looks along +z like the room's boards
+        go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        PrefabUtility.SaveAsPrefabAsset(go, PanelPrefabPath);
+        UnityEngine.Object.DestroyImmediate(go);
     }
 
     private static void Ceiling(Transform root, Kit kit)
