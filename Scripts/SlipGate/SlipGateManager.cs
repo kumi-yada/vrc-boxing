@@ -82,15 +82,15 @@ public class SlipGateManager : UdonSharpBehaviour
     public float chainChance = 0.25f;
     public float chainGap = 0f;
 
-    [Header("Grades (dodge rate 0..1, longest streak, arm dodge quality 0..1)")]
-    public float gradeSRate = 0.95f;
-    public int gradeSStreak = 30;
-    public float gradeSQuality = 0.75f;
-    public float gradeARate = 0.85f;
-    public int gradeAStreak = 15;
-    public float gradeAQuality = 0.55f;
-    public float gradeBRate = 0.7f;
-    public int gradeBStreak = 8;
+    [Header("Score (points per attack; a hit scores 0; run score % = average over every attack)")]
+    public float pointsPerfect = 100f;
+    public float pointsGood = 85f;
+    public float pointsOk = 60f;
+
+    [Header("Grades (score %)")]
+    public float gradeS = 90f;
+    public float gradeA = 75f;
+    public float gradeB = 60f;
 
     [Header("Feedback")]
     public Color textColor = Color.white;
@@ -113,7 +113,7 @@ public class SlipGateManager : UdonSharpBehaviour
     [HideInInspector] public int lastPerfects;
     [HideInInspector] public int lastGoods;
     [HideInInspector] public int lastOks;
-    [HideInInspector] public float lastQuality;
+    [HideInInspector] public float lastScore;
 
     private int state = STATE_IDLE;
 
@@ -497,16 +497,16 @@ public class SlipGateManager : UdonSharpBehaviour
         lastPerfects = perfects;
         lastGoods = goods;
         lastOks = oks;
-        lastQuality = gradedAttacks > 0 ? (perfects * 3f + goods * 2f + oks) / (gradedAttacks * 3f) : 0f;
-        lastGrade = GradeFor(lastDodgeRate, bestStreak, lastQuality);
+        lastScore = gradedAttacks > 0 ? (perfects * pointsPerfect + goods * pointsGood + oks * pointsOk) / gradedAttacks : 0f;
+        lastGrade = GradeFor(lastScore);
         hasResults = true;
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
         if (playArea != null) playArea.NotifyGameOver();
         PlayFeedback(runEndClip, 1f);
         UpdateScoreboard();
-        FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, quality {4:0}%",
-            lastGrade, lastDodges, total, lastBestStreak, lastQuality * 100f));
+        FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, score {4:0}%",
+            lastGrade, lastDodges, total, lastBestStreak, lastScore));
     }
 
     private void AbortRun()
@@ -524,11 +524,11 @@ public class SlipGateManager : UdonSharpBehaviour
         if (dummy != null) dummy.Stop();
     }
 
-    public string GradeFor(float rate, int longestStreak, float quality)
+    public string GradeFor(float score)
     {
-        if (rate >= gradeSRate && longestStreak >= gradeSStreak && quality >= gradeSQuality) return "S";
-        if (rate >= gradeARate && longestStreak >= gradeAStreak && quality >= gradeAQuality) return "A";
-        if (rate >= gradeBRate && longestStreak >= gradeBStreak) return "B";
+        if (score >= gradeS) return "S";
+        if (score >= gradeA) return "A";
+        if (score >= gradeB) return "B";
         return "C";
     }
 
@@ -590,7 +590,7 @@ public class SlipGateManager : UdonSharpBehaviour
             string legend = string.Format("<color=#{0}>SLIP</color>  <color=#{1}>DUCK</color>  <color=#{2}>LEAN BACK</color>",
                 Hex(ATTACK_STRAIGHT), Hex(ATTACK_HOOK), Hex(ATTACK_UPPERCUT));
             string last = hasResults
-                ? string.Format("\nLAST  GRADE {0}  {1}/{2}  BEST STREAK {3}", lastGrade, lastDodges, lastDodges + lastHits, lastBestStreak)
+                ? string.Format("\nLAST  GRADE {0}  SCORE {1:0}%  BEST STREAK {2}", lastGrade, lastScore, lastBestStreak)
                 : "";
             scoreboard.text = legend + "\n" + status + last;
         }
@@ -615,8 +615,8 @@ public class SlipGateManager : UdonSharpBehaviour
         else
         {
             int total = lastDodges + lastHits;
-            scoreboard.text = string.Format("GRADE {0}\nRUN COMPLETE\nDODGE {1}/{2}  ({3:0}%)\nPERFECT {4}  GOOD {5}  OK {6}  QUALITY {7:0}%\nBEST STREAK {8}\n{9}",
-                lastGrade, lastDodges, total, lastDodgeRate * 100f, lastPerfects, lastGoods, lastOks, lastQuality * 100f,
+            scoreboard.text = string.Format("GRADE {0}  SCORE {1:0}%\nRUN COMPLETE\nDODGE {2}/{3}  ({4:0}%)\nPERFECT {5}  GOOD {6}  OK {7}\nBEST STREAK {8}\n{9}",
+                lastGrade, lastScore, lastDodges, total, lastDodgeRate * 100f, lastPerfects, lastGoods, lastOks,
                 lastBestStreak, status);
         }
     }
