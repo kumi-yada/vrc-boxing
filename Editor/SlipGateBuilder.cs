@@ -38,8 +38,7 @@ public static class SlipGateBuilder
         gloveMat.shader = Shader.Find("HomeGym/HoloGlove");
         gloveMat.color = new Color(0.25f, 0.25f, 0.25f);
         EditorUtility.SetDirty(gloveMat);
-        Material zoneMat = FadeMaterial("HeadZone", new Color(0.3f, 0.9f, 1f, 0.06f));
-        SetEmission(zoneMat, new Color(0.03f, 0.1f, 0.12f));
+        Material zoneMat = HoloMaterials.Zone();
 
         AudioClip[] telegraphClips = GenerateBeeps(out AudioClip dodgeClip);
         AudioClip hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/hit.wav");
@@ -279,30 +278,6 @@ public static class SlipGateBuilder
         r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = false;
         return go;
-    }
-
-    private static Material FadeMaterial(string name, Color color)
-    {
-        Material m = LoadOrCreate(name);
-        m.SetFloat("_Mode", 2f);
-        m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        m.SetInt("_ZWrite", 0);
-        m.DisableKeyword("_ALPHATEST_ON");
-        m.EnableKeyword("_ALPHABLEND_ON");
-        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        m.renderQueue = (int)RenderQueue.Transparent;
-        m.color = color;
-        EditorUtility.SetDirty(m);
-        return m;
-    }
-
-    private static void SetEmission(Material m, Color emission)
-    {
-        m.EnableKeyword("_EMISSION");
-        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        m.SetColor("_EmissionColor", emission);
-        EditorUtility.SetDirty(m);
     }
 
     private static Material LoadOrCreate(string name)

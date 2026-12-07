@@ -1,5 +1,4 @@
 #if UNITY_EDITOR
-using System.IO;
 using TMPro;
 using UdonSharp;
 using UdonSharpEditor;
@@ -12,15 +11,13 @@ using UnityEngine.UI;
 // punch zone, the cue player and the marquee; the station's shared START pad (StationModeSelector) starts it.
 public static class ComboStationBuilder
 {
-    private const string MaterialDir = "Assets/Materials/ComboStation";
 
     // the punch zone keeps its original reach, which now puts it on the coach's chest behind its guard
     private const float ZoneDistance = 0.73f;
 
     public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out Renderer[] dummyLook)
     {
-        Directory.CreateDirectory(MaterialDir);
-        Material zoneMat = FadeMaterial("Zone", new Color(0.1f, 0.3f, 0.35f, 0.15f), 1f);
+        Material zoneMat = HoloMaterials.Zone();
 
         GameObject root = new GameObject("Combo");
         root.transform.SetParent(station, false);
@@ -188,40 +185,6 @@ public static class ComboStationBuilder
         r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = false;
         return go;
-    }
-
-    private static Material FadeMaterial(string name, Color color, float emission)
-    {
-        Material m = LoadOrCreate(name);
-        m.SetFloat("_Mode", 2f);
-        m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        m.SetInt("_ZWrite", 0);
-        m.DisableKeyword("_ALPHATEST_ON");
-        m.EnableKeyword("_ALPHABLEND_ON");
-        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        m.renderQueue = (int)RenderQueue.Transparent;
-        m.color = color;
-        SetEmission(m, new Color(color.r, color.g, color.b) * emission);
-        return m;
-    }
-
-    private static void SetEmission(Material m, Color emission)
-    {
-        m.EnableKeyword("_EMISSION");
-        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        m.SetColor("_EmissionColor", emission);
-        EditorUtility.SetDirty(m);
-    }
-
-    private static Material LoadOrCreate(string name)
-    {
-        string path = $"{MaterialDir}/Combo{name}.mat";
-        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (m != null) return m;
-        m = new Material(Shader.Find("Standard"));
-        AssetDatabase.CreateAsset(m, path);
-        return m;
     }
 }
 #endif

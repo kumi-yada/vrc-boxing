@@ -2,6 +2,7 @@
 using System;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 // Materials shared across the holo room, the punch bags and the training station. Parts that only differed by a few
 // tuning values use one material each here, so the scene keeps fewer materials (and batches better).
@@ -62,6 +63,26 @@ public static class HoloMaterials
         Material m = LoadOrCreate("Beam", "HomeGym/HoloBeam");
         m.color = new Color(HoloRoomBuilder.Cyan.r, HoloRoomBuilder.Cyan.g, HoloRoomBuilder.Cyan.b, 0.5f);
         m.SetFloat("_TopFade", 0.25f);
+        return m;
+    }
+
+    // the faint see-through target volumes: the combo mode's punch zone and the slip gate's head zone
+    public static Material Zone()
+    {
+        Material m = LoadOrCreate("Zone", "Standard");
+        Color color = new Color(0.1f, 0.3f, 0.35f, 0.15f);
+        m.SetFloat("_Mode", 2f);
+        m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        m.SetInt("_ZWrite", 0);
+        m.DisableKeyword("_ALPHATEST_ON");
+        m.EnableKeyword("_ALPHABLEND_ON");
+        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        m.color = color;
+        m.EnableKeyword("_EMISSION");
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        m.SetColor("_EmissionColor", new Color(color.r, color.g, color.b));
         return m;
     }
 
