@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 //  - a dark gunmetal shell (floor, walls, ceiling, with colliders) on the old room's 12 x 7.3 x 3.05 m footprint, so
 //    the training station, punch bags and workout area keep their places
 //  - wall panelling split by glowing seams, a chasing light strip along the floor and ceiling edges, holo grid panels
-//    on the long walls and a title board on each long wall
+//    on the long walls and a title board on the north wall
 //  - a holo grid over the whole floor with a scan wave rippling out of the ring
 //  - a hard-light boxing ring in the middle of the room: grid canvas, corner pylons in red / blue / neutral, energy
 //    ropes and a matching light halo in the ceiling. Everything in the ring is light only (no colliders) so players
@@ -39,7 +39,7 @@ public static class HoloRoomBuilder
     public const float Height = 3.05f;
     private const float ShellThickness = 0.2f;
 
-    private const float RingHalf = 1.9f;
+    private const float RingHalf = 1.4f;
     private static readonly float[] RopeHeights = { 0.5f, 0.85f, 1.2f };
     private const float RopeRadius = 0.018f;
     private const float PostHeight = 1.35f;
@@ -129,7 +129,7 @@ public static class HoloRoomBuilder
 
             FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f, 0.5f),
             WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f, 0f),
-            RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(8f, 8f), 4f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f, 0f),
+            RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(6f, 6f), 3f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f, 0f),
             RingEmblem = Shaded("RingEmblem", "HomeGym/HoloProjectorGlow", new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f)),
             Rope = HoloTube("Rope", new Color(0.55f, 0.92f, 1f, 0.75f), 0.3f),
         };
@@ -359,7 +359,7 @@ public static class HoloRoomBuilder
     {
         Transform ring = Group("HoloRing", root).transform;
         FloorQuad("Canvas", ring, new Vector3(0f, 0.004f, 0f), new Vector2(RingHalf * 2f, RingHalf * 2f), kit.RingCanvas);
-        FloorQuad("Emblem", ring, new Vector3(0f, 0.006f, 0f), new Vector2(1.8f, 1.8f), kit.RingEmblem);
+        FloorQuad("Emblem", ring, new Vector3(0f, 0.006f, 0f), new Vector2(RingHalf * 0.95f, RingHalf * 0.95f), kit.RingEmblem);
         Square(ring, "Apron", RingHalf + 0.06f, 0.004f, 0.035f, 0.008f, kit.Apron);
 
         // corners go round the ring: red at north-west, blue diagonally opposite at south-east
@@ -405,11 +405,9 @@ public static class HoloRoomBuilder
     {
         HoloUi.HoloKit kit = HoloUi.LoadKit();
         Transform signs = Group("Signs", root).transform;
-        // canvases face along -z, so the north board looks straight on and the south one is turned around
+        // canvases face along -z, so the board on the north wall looks straight on
         Sign(kit, signs, "NorthSign", new Vector3(0f, 2.05f, HalfZ - 0.06f), Quaternion.identity,
             "HOLO BOXING", "STRIKE  ·  SLIP  ·  REPEAT", "RING.SYS ONLINE");
-        Sign(kit, signs, "SouthSign", new Vector3(0f, 2.05f, -HalfZ + 0.06f), Quaternion.Euler(0f, 180f, 0f),
-            "TRAINING LAB", "HANDS UP  ·  CHIN DOWN", "COACH.AI READY");
     }
 
     private static void Sign(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
