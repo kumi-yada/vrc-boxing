@@ -126,8 +126,8 @@ public static class HoloRoomBuilder
             FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f),
             WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f),
             RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(4f, 4f), 2f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f),
-            RingEmblem = Shaded("RingEmblem", "HomeGym/HoloProjectorGlow", new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f)),
-            Rope = HoloTube("Rope", new Color(0.55f, 0.92f, 1f, 0.75f), 0.3f),
+            RingEmblem = HoloMaterials.FloorGlow(),
+            Rope = HoloMaterials.Rope(),
         };
         Color[] corners = { CornerRed, CornerNeutral, CornerBlue, CornerNeutral };
         // both neutral corners share one material pair
@@ -193,13 +193,6 @@ public static class HoloRoomBuilder
         Material m = LoadOrCreate(name, "HomeGym/HoloRope");
         m.SetColor("_Color", color);
         m.SetFloat("_Core", core);
-        return m;
-    }
-
-    private static Material Shaded(string name, string shader, Color color)
-    {
-        Material m = LoadOrCreate(name, shader);
-        m.color = color;
         return m;
     }
 

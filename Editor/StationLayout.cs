@@ -165,10 +165,8 @@ public static class StationLayout
         Directory.CreateDirectory(ProjectorDir);
         Material housing = HoloMaterials.Metal();
         Material lens = HoloMaterials.Trim();
-        Material beam = ProjectorMaterial("Beam", "HomeGym/HoloBeam");
-        beam.color = new Color(HoloColor.r, HoloColor.g, HoloColor.b, 0.5f);
-        Material glow = ProjectorMaterial("FloorGlow", "HomeGym/HoloProjectorGlow");
-        glow.color = new Color(HoloColor.r, HoloColor.g, HoloColor.b, 0.6f);
+        Material beam = HoloMaterials.Beam();
+        Material glow = HoloMaterials.FloorGlow();
 
         GameObject root = new GameObject("HoloProjector");
         root.transform.SetParent(parent, false);
@@ -206,20 +204,6 @@ public static class StationLayout
         r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
         r.receiveShadows = castShadows;
         return go;
-    }
-
-    private static Material ProjectorMaterial(string name, string shader)
-    {
-        string path = $"{ProjectorDir}/Projector{name}.mat";
-        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (m == null)
-        {
-            m = new Material(Shader.Find(shader));
-            AssetDatabase.CreateAsset(m, path);
-        }
-        m.shader = Shader.Find(shader);
-        EditorUtility.SetDirty(m);
-        return m;
     }
 
     // open truncated cone, uv.y 0 at the emitter and 1 at the top as HoloBeam expects

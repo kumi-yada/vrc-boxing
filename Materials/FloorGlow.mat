@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: ProjectorBeam
-  m_Shader: {fileID: 4800000, guid: 90e0eb699e5e8304e9d38d17a5efae2f, type: 3}
+  m_Name: FloorGlow
+  m_Shader: {fileID: 4800000, guid: 84862449480c2d31da93453a3fb19e60, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,10 +25,9 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Rays: 28
-    - _ScanDensity: 9
-    - _ScanSpeed: 0.6
-    - _TopFade: 0.35
+    - _RingRadius: 0.42
+    - _Segments: 12
+    - _SpinRate: 0.08
     m_Colors:
     - _Color: {r: 0.2, g: 0.85, b: 1, a: 0.5}
   m_BuildTextureStacks: []

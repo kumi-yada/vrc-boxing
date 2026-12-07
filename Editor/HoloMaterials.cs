@@ -37,6 +37,34 @@ public static class HoloMaterials
         return m;
     }
 
+    // the energy strands: the ring's ropes and the punch bags' ceiling tethers
+    public static Material Rope()
+    {
+        Material m = LoadOrCreate("Rope", "HomeGym/HoloRope");
+        m.SetColor("_Color", new Color(0.55f, 0.92f, 1f, 0.75f));
+        m.SetFloat("_Core", 0.3f);
+        m.SetFloat("_DashCount", 6f);
+        m.SetFloat("_DashSpeed", 0.4f);
+        return m;
+    }
+
+    // the soft light pool on the floor: under the dummy projector and the bag emitters, and the ring's emblem
+    public static Material FloorGlow()
+    {
+        Material m = LoadOrCreate("FloorGlow", "HomeGym/HoloProjectorGlow");
+        m.color = new Color(HoloRoomBuilder.Cyan.r, HoloRoomBuilder.Cyan.g, HoloRoomBuilder.Cyan.b, 0.5f);
+        return m;
+    }
+
+    // the light cone thrown up by the dummy projector and the bag emitters
+    public static Material Beam()
+    {
+        Material m = LoadOrCreate("Beam", "HomeGym/HoloBeam");
+        m.color = new Color(HoloRoomBuilder.Cyan.r, HoloRoomBuilder.Cyan.g, HoloRoomBuilder.Cyan.b, 0.5f);
+        m.SetFloat("_TopFade", 0.25f);
+        return m;
+    }
+
     private static Material LoadOrCreate(string name, string shaderName)
     {
         Shader shader = Shader.Find(shaderName);
