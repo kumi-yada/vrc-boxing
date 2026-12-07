@@ -137,7 +137,6 @@ public static class ComboStationBuilder
     {
         AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/小パンチ.mp3");
         AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
-        AudioClip endGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合終了のゴング.mp3");
         cues.source = audio;
         cues.clips = new AudioClip[ComboCuePlayer.CUE_COUNT];
         cues.pitches = new float[ComboCuePlayer.CUE_COUNT];
@@ -147,9 +146,8 @@ public static class ComboStationBuilder
         // the start/end gongs (done, run complete, restart) are played by StationPlayArea; the cues keep only their event hook
         SetCue(cues, ComboCuePlayer.CUE_ANNOUNCE, hit, 2.0f, 0.35f);
         SetCue(cues, ComboCuePlayer.CUE_STEP_LIT, hit, 2.6f, 0.15f);
-        SetCue(cues, ComboCuePlayer.CUE_PERFECT, hit, 1.25f, 1f);
-        SetCue(cues, ComboCuePlayer.CUE_GOOD, hit, 0.95f, 0.8f);
-        SetCue(cues, ComboCuePlayer.CUE_MISS, endGong, 0.6f, 0.7f);
+        // perfect and good make no sound of their own: the punch itself plays the hit sound
+        SetCue(cues, ComboCuePlayer.CUE_MISS, AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/ビープ音3.mp3"), 1f, 0.7f);
         SetCue(cues, ComboCuePlayer.CUE_COMBO_LANDED, startGong, 1.2f, 0.8f);
         SetCue(cues, ComboCuePlayer.CUE_GUARD_READY, hit, 3f, 0.12f);
         SetCue(cues, ComboCuePlayer.CUE_VR_ONLY, hit, 0.5f, 0.5f);
