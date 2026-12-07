@@ -13,7 +13,8 @@ using VRC.SDKBase;
 // upright) and is locked for the round; each attack waits for the head to return
 // to it, and a dodge must leave it the way the telegraph asks. telegraphColors /
 // telegraphClips here are the single source of the telegraph language and are
-// pushed to the dummy in Start.
+// pushed to the dummy in Start. With constantPace on, the run is one timed
+// session at a fixed telegraph window and gap instead of ramping rounds.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class SlipGateManager : UdonSharpBehaviour
 {
@@ -84,6 +85,16 @@ public class SlipGateManager : UdonSharpBehaviour
     public int chainFromRound = 2;
     public float[] chainChanceByRound = { 0f, 0.35f, 0.55f };
     public float chainGap = 0f;
+
+    [Header("Constant pace (one timed session, no rounds, no speed ramp; overrides Run rounds, windows and chains)")]
+    public bool constantPace = false;
+    public float sessionDuration = 120f;
+    [Tooltip("Telegraph window (s) for every attack; never below WINDOW_FLOOR.")]
+    public float constantWindow = 0.8f;
+    [Tooltip("Pause (s) after each attack lands before the next one.")]
+    public float constantGap = 0.8f;
+    [Tooltip("Chance 0..1 that an attack is a straight -> hook chain.")]
+    public float constantChainChance = 0.25f;
 
     [Header("Grades (dodge rate 0..1, longest streak, clean rounds, arm dodge quality 0..1)")]
     public float gradeSRate = 0.95f;
@@ -258,11 +269,11 @@ public class SlipGateManager : UdonSharpBehaviour
     {
         if (dummy == null) { nextAttackAt = now + 1f; return; }
         float p = RunProgress(now);
-        float window = WindowAt(p);
+        float window = CurrentWindowAt(now);
         bool rear = Random.value < 0.5f;
         float lastHit;
 
-        if (round >= chainFromRound && Random.value < ChainChance())
+        if ((constantPace || round >= chainFromRound) && Random.value < ChainChance())
         {
             dummy.Schedule(0, ATTACK_STRAIGHT, rear, now, now + window);
             float t2 = now + window + Mathf.Max(chainGap, 0f);
@@ -278,7 +289,7 @@ public class SlipGateManager : UdonSharpBehaviour
             NoteType(type);
         }
         currentWindow = window;
-        nextAttackAt = lastHit + Mathf.Lerp(gapStart, gapEnd, p);
+        nextAttackAt = lastHit + (constantPace ? Mathf.Max(constantGap, 0f) : Mathf.Lerp(gapStart, gapEnd, p));
     }
 
     private void HoldForCenter()
@@ -375,15 +386,33 @@ public class SlipGateManager : UdonSharpBehaviour
 
     private float ChainChance()
     {
+        if (constantPace) return Mathf.Clamp01(constantChainChance);
         if (chainChanceByRound == null || chainChanceByRound.Length == 0) return 0f;
         int i = Mathf.Clamp(round - 1, 0, chainChanceByRound.Length - 1);
         return chainChanceByRound[i];
     }
 
+    private int RoundCount()
+    {
+        return constantPace ? 1 : Mathf.Max(roundCount, 1);
+    }
+
+    private float RoundDuration()
+    {
+        return constantPace ? sessionDuration : roundDuration;
+    }
+
+    private float CurrentWindowAt(float now)
+    {
+        if (constantPace) return Mathf.Max(constantWindow, WINDOW_FLOOR);
+        return WindowAt(RunProgress(now));
+    }
+
     private float RunProgress(float now)
     {
-        int rounds = Mathf.Max(roundCount, 1);
-        float inRound = roundDuration > 0f ? Mathf.Clamp01((now - roundStartedAt) / roundDuration) : 1f;
+        int rounds = RoundCount();
+        float duration = RoundDuration();
+        float inRound = duration > 0f ? Mathf.Clamp01((now - roundStartedAt) / duration) : 1f;
         return Mathf.Clamp01((round - 1 + inRound) / rounds);
     }
 
@@ -508,7 +537,7 @@ public class SlipGateManager : UdonSharpBehaviour
         gradedAttacks = 0;
         lastType = -1;
         sameTypeRun = 0;
-        currentWindow = windowStart;
+        currentWindow = constantPace ? Mathf.Max(constantWindow, WINDOW_FLOOR) : windowStart;
         resumeRound = false;
         lastCall = "";
         flashUntil = 0f;
@@ -530,17 +559,17 @@ public class SlipGateManager : UdonSharpBehaviour
         if (resumeRound)
         {
             resumeRound = false;
-            roundStartedAt = now - (roundDuration - roundRemaining);
+            roundStartedAt = now - (RoundDuration() - roundRemaining);
             roundEndsAt = now + roundRemaining;
         }
         else
         {
             roundHits = 0;
             roundStartedAt = now;
-            roundEndsAt = now + roundDuration;
+            roundEndsAt = now + RoundDuration();
         }
         nextAttackAt = now + firstAttackDelay;
-        currentWindow = WindowAt(RunProgress(now));
+        currentWindow = CurrentWindowAt(now);
         PlayFeedback(roundStartClip, 0.8f);
         UpdateScoreboard();
     }
@@ -549,7 +578,7 @@ public class SlipGateManager : UdonSharpBehaviour
     {
         if (roundHits == 0) cleanRounds++;
         roundsCompleted = round;
-        if (round >= roundCount)
+        if (round >= RoundCount())
         {
             FinishRun(true);
             return;
@@ -601,8 +630,11 @@ public class SlipGateManager : UdonSharpBehaviour
 
     public string GradeFor(float rate, int longestStreak, int clean, float quality)
     {
-        if (rate >= gradeSRate && longestStreak >= gradeSStreak && clean >= gradeSClean && quality >= gradeSQuality) return "S";
-        if (rate >= gradeARate && longestStreak >= gradeAStreak && clean >= gradeAClean && quality >= gradeAQuality) return "A";
+        // clean rounds only grade a round-based run
+        bool cleanS = constantPace || clean >= gradeSClean;
+        bool cleanA = constantPace || clean >= gradeAClean;
+        if (rate >= gradeSRate && longestStreak >= gradeSStreak && cleanS && quality >= gradeSQuality) return "S";
+        if (rate >= gradeARate && longestStreak >= gradeAStreak && cleanA && quality >= gradeAQuality) return "A";
         if (rate >= gradeBRate && longestStreak >= gradeBStreak) return "B";
         return "C";
     }
@@ -678,29 +710,35 @@ public class SlipGateManager : UdonSharpBehaviour
         }
         else if (state == STATE_PAUSED)
         {
-            scoreboard.text = string.Format("ROUND {0}/{1}\nHEARTS {2}\nDODGE {3}  HIT {4}  BEST {5}\n{6}",
-                round, roundCount, HeartBar(), dodges, hits, bestStreak, status);
+            scoreboard.text = string.Format("{0}\nHEARTS {1}\nDODGE {2}  HIT {3}  BEST {4}\n{5}",
+                RoundLabel(), HeartBar(), dodges, hits, bestStreak, status);
         }
         else if (state == STATE_READY)
         {
             string getSet = waitingForUpright ? "STAND UP STRAIGHT" : string.Format("GET SET {0:0.0}", Mathf.Max(0f, readyEndsAt - Time.time));
-            scoreboard.text = string.Format("ROUND {0}/{1}\n{2}\nHEARTS {3}\nDODGE {4}  HIT {5}  BEST {6}",
-                round, roundCount, getSet, HeartBar(), dodges, hits, bestStreak);
+            scoreboard.text = string.Format("{0}\n{1}\nHEARTS {2}\nDODGE {3}  HIT {4}  BEST {5}",
+                RoundLabel(), getSet, HeartBar(), dodges, hits, bestStreak);
         }
         else if (state == STATE_ROUND)
         {
             float left = Mathf.Max(0f, roundEndsAt - Time.time);
-            scoreboard.text = string.Format("ROUND {0}/{1}   {2}:{3:00}\nHEARTS {4}\nDODGE {5}  HIT {6}  STREAK {7}  BEST {8}\nWINDOW {9:0.00}s\n{10}",
-                round, roundCount, Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f), HeartBar(),
+            scoreboard.text = string.Format("{0}   {1}:{2:00}\nHEARTS {3}\nDODGE {4}  HIT {5}  STREAK {6}  BEST {7}\nWINDOW {8:0.00}s\n{9}",
+                RoundLabel(), Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f), HeartBar(),
                 dodges, hits, streak, bestStreak, currentWindow, waitingForCenter ? "BACK TO CENTER" : lastCall);
         }
         else
         {
             int total = lastDodges + lastHits;
-            string outcome = lastCompleted ? "RUN COMPLETE" : string.Format("DOWN IN ROUND {0}", round);
-            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nPERFECT {5}  GOOD {6}  OK {7}  QUALITY {8:0}%\nBEST STREAK {9}  CLEAN ROUNDS {10}\n{11}",
+            string outcome = lastCompleted ? "RUN COMPLETE" : (constantPace ? "DOWN" : string.Format("DOWN IN ROUND {0}", round));
+            string clean = constantPace ? "" : string.Format("  CLEAN ROUNDS {0}", lastCleanRounds);
+            scoreboard.text = string.Format("GRADE {0}\n{1}\nDODGE {2}/{3}  ({4:0}%)\nPERFECT {5}  GOOD {6}  OK {7}  QUALITY {8:0}%\nBEST STREAK {9}{10}\n{11}",
                 lastGrade, outcome, lastDodges, total, lastDodgeRate * 100f, lastPerfects, lastGoods, lastOks, lastQuality * 100f,
-                lastBestStreak, lastCleanRounds, status);
+                lastBestStreak, clean, status);
         }
+    }
+
+    private string RoundLabel()
+    {
+        return constantPace ? "SESSION" : string.Format("ROUND {0}/{1}", round, RoundCount());
     }
 }
