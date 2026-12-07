@@ -141,16 +141,11 @@ public static class ComboStationBuilder
         cues.clips = new AudioClip[ComboCuePlayer.CUE_COUNT];
         cues.pitches = new float[ComboCuePlayer.CUE_COUNT];
         cues.volumes = new float[ComboCuePlayer.CUE_COUNT];
-        SetCue(cues, ComboCuePlayer.CUE_CALIBRATE_START, hit, 1.6f, 0.4f);
         SetCue(cues, ComboCuePlayer.CUE_CALIBRATE_RETRY, hit, 0.7f, 0.5f);
-        // the start/end gongs (done, run complete, restart) are played by StationPlayArea; the cues keep only their event hook
-        SetCue(cues, ComboCuePlayer.CUE_ANNOUNCE, hit, 2.0f, 0.35f);
-        SetCue(cues, ComboCuePlayer.CUE_STEP_LIT, hit, 2.6f, 0.15f);
-        // perfect and good make no sound of their own: the punch itself plays the hit sound
+        // only miss and combo-landed make a sound here. The start/end gongs and the calibration loop belong to StationPlayArea,
+        // and the hit sound comes from the punch itself, so the other cues keep just their event hook
         SetCue(cues, ComboCuePlayer.CUE_MISS, AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/ビープ音3.mp3"), 1f, 0.7f);
         SetCue(cues, ComboCuePlayer.CUE_COMBO_LANDED, startGong, 1.2f, 0.8f);
-        SetCue(cues, ComboCuePlayer.CUE_GUARD_READY, hit, 3f, 0.12f);
-        SetCue(cues, ComboCuePlayer.CUE_VR_ONLY, hit, 0.5f, 0.5f);
     }
 
     private static void SetCue(ComboCuePlayer cues, int id, AudioClip clip, float pitch, float volume)
