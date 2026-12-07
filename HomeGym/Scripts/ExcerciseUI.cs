@@ -8,9 +8,11 @@ using VRC.Udon.Common;
 
 /// <summary>
 /// Holographic menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
-/// Holding the right stick down opens a large panel of push buttons in front of the player, turned to
+/// Holding the right stick down, or holding both fists together in front of the body with the palms facing
+/// forward and pulling them apart, opens a large panel of push buttons in front of the player, turned to
 /// face the head, which then stays fixed in the world where it opened. It can be opened anywhere.
 /// Either hand's index fingertip presses the pads, and the VRChat UI pointer can click them too.
+/// Bringing both fists back together the same way (or the stick hold) closes it.
 /// Looking away from the deck tucks it away until it is looked at again.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
@@ -32,6 +34,21 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float holdToToggleSeconds = 0.5f;
     [Range(0.1f, 1f)]
     [SerializeField] private float stickDownThreshold = 0.7f;
+
+    [Header("Fist Gesture")]
+    [Tooltip("Wrists closer than this count as fists held together.")]
+    [SerializeField] private float fistsTogetherDistance = 0.2f;
+    [Tooltip("Wrists further apart than this count as fists pulled apart.")]
+    [SerializeField] private float fistsApartDistance = 0.45f;
+    [Tooltip("Seconds allowed to go from together to apart (or back) for it to count.")]
+    [SerializeField] private float fistGestureWindow = 1f;
+    [Tooltip("Minimum cosine between each palm and the view direction.")]
+    [Range(0f, 1f)]
+    [SerializeField] private float palmForwardDot = 0.5f;
+    [Tooltip("Minimum distance of each hand in front of the head.")]
+    [SerializeField] private float fistsMinReach = 0.15f;
+    [Tooltip("A hand counts as a fist when its middle fingertip is closer to the wrist than this times its knuckle.")]
+    [SerializeField] private float fistCurlRatio = 1.15f;
 
     [Header("Hold Indicator")]
     [SerializeField] private GameObject holdIndicator;
@@ -97,6 +114,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _stickDown;
     private float _holdTimer;
     private bool _holdConsumed;
+
+    private bool _leftGrip;
+    private bool _rightGrip;
+    private bool _fistPose;
+    private bool _fistLatched;
+    private float _fistsTogetherTime = -100f;
+    private float _fistsApartTime = -100f;
 
     private int _tab = TAB_TRAIN;
     private string[] _exerciseGroups;
@@ -205,6 +229,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (!Networking.IsOwner(gameObject)) return;
         UpdateHoldGesture();
+        UpdateFistGesture();
 
         if (!_menuOpen || tracker == null) return;
 
@@ -347,7 +372,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     // Called by a pad's UI Button when the VRChat pointer clicks it.
     public void PointerPress(MenuPad pad)
     {
-        if (!Networking.IsOwner(gameObject) || !_interactive || pad == null) return;
+        // Squeezing both fists for the close gesture can pull the trigger while the pointer is over a pad.
+        if (!Networking.IsOwner(gameObject) || !_interactive || pad == null || _fistPose) return;
         pad.Flash();
         OnPadPressed(pad, false, false);
     }
@@ -421,6 +447,111 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (_menuOpen) CloseMenu();
         else OpenMenu();
+    }
+
+    // ── Menu Gesture (fists together, palms forward, pull apart / push together) ──
+
+    public override void InputGrab(bool value, UdonInputEventArgs args)
+    {
+        if (!Networking.IsOwner(gameObject)) return;
+        if (args.handType == HandType.LEFT) _leftGrip = value;
+        else _rightGrip = value;
+    }
+
+    // Records when the fists were last seen together and last seen apart; going from one to the other within
+    // the window toggles the menu: together → apart opens it, apart → together closes it.
+    private void UpdateFistGesture()
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        _fistPose = Utilities.IsValid(player) && player.IsUserInVR() && IsFistPose(player);
+        if (!_fistPose)
+        {
+            _fistLatched = false;
+            _fistsTogetherTime = -100f;
+            _fistsApartTime = -100f;
+            return;
+        }
+        // After a toggle the fists have to open (or leave the pose) before the gesture can fire again.
+        if (_fistLatched) return;
+
+        float now = Time.time;
+        float gap = Vector3.Distance(
+            player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position,
+            player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position);
+        if (gap < fistsTogetherDistance)
+        {
+            if (_menuOpen && now - _fistsApartTime <= fistGestureWindow)
+            {
+                FireFistGesture(player);
+                return;
+            }
+            if (now - _fistsTogetherTime > fistGestureWindow) PulseBothHands(player, 0.04f, 0.3f);
+            _fistsTogetherTime = now;
+        }
+        else if (gap > fistsApartDistance)
+        {
+            if (!_menuOpen && now - _fistsTogetherTime <= fistGestureWindow)
+            {
+                FireFistGesture(player);
+                return;
+            }
+            _fistsApartTime = now;
+        }
+    }
+
+    private void FireFistGesture(VRCPlayerApi player)
+    {
+        _fistLatched = true;
+        _fistsTogetherTime = -100f;
+        _fistsApartTime = -100f;
+        ToggleMenu();
+        PulseBothHands(player, 0.15f, 0.6f);
+    }
+
+    private bool IsFistPose(VRCPlayerApi player)
+    {
+        VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+        Vector3 forward = head.rotation * Vector3.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) return false;
+        forward.Normalize();
+        return IsForwardFist(player, false, _leftGrip, head.position, forward)
+               && IsForwardFist(player, true, _rightGrip, head.position, forward);
+    }
+
+    private bool IsForwardFist(VRCPlayerApi player, bool right, bool grip, Vector3 headPos, Vector3 forward)
+    {
+        Vector3 wrist = player.GetTrackingData(right
+            ? VRCPlayerApi.TrackingDataType.RightHand
+            : VRCPlayerApi.TrackingDataType.LeftHand).position;
+        if (Vector3.Dot(wrist - headPos, forward) < fistsMinReach) return false;
+
+        Vector3 hand = player.GetBonePosition(right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
+        Vector3 index = player.GetBonePosition(right ? HumanBodyBones.RightIndexProximal : HumanBodyBones.LeftIndexProximal);
+        Vector3 middle = player.GetBonePosition(right ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal);
+        Vector3 little = player.GetBonePosition(right ? HumanBodyBones.RightLittleProximal : HumanBodyBones.LeftLittleProximal);
+        Vector3 tip = player.GetBonePosition(right ? HumanBodyBones.RightMiddleDistal : HumanBodyBones.LeftMiddleDistal);
+        bool hasFingers = hand != Vector3.zero && index != Vector3.zero && middle != Vector3.zero
+                          && little != Vector3.zero && tip != Vector3.zero;
+
+        // Without finger bones only the grip button can say it is a fist, and the palm can't be checked.
+        if (!hasFingers) return grip;
+
+        bool curled = (tip - hand).sqrMagnitude < (middle - hand).sqrMagnitude * fistCurlRatio * fistCurlRatio;
+        if (!grip && !curled) return false;
+
+        // Palm normal from the knuckle line: fingers run along hand→middle, index→little runs across the knuckles.
+        Vector3 along = middle - hand;
+        Vector3 across = index - little;
+        Vector3 palm = right ? Vector3.Cross(along, across) : Vector3.Cross(across, along);
+        if (palm.sqrMagnitude < 0.0000001f) return false;
+        return Vector3.Dot(palm.normalized, forward) >= palmForwardDot;
+    }
+
+    private void PulseBothHands(VRCPlayerApi player, float duration, float amplitude)
+    {
+        player.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, duration, amplitude, 150f);
+        player.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, duration, amplitude, 150f);
     }
 
     private void UpdateHoldIndicator()
