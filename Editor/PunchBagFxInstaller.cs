@@ -8,7 +8,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Adds the speed-scaled hit SFX/VFX rig (HitFx child + PunchBagFx) to the punch
+// Adds the speed-scaled, holo-coloured hit SFX/VFX rig (HitFx child + PunchBagFx) to the punch
 // bag prefab and hooks it to the bag's PunchTarget. Rerunnable: an existing HitFx
 // child is reconfigured, not duplicated.
 //
@@ -62,11 +62,12 @@ public static class PunchBagFxInstaller
     {
         ConfigureSoftDotImport();
         Material ringMat = ParticleMaterial("ImpactRing", "Legacy Shaders/Particles/Additive",
-            AssetDatabase.LoadAssetAtPath<Texture2D>(RingTexturePath), new Color(1f, 0.9f, 0.75f, 0.5f));
-        Material dustMat = ParticleMaterial("ImpactDust", "Legacy Shaders/Particles/Alpha Blended",
-            AssetDatabase.LoadAssetAtPath<Texture2D>(SoftDotPath), new Color(0.5f, 0.5f, 0.5f, 0.5f));
+            AssetDatabase.LoadAssetAtPath<Texture2D>(RingTexturePath), new Color(0.35f, 0.9f, 1f, 0.5f));
+        // the bags are hard light, so a hit sheds glowing motes rather than dust
+        Material dustMat = ParticleMaterial("ImpactDust", "Legacy Shaders/Particles/Additive",
+            AssetDatabase.LoadAssetAtPath<Texture2D>(SoftDotPath), new Color(0.25f, 0.75f, 1f, 0.5f));
         Material sparkMat = ParticleMaterial("ImpactSpark", "Legacy Shaders/Particles/Additive",
-            AssetDatabase.LoadAssetAtPath<Texture2D>(SoftDotPath), new Color(1f, 0.85f, 0.6f, 0.5f));
+            AssetDatabase.LoadAssetAtPath<Texture2D>(SoftDotPath), new Color(0.6f, 0.95f, 1f, 0.5f));
 
         GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
         try
@@ -216,7 +217,7 @@ public static class PunchBagFxInstaller
         main.startSpeed = 0f;
         main.startSize = 0.3f;
         main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.startColor = new Color(1f, 0.95f, 0.85f, 0.9f);
+        main.startColor = new Color(0.8f, 0.97f, 1f, 0.9f);
         main.gravityModifier = 0f;
         main.maxParticles = 16;
 
@@ -244,8 +245,8 @@ public static class PunchBagFxInstaller
         main.startSpeed = ScalableRange(0.4f);
         main.startSize = ScalableRange(0.6f);
         main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.startColor = new Color(0.92f, 0.88f, 0.8f, 0.55f);
-        main.gravityModifier = 0.25f;
+        main.startColor = new Color(0.7f, 0.95f, 1f, 0.6f);
+        main.gravityModifier = 0f;
         main.maxParticles = 200;
 
         ParticleSystem.ShapeModule shape = ps.shape;
@@ -278,7 +279,7 @@ public static class PunchBagFxInstaller
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.28f);
         main.startSpeed = ScalableRange(0.6f);
         main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.022f);
-        main.startColor = new Color(1f, 0.92f, 0.75f, 1f);
+        main.startColor = new Color(0.85f, 0.98f, 1f, 1f);
         main.gravityModifier = 1f;
         main.maxParticles = 100;
 

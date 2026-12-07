@@ -17,7 +17,7 @@ using UnityEngine.Rendering;
 //    ropes and a matching light halo in the ceiling. Everything in the ring is light only (no colliders) so players
 //    walk straight through it.
 // Places one instance in the world scene, switches off the old room model (the punch bags under Room stay), and
-// cools the scene lighting so the emissive trim reads.
+// cools the scene lighting so the emissive trim reads. Also restyles the punch bags (PunchBagHoloInstaller).
 // Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
 //
 // Headless:
@@ -36,7 +36,7 @@ public static class HoloRoomBuilder
     // interior, matching the old room's colliders
     private const float HalfX = 6f;
     private const float HalfZ = 3.65f;
-    private const float Height = 3.05f;
+    public const float Height = 3.05f;
     private const float ShellThickness = 0.2f;
 
     private const float RingHalf = 1.9f;
@@ -103,6 +103,9 @@ public static class HoloRoomBuilder
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+        // the punch bags hang in this room, so they are restyled with it
+        PunchBagFxInstaller.Install();
+        PunchBagHoloInstaller.Install();
         PlaceInScene();
     }
 
