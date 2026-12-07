@@ -11,6 +11,8 @@ public static class StationPlayAreaInstaller
     private const string MaterialPath = "Assets/Materials/StationPlayArea.mat";
 
     public static readonly Vector2 AreaSize = new Vector2(1.2f, 1.2f);
+    // height of the square above the floor; the projector is set above it so the two do not intersect
+    public const float SquareHeight = 0.03f;
 
     public static StationPlayArea Install(Transform stationRoot)
     {
@@ -50,7 +52,7 @@ public static class StationPlayAreaInstaller
             floorT = floor.transform;
             floorT.SetParent(areaT, false);
         }
-        floorT.localPosition = new Vector3(0f, 0.03f, 0f);
+        floorT.localPosition = new Vector3(0f, SquareHeight, 0f);
         floorT.localRotation = Quaternion.Euler(90f, 0f, 0f);
         floorT.localScale = new Vector3(AreaSize.x, AreaSize.y, 1f);
         Renderer floorRenderer = floorT.GetComponent<Renderer>();

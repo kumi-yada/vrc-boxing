@@ -75,7 +75,11 @@ public static class StationLayout
     public static void HoloProjector(Transform stationRoot)
     {
         DummyModel.StationPlacement(out float scale, out _, out Vector3 rootPos);
-        Projector(stationRoot, stationRoot.TransformPoint(rootPos), scale);
+        // the projector base sits a gap above the square instead of passing through it
+        const float gapAboveSquare = 0.02f;
+        Vector3 floor = rootPos;
+        floor.y = StationPlayAreaInstaller.SquareHeight + gapAboveSquare;
+        Projector(stationRoot, stationRoot.TransformPoint(floor), scale);
     }
 
     public static Renderer[] HoloDummy(GameObject model)
