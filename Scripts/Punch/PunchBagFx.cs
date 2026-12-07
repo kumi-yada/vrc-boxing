@@ -2,7 +2,7 @@ using UdonSharp;
 using UnityEngine;
 
 // Hit feedback for a punch bag: a thump and an impact burst at the contact point,
-// both scaled by how fast the punch landed. Wired as the bag PunchTarget's
+// both scaled by how fast the punch landed, and a ripple across the bag's holo shell. Wired as the bag PunchTarget's
 // hitEventReceiver. Local only, since the detector only sees the local player's fists.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class PunchBagFx : UdonSharpBehaviour
@@ -36,6 +36,10 @@ public class PunchBagFx : UdonSharpBehaviour
     public float sparkThreshold = 0.55f; // normalized power above which sparks fly
     public int maxSparks = 14;
 
+    [Header("Holo shell")]
+    public Renderer bagRenderer;      // drawn with HomeGym/HoloBag, which ripples out from the hit
+    private MaterialPropertyBlock hitBlock;
+
     public void OnPunchTargetHit()
     {
         if (punchTarget == null) return;
@@ -55,6 +59,19 @@ public class PunchBagFx : UdonSharpBehaviour
 
         PlaySound(power);
         PlayParticles(power);
+        RippleShell(point, power);
+    }
+
+    private void RippleShell(Vector3 point, float power)
+    {
+        if (bagRenderer == null) return;
+        if (hitBlock == null) hitBlock = new MaterialPropertyBlock();
+        bagRenderer.GetPropertyBlock(hitBlock);
+        // HoloBag compares against _Time.y, which counts from level load
+        hitBlock.SetFloat("_HitTime", Time.timeSinceLevelLoad);
+        hitBlock.SetVector("_HitPoint", point);
+        hitBlock.SetFloat("_HitPower", power);
+        bagRenderer.SetPropertyBlock(hitBlock);
     }
 
     private void PlaySound(float power)
