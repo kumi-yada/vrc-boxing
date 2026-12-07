@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 // Builds the Reaction mode of the training station (TrainingStationBuilder): the idle sparring dummy with its
-// hit spots, the START button and the scoreboard.
+// hit spots, the START pad and the scoreboard.
 public static class ReactionStationBuilder
 {
     private const string MaterialDir = "Assets/Materials/ReactionStation";
@@ -35,7 +35,7 @@ public static class ReactionStationBuilder
         public float BoneScale;
     }
 
-    public static ReactionStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea)
+    public static ReactionStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out GameObject startPadGo, out Renderer[] dummyLook)
     {
         Directory.CreateDirectory(MaterialDir);
         Material markerMat = LoadOrCreate("HitMarker", "HomeGym/HitMarker");
@@ -72,8 +72,12 @@ public static class ReactionStationBuilder
 
         manager.pads = spots.Select(s => BuildTarget(modelGo.transform, s, manager, markerMat)).ToArray();
 
-        GameObject startGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.Cyan, out Image fill, out Image frame);
+        dummyLook = StationLayout.DummyLook(dummy.transform);
+
+        GameObject startGo = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.Cyan, out Image fill, out Image frame);
         PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startGo);
+        StationLayout.Bounce(startGo, startPunch);
+        startPadGo = startGo;
         ReactionStationPad startPad = UdonSharpUndo.AddComponent<ReactionStationPad>(startGo);
         startPad.isStartPad = true;
         startPad.manager = manager;

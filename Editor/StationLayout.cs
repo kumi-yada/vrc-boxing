@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using TMPro;
+using UdonSharpEditor;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -21,17 +22,27 @@ public static class StationLayout
     public const float BoardScale = 0.0045f;
     public const float BoardBodySize = 14f;
 
-    public static readonly Vector3 StartButtonPosition = new Vector3(0.85f, 1.2f, 0.45f);
-    public static readonly Vector2 StartButtonSize = new Vector2(100f, 44f);
-    public const float StartButtonScale = 0.003f;
+    // While no game is running the dummy is hidden and punch pads stand where it does, their faces on the dummy's
+    // face plane so they sit at the same straight-punch reach: the mode pads in a row at head height and the
+    // bigger START pad under them at body height.
+    public const float ModePadDiameter = 0.2f;
+    public const float ModePadSpacing = 0.3f;
+    public const float ModePadHeight = StationPlayArea.PLAY_EYE_HEIGHT - 0.1f;
+    public const float StartPadDiameter = 0.28f;
+    public const float StartPadHeight = 1.15f;
+    // the head bone sits about a head's depth behind the face
+    private const float FaceInFrontOfHeadBone = 0.1f;
+    private const float PadDepth = 0.12f;
 
-    // a column mirroring the START button on the player's left, spaced so a punch can't clip the neighbour
-    public static readonly Vector3 ModeButtonTop = new Vector3(-0.85f, 1.45f, 0.45f);
-    public const float ModeButtonSpacing = 0.25f;
+    public static readonly Color StartPadLeather = new Color(0.62f, 0.12f, 0.1f);
+    public static readonly Color ModePadLeather = new Color(0.1f, 0.2f, 0.45f);
+    private static readonly Color StrikeLeather = new Color(0.05f, 0.05f, 0.06f);
 
     private const string HoloMaterialPath = "Assets/Materials/StationHolo.mat";
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
+    private const string PadDir = "Assets/Materials/StationPads";
+    private const string LeatherPath = "Assets/Materials/Leather.mat";
     private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
     private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
@@ -231,17 +242,127 @@ public static class StationLayout
         return HoloUi.Board(kit, parent, name, BoardPosition, BoardRotation, BoardSize, BoardScale, title, footer, BoardBodySize, out body);
     }
 
-    public static GameObject StartButton(HoloUi.HoloKit kit, Transform parent, string name, Color accent, out Image fill, out Image frame)
+    public static GameObject StartPad(HoloUi.HoloKit kit, Transform parent, string name, Color accent, out Image fill, out Image frame)
     {
-        return HoloUi.PunchButton(kit, parent, name, StartButtonPosition, HoloUi.Facing(StartButtonPosition, Vector3.zero),
-            StartButtonSize, StartButtonScale, "START", accent, out fill, out frame);
+        Vector3 position = new Vector3(0f, StartPadHeight, PadFaceZ());
+        return PunchPad(kit, parent, name, position, StartPadDiameter, "START", PadMaterial("StartLeather", StartPadLeather), accent, out fill, out frame);
     }
 
-    public static GameObject ModeButton(HoloUi.HoloKit kit, Transform parent, int index, string label, out Image fill, out Image frame)
+    public static GameObject ModePad(HoloUi.HoloKit kit, Transform parent, int index, int count, string label, out Image fill, out Image frame)
     {
-        Vector3 position = ModeButtonTop + Vector3.down * (ModeButtonSpacing * index);
-        return HoloUi.PunchButton(kit, parent, "Mode" + label, position, HoloUi.Facing(position, Vector3.zero),
-            StartButtonSize, StartButtonScale, label, HoloUi.Cyan, out fill, out frame);
+        Vector3 position = new Vector3((index - (count - 1) * 0.5f) * ModePadSpacing, ModePadHeight, PadFaceZ());
+        return PunchPad(kit, parent, "Mode" + label, position, ModePadDiameter, label, PadMaterial("ModeLeather", ModePadLeather), HoloUi.Cyan, out fill, out frame);
+    }
+
+    // z of the pads' faces: on the dummy's face, so a pad is exactly as far away as the dummy it stands in for
+    public static float PadFaceZ()
+    {
+        return DummyModel.StationHeadPosition().z - FaceInFrontOfHeadBone;
+    }
+
+    // A leather focus mitt facing the player at the station origin: the plain root carries the trigger collider and
+    // scripts, the "Pad" child (cushion, strike disc, glow ring, label, halo) is what PunchPadBounce knocks back.
+    // fill is the halo glowing around the rim, frame the ring on the strike disc; both are tinted for state.
+    public static GameObject PunchPad(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, float diameter,
+        string label, Material cushion, Color accent, out Image fill, out Image frame)
+    {
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.localPosition = position;
+        root.transform.localRotation = HoloUi.Facing(position, Vector3.zero);
+
+        // deep enough that a fast fist can't pass through between two physics frames
+        BoxCollider box = root.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(diameter, diameter, 0.16f);
+        box.center = new Vector3(0f, 0f, 0.04f);
+
+        GameObject visual = new GameObject("Pad");
+        visual.transform.SetParent(root.transform, false);
+
+        // a flattened ball for the padded cushion, its front at z = 0, with a flat strike disc pressed into the dome
+        const float strikeRatio = 0.62f;
+        const float strikeFront = -0.01f;
+        float domeAtStrikeEdge = PadDepth * 0.5f * (1f - Mathf.Sqrt(1f - strikeRatio * strikeRatio));
+        float strikeBack = domeAtStrikeEdge + 0.006f;
+        PadPart(PrimitiveType.Sphere, "Cushion", visual.transform, new Vector3(0f, 0f, PadDepth * 0.5f),
+            new Vector3(diameter, diameter, PadDepth), cushion);
+        GameObject strike = PadPart(PrimitiveType.Cylinder, "Strike", visual.transform, new Vector3(0f, 0f, (strikeFront + strikeBack) * 0.5f),
+            new Vector3(diameter * strikeRatio, (strikeBack - strikeFront) * 0.5f, diameter * strikeRatio), PadMaterial("StrikeLeather", StrikeLeather));
+        strike.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+        float mm = diameter / HoloUi.Mm;
+        RectTransform face = HoloUi.NewWorldCanvas("Face", visual.transform, new Vector2(mm, mm), new Vector2(0.5f, 0.5f), HoloUi.Mm);
+        face.localPosition = new Vector3(0f, 0f, strikeFront - 0.0015f);
+
+        fill = HoloUi.AddImage(HoloUi.Place(HoloUi.NewUi("Halo", face), 0f, mm * 0.5f, mm * 1.45f, mm * 1.45f), kit.Glow,
+            new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.45f));
+        fill.sprite = kit.Disc;
+        // behind the cushion, so only the glow spilling past its rim shows
+        Vector3 haloPos = fill.rectTransform.localPosition;
+        fill.rectTransform.localPosition = new Vector3(haloPos.x, haloPos.y, (PadDepth + 0.005f - face.localPosition.z) / HoloUi.Mm);
+
+        frame = HoloUi.AddImage(HoloUi.Place(HoloUi.NewUi("Ring", face), 0f, mm * 0.5f, mm * 0.7f, mm * 0.7f), kit.Glow, HoloUi.WithAlpha(accent, 0.7f));
+        frame.sprite = kit.Ring;
+
+        TextMeshProUGUI text = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Label", face), 0f, mm * 0.5f, mm * 0.5f, mm * 0.2f),
+            mm * 0.14f, HoloUi.TextColor, TextAlignmentOptions.Center);
+        text.text = label;
+        text.fontStyle = FontStyles.Bold;
+        text.characterSpacing = 4f;
+        return root;
+    }
+
+    // after the caller has put its PunchTarget on the pad: make the pad give under that target's hits
+    public static void Bounce(GameObject pad, PunchTarget punch)
+    {
+        PunchPadBounce bounce = UdonSharpUndo.AddComponent<PunchPadBounce>(pad);
+        bounce.punch = punch;
+        bounce.visual = pad.transform.Find("Pad");
+    }
+
+    // what gets hidden while the pads stand in for the dummy; the reaction hit markers are left to their own script
+    public static Renderer[] DummyLook(Transform dummy)
+    {
+        return dummy.GetComponentsInChildren<Renderer>(true).Where(r => r.name != "Marker").ToArray();
+    }
+
+    private static GameObject PadPart(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localScale = scale;
+        Renderer r = go.GetComponent<Renderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = ShadowCastingMode.On;
+        return go;
+    }
+
+    // the gym's leather texture, tinted
+    private static Material PadMaterial(string name, Color color)
+    {
+        Directory.CreateDirectory(PadDir);
+        string path = $"{PadDir}/Pad{name}.mat";
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Standard"));
+            AssetDatabase.CreateAsset(m, path);
+        }
+        Material leather = AssetDatabase.LoadAssetAtPath<Material>(LeatherPath);
+        if (leather != null)
+        {
+            m.shader = leather.shader;
+            m.CopyPropertiesFromMaterial(leather);
+            m.shaderKeywords = leather.shaderKeywords;
+        }
+        m.color = color;
+        m.SetFloat("_Glossiness", 0.45f);
+        EditorUtility.SetDirty(m);
+        return m;
     }
 }
 #endif

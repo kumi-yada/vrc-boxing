@@ -79,6 +79,24 @@ public static class DummyModel
         }
     }
 
+    // the dummy's head bone in station space, in its idle guard at the station placement
+    public static Vector3 StationHeadPosition()
+    {
+        StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
+        GameObject probe = Probe();
+        try
+        {
+            probe.transform.localScale = Vector3.one * scale;
+            LoadClip(IdleClip).SampleAnimation(probe, 0f);
+            probe.transform.SetPositionAndRotation(rootPos, yaw);
+            return FindBone(probe.transform, Head).position;
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(probe);
+        }
+    }
+
     // contact = the frame the punching hand is farthest from the hips, i.e. full extension
     public static float ContactTime(GameObject probe, AnimationClip clip, Transform hand, Transform hips)
     {

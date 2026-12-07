@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 // Builds the Combo Cutter mode of the training station (TrainingStationBuilder): the frozen holo coach with its
-// punch zone, the START button, the cue player and the marquee.
+// punch zone, the START pad, the cue player and the marquee.
 public static class ComboStationBuilder
 {
     private const string MaterialDir = "Assets/Materials/ComboStation";
@@ -17,7 +17,7 @@ public static class ComboStationBuilder
     // the punch zone keeps its original reach, which now puts it on the coach's chest behind its guard
     private const float ZoneDistance = 0.73f;
 
-    public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea)
+    public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out GameObject startPadGo, out Renderer[] dummyLook)
     {
         Directory.CreateDirectory(MaterialDir);
         Material zoneMat = FadeMaterial("Zone", new Color(0.1f, 0.3f, 0.35f, 0.15f), 1f);
@@ -52,10 +52,15 @@ public static class ComboStationBuilder
         GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(-coachPos.x, StationPlayArea.PUNCH_HEIGHT, ZoneDistance - coachPos.z), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
         ComboStationTarget zone = PunchableTarget(zoneGo, manager);
 
-        GameObject padGo = StationLayout.StartButton(kit, root.transform, "RestartPad", HoloUi.Cyan, out Image padFill, out Image padFrame);
+        dummyLook = StationLayout.DummyLook(coachGo.transform);
+
+        GameObject padGo = StationLayout.StartPad(kit, root.transform, "RestartPad", HoloUi.Cyan, out Image padFill, out Image padFrame);
         ComboStationTarget pad = PunchableTarget(padGo, manager);
+        StationLayout.Bounce(padGo, pad.punchTarget);
+        startPadGo = padGo;
         pad.isRestartPad = true;
-        pad.squashAmount = 0.1f;
+        // PunchPadBounce gives the pad its hit feel
+        pad.squashAmount = 0f;
         pad.tintFill = padFill;
         pad.tintFrame = padFrame;
         pad.darkColor = HoloUi.WithAlpha(HoloUi.Cyan, 0.2f);
@@ -138,6 +143,7 @@ public static class ComboStationBuilder
         PunchTarget punch = UdonSharpUndo.AddComponent<PunchTarget>(go);
         ComboStationTarget target = UdonSharpUndo.AddComponent<ComboStationTarget>(go);
         target.manager = manager;
+        target.punchTarget = punch;
         punch.hitEventReceiver = target;
         punch.hitEventName = "OnTargetHit";
         return target;

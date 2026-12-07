@@ -30,7 +30,7 @@ public static class HoloUi
     {
         public TMP_FontAsset Font;
         public Material Text, Panel, Glow;
-        public Sprite Fill, Frame, Grid, Ring, Beam;
+        public Sprite Fill, Frame, Grid, Ring, Beam, Disc;
     }
 
     public static HoloKit LoadKit()
@@ -48,6 +48,7 @@ public static class HoloUi
             Grid = GetSprite("HoloGrid", 32, GridAlpha, Vector4.zero, true),
             Ring = GetSprite("HoloRing", 256, RingAlpha, Vector4.zero, false),
             Beam = GetSprite("HoloBeam", 64, BeamAlpha, Vector4.zero, false),
+            Disc = GetSprite("HoloDisc", 128, DiscAlpha, Vector4.zero, false),
         };
     }
 
@@ -86,40 +87,6 @@ public static class HoloUi
         body = AddLabel(kit, Inset(NewUi("Body", board), 12f, bottom, 12f, top), bodySize, TextColor, TextAlignmentOptions.Center);
         body.richText = true;
         return board;
-    }
-
-    // A punchable holo button in hand-menu units: the plain root carries the trigger collider and scripts, the canvas face sits on it.
-    public static GameObject PunchButton(HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
-        Vector2 size, float metersPerUnit, string text, Color accent, out Image fill, out Image frame)
-    {
-        GameObject root = new GameObject(name);
-        root.transform.SetParent(parent, false);
-        root.transform.localPosition = position;
-        root.transform.localRotation = rotation;
-
-        // deep enough that a fast fist can't pass through between two physics frames
-        BoxCollider box = root.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.size = new Vector3(size.x * metersPerUnit, size.y * metersPerUnit, 0.16f);
-        box.center = new Vector3(0f, 0f, 0.04f);
-
-        RectTransform face = NewWorldCanvas("Face", root.transform, size, new Vector2(0.5f, 0.5f), metersPerUnit);
-        fill = AddSliced(Stretch(NewUi("Fill", face)), kit.Panel, kit.Fill, new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.45f), PadSliceScale);
-        frame = AddSliced(Stretch(NewUi("Frame", face)), kit.Glow, kit.Frame, WithAlpha(accent, 0.7f), PadSliceScale);
-
-        RectTransform tick = NewUi("Tick", face);
-        tick.anchorMin = new Vector2(0f, 0.25f);
-        tick.anchorMax = new Vector2(0f, 0.75f);
-        tick.pivot = new Vector2(0f, 0.5f);
-        tick.anchoredPosition = new Vector2(3f, 0f);
-        tick.sizeDelta = new Vector2(1.5f, 0f);
-        AddImage(tick, kit.Glow, WithAlpha(accent, 0.9f));
-
-        TextMeshProUGUI label = AddLabel(kit, Inset(NewUi("Label", face), 6f, 2f, 4f, 2f), size.y * 0.45f, TextColor, TextAlignmentOptions.Center);
-        label.text = text;
-        label.fontStyle = FontStyles.Bold;
-        label.characterSpacing = 4f;
-        return root;
     }
 
     // Rotation that turns a canvas at `position` to face a player standing at `viewer` (canvases face along -z).
@@ -379,6 +346,14 @@ public static class HoloUi
         bool minorTick = Mathf.Min(minor, 6f - minor) < 0.6f && r > 0.89f && r < 0.95f;
         float ticks = majorTick ? 1f : minorTick ? 0.55f : 0f;
         return Mathf.Max(Mathf.Max(ring, inner), ticks);
+    }
+
+    // Solid out to two thirds of the radius, then a soft falloff to the edge.
+    private static float DiscAlpha(float x, float y)
+    {
+        float r = new Vector2(x - 64f, y - 64f).magnitude / 64f;
+        float k = Mathf.Clamp01((1f - r) / 0.35f);
+        return k * k * (3f - 2f * k);
     }
 
     // Brightest at the wrist (bottom), fading toward the panel.

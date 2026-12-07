@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 
 // Builds the Slip Gate (dodge) mode of the training station (TrainingStationBuilder): the animated sparring dummy
 // (Assets/Models/dummy_target.fbx) with its animator controller and telegraph gloves, the head zone, the placeholder
-// telegraph beeps (Assets/Sounds/SlipGate), the START button and the scoreboard.
+// telegraph beeps (Assets/Sounds/SlipGate), the START pad and the scoreboard.
 public static class SlipGateBuilder
 {
     private const string MaterialDir = "Assets/Materials/SlipGate";
@@ -30,7 +30,7 @@ public static class SlipGateBuilder
     private const float DefaultHeadY = StationPlayArea.PLAY_EYE_HEIGHT;
     private const int SampleRate = 44100;
 
-    public static SlipGateManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea)
+    public static SlipGateManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out GameObject startPadGo, out Renderer[] dummyLook)
     {
         Directory.CreateDirectory(MaterialDir);
         Material gloveMat = LoadOrCreate("Glove");
@@ -60,8 +60,12 @@ public static class SlipGateBuilder
 
         SlipGateDummy dummy = BuildDummy(root.transform, dummyModel, controller, idleClip, punchClips, gloveMat);
 
-        GameObject padGo = StationLayout.StartButton(kit, root.transform, "StartPad", HoloUi.GoColor, out _, out _);
+        dummyLook = StationLayout.DummyLook(dummy.transform);
+
+        GameObject padGo = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out _, out _);
         PunchTarget pad = UdonSharpUndo.AddComponent<PunchTarget>(padGo);
+        StationLayout.Bounce(padGo, pad);
+        startPadGo = padGo;
         pad.hitEventReceiver = manager;
         pad.hitEventName = "OnStartPadHit";
 

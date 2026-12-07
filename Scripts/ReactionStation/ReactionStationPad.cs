@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using VRC.SDKBase;
 
-// One hit spot on the Reaction Station's sparring dummy (or its START button):
+// One hit spot on the Reaction Station's sparring dummy (or its START pad):
 // owns the lit/dark state and lit-at timestamp, shows the where-to-hit marker
 // while lit (turned to face the player, burst on a scored hit), and routes
 // PunchTarget hit events to the manager.

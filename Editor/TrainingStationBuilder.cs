@@ -11,7 +11,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Generates the training station prefab (Assets/Scenes/TrainingStation.prefab): one stance mat, play area and holo
-// projector shared by the Reaction, Combo and Slip Gate modes, plus the mode buttons that pick which one is live.
+// projector shared by the Reaction, Combo and Slip Gate modes, plus the mode pads that pick which one is live. The mode
+// pads and the live mode's START pad stand in the dummy's place until a game starts.
 // Places one instance in the world scene where the three separate stations used to stand, removing them.
 // Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
 //
@@ -31,7 +32,7 @@ public static class TrainingStationBuilder
 
     private static readonly Type[] ProgramTypes =
     {
-        typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget),
+        typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget), typeof(PunchPadBounce),
         typeof(ReactionStationManager), typeof(ReactionStationPad),
         typeof(ComboStationManager), typeof(ComboStationTarget), typeof(ComboHoloCoach), typeof(ComboMarquee), typeof(ComboCuePlayer),
         typeof(SlipGateManager), typeof(SlipGateDummy),
@@ -91,23 +92,26 @@ public static class TrainingStationBuilder
             StationPlayArea area = StationPlayAreaInstaller.Install(root.transform);
             HoloUi.HoloKit kit = HoloUi.LoadKit();
 
+            var startPads = new GameObject[3];
+            var dummyLooks = new Renderer[3][];
             UdonSharpBehaviour[] managers =
             {
-                ReactionStationBuilder.BuildMode(root.transform, kit, area),
-                ComboStationBuilder.BuildMode(root.transform, kit, area),
-                SlipGateBuilder.BuildMode(root.transform, kit, area),
+                ReactionStationBuilder.BuildMode(root.transform, kit, area, out startPads[0], out dummyLooks[0]),
+                ComboStationBuilder.BuildMode(root.transform, kit, area, out startPads[1], out dummyLooks[1]),
+                SlipGateBuilder.BuildMode(root.transform, kit, area, out startPads[2], out dummyLooks[2]),
             };
 
-            GameObject select = new GameObject("ModeSelect");
-            select.transform.SetParent(root.transform, false);
+            GameObject menu = new GameObject("ModeSelect");
+            menu.transform.SetParent(root.transform, false);
             int n = managers.Length;
             selector.modeButtons = new PunchTarget[n];
             selector.buttonFills = new Image[n];
             selector.buttonFrames = new Image[n];
             for (int i = 0; i < n; i++)
             {
-                GameObject button = StationLayout.ModeButton(kit, select.transform, i, ModeLabels[i], out Image fill, out Image frame);
-                PunchTarget punch = UdonSharpUndo.AddComponent<PunchTarget>(button);
+                GameObject pad = StationLayout.ModePad(kit, menu.transform, i, n, ModeLabels[i], out Image fill, out Image frame);
+                PunchTarget punch = UdonSharpUndo.AddComponent<PunchTarget>(pad);
+                StationLayout.Bounce(pad, punch);
                 punch.hitEventReceiver = selector;
                 punch.hitEventName = "OnModeButton" + i;
                 selector.modeButtons[i] = punch;
@@ -115,6 +119,9 @@ public static class TrainingStationBuilder
                 selector.buttonFrames[i] = frame;
             }
 
+            selector.menu = menu;
+            selector.startPads = startPads;
+            selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();
             selector.playArea = area;
             selector.modeManagers = managers;
             selector.modeRoots = managers.Select(m => m.gameObject).ToArray();

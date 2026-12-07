@@ -2,9 +2,11 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// One training station, several games: punching a mode button swaps which game's dummy, START button and board are
-// live and hands the shared StationPlayArea to that game's manager. A game that is calibrating or playing keeps the
-// station; a paused one is dropped when another mode is picked. Fully local.
+// One training station, several games. Until a game is started (and while one is paused) the dummy is hidden and
+// punch pads stand in its place: one per mode plus the live mode's START pad. Punching a mode pad swaps which game's
+// START pad and board are live and hands the shared StationPlayArea to that game's manager. Once START is punched
+// the pads go away and the dummy comes back for the game. A paused game is dropped when another mode is picked.
+// Fully local.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationModeSelector : UdonSharpBehaviour
 {
@@ -12,33 +14,39 @@ public class StationModeSelector : UdonSharpBehaviour
     public StationPlayArea playArea;
     public GameObject[] modeRoots;
     public UdonSharpBehaviour[] modeManagers;
+    public GameObject[] startPads;
     public PunchTarget[] modeButtons;
     public Image[] buttonFills;
     public Image[] buttonFrames;
 
+    [Header("Stage (what stands in front of the player)")]
+    [Tooltip("Shown only while no game is running: the mode pads.")]
+    public GameObject menu;
+    [Tooltip("Every mode's dummy renderers, hidden while the menu is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
+    public Renderer[] dummyRenderers;
+
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
 
-    [Header("Button tint")]
+    [Header("Pad tint")]
     public Color selectedColor = new Color(0.3f, 1f, 0.65f, 0.9f);
     public Color availableColor = new Color(0.3f, 0.9f, 1f, 0.5f);
-    public Color lockedColor = new Color(0.3f, 0.9f, 1f, 0.1f);
 
     private int current = -1;
-    private bool locked;
+    private bool menuUp;
 
     void Start()
     {
-        locked = !CanSwitch();
+        menuUp = CanSwitch();
         Activate(Mathf.Clamp(defaultMode, 0, modeRoots.Length - 1));
     }
 
     void Update()
     {
-        bool nowLocked = !CanSwitch();
-        if (nowLocked == locked) return;
-        locked = nowLocked;
-        Paint();
+        bool want = CanSwitch();
+        if (want == menuUp) return;
+        menuUp = want;
+        ApplyStage();
     }
 
     public void OnModeButton0() { Pick(0); }
@@ -64,7 +72,20 @@ public class StationModeSelector : UdonSharpBehaviour
         for (int i = 0; i < modeRoots.Length; i++)
             if (modeRoots[i] != null) modeRoots[i].SetActive(i == current);
         if (playArea != null) playArea.station = modeManagers[current];
+        ApplyStage();
         Paint();
+    }
+
+    // menu and START pad while idle or paused, the dummy while calibrating or playing
+    private void ApplyStage()
+    {
+        if (menu != null) menu.SetActive(menuUp);
+        if (startPads != null)
+            for (int i = 0; i < startPads.Length; i++)
+                if (startPads[i] != null) startPads[i].SetActive(menuUp);
+        if (dummyRenderers != null)
+            for (int i = 0; i < dummyRenderers.Length; i++)
+                if (dummyRenderers[i] != null) dummyRenderers[i].enabled = !menuUp;
     }
 
     private bool CanSwitch()
@@ -78,7 +99,7 @@ public class StationModeSelector : UdonSharpBehaviour
     {
         for (int i = 0; i < modeButtons.Length; i++)
         {
-            Color c = i == current ? selectedColor : locked ? lockedColor : availableColor;
+            Color c = i == current ? selectedColor : availableColor;
             if (buttonFills != null && i < buttonFills.Length && buttonFills[i] != null)
                 buttonFills[i].color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, Mathf.Lerp(0.3f, 0.7f, c.a));
             if (buttonFrames != null && i < buttonFrames.Length && buttonFrames[i] != null)
