@@ -38,7 +38,7 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0, g: 0, b: 0, a: 1}
+  m_IndirectSpecularColor: {r: 0.004727072, g: 0.026386691, b: 0.03812392, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -2568,12 +2568,6 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 30626669}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &1010795480 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 3325942625635328364, guid: 9ec719662a13920449442e43b241a63c,
-    type: 3}
-  m_PrefabInstance: {fileID: 30626669}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1023545300 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8409027148925653000, guid: 9ec719662a13920449442e43b241a63c,
@@ -3489,10 +3483,20 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 871520648265718380, guid: 0c376a1b5789f89c3a4814f7fbef9238,
+        type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
+      objectReference: {fileID: 0}
     - target: {fileID: 2230046391627937940, guid: 0c376a1b5789f89c3a4814f7fbef9238,
         type: 3}
       propertyPath: m_Name
       value: HoloRoom
+      objectReference: {fileID: 0}
+    - target: {fileID: 8730564828240309684, guid: 0c376a1b5789f89c3a4814f7fbef9238,
+        type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3716,7 +3720,7 @@ Transform:
   m_GameObject: {fileID: 3480278762663670689}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: -3.018}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4361,7 +4365,7 @@ MonoBehaviour:
     ID: 116
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
-  - gameObject: {fileID: 1010795480}
+  - gameObject: {fileID: 0}
     ID: 117
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
