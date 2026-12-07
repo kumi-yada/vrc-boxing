@@ -52,6 +52,25 @@ public static class HoloUi
         };
     }
 
+    // The same kit drawn on top of everything, for head-locked HUDs that must stay visible through walls,
+    // the floor (push-ups, planks) and the player's own avatar. Shares the kit's font and sprites.
+    public static HoloKit OverlayKit(HoloKit kit)
+    {
+        return new HoloKit
+        {
+            Font = kit.Font,
+            Text = GetHoloTextMaterial(kit.Font, true),
+            Panel = GetHoloMaterial("HoloPanelOverlay", false, true),
+            Glow = GetHoloMaterial("HoloGlowOverlay", true, true),
+            Fill = kit.Fill,
+            Frame = kit.Frame,
+            Grid = kit.Grid,
+            Ring = kit.Ring,
+            Beam = kit.Beam,
+            Disc = kit.Disc,
+        };
+    }
+
     // A free-standing station display laid out in hand-menu units (the hand menu is 240x220) and scaled up as a whole,
     // so frames, corners and dividers keep the hand menu's proportions at any size.
     public static RectTransform Board(HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
@@ -229,7 +248,7 @@ public static class HoloUi
         return color;
     }
 
-    private static Material GetHoloMaterial(string name, bool additive)
+    private static Material GetHoloMaterial(string name, bool additive, bool overlay = false)
     {
         Shader shader = Shader.Find("HomeGym/HoloUI");
         if (shader == null) throw new Exception("Missing shader HomeGym/HoloUI");
@@ -237,15 +256,17 @@ public static class HoloUi
         material.shader = shader;
         material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         material.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+        material.SetFloat("_ZTest", (float)(overlay ? UnityEngine.Rendering.CompareFunction.Always : UnityEngine.Rendering.CompareFunction.LessEqual));
+        material.renderQueue = overlay ? (int)UnityEngine.Rendering.RenderQueue.Overlay : -1;
         EditorUtility.SetDirty(material);
         return material;
     }
 
-    private static Material GetHoloTextMaterial(TMP_FontAsset font)
+    private static Material GetHoloTextMaterial(TMP_FontAsset font, bool overlay = false)
     {
-        Shader shader = Shader.Find("TextMeshPro/Distance Field");
+        Shader shader = Shader.Find(overlay ? "TextMeshPro/Distance Field Overlay" : "TextMeshPro/Distance Field");
         if (shader == null) throw new Exception("Missing TMP distance field shader");
-        Material material = LoadOrCreateMaterial("HoloText", () => new Material(font.material));
+        Material material = LoadOrCreateMaterial(overlay ? "HoloTextOverlay" : "HoloText", () => new Material(font.material));
         material.shader = shader;
         material.SetTexture("_MainTex", font.material.GetTexture("_MainTex"));
         material.EnableKeyword("GLOW_ON");

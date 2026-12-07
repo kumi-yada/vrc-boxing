@@ -12,6 +12,8 @@ Shader "HomeGym/HoloUI"
         _Flicker ("Flicker", Range(0, 1)) = 0.05
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 5
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 10
+        // LessEqual like a normal world canvas; head-locked HUDs set Always so they draw over the room.
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 4
 
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -44,7 +46,7 @@ Shader "HomeGym/HoloUI"
         Cull Off
         Lighting Off
         ZWrite Off
-        ZTest [unity_GUIZTestMode]
+        ZTest [_ZTest]
         Blend [_SrcBlend] [_DstBlend]
         ColorMask [_ColorMask]
 
