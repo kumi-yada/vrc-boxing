@@ -39,7 +39,7 @@ public static class HoloRoomBuilder
     public const float Height = 3.05f;
     private const float ShellThickness = 0.2f;
 
-    private const float RingHalf = 1.25f;
+    private const float RingHalf = 0.75f;
     // pulled toward the north wall, under the HOLO BOXING board
     private static readonly Vector3 RingCentre = new Vector3(0f, 0f, 1.7f);
     private static readonly float[] RopeHeights = { 0.35f, 0.6f, 0.85f };
@@ -131,7 +131,7 @@ public static class HoloRoomBuilder
 
             FloorGrid = Grid("FloorGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.45f), new Vector2(HalfX * 4f, HalfZ * 4f), 4f, 0.025f, 0.22f, 0.003f, 0.6f, 0.04f, 0.15f, 0.5f),
             WallGrid = Grid("WallGrid", new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), new Vector2(6f, 10f), 5f, 0.03f, 0.18f, 0.012f, 0.8f, 0.08f, 0.5f, 0f),
-            RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(6f, 6f), 3f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f, 0f),
+            RingCanvas = Grid("RingCanvas", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), new Vector2(4f, 4f), 2f, 0.03f, 0.3f, 0.006f, 1.4f, 0.1f, 0.45f, 0f),
             RingEmblem = Shaded("RingEmblem", "HomeGym/HoloProjectorGlow", new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f)),
             Rope = HoloTube("Rope", new Color(0.55f, 0.92f, 1f, 0.75f), 0.3f),
         };
@@ -426,7 +426,7 @@ public static class HoloRoomBuilder
             "HOLO BOXING", "STRIKE  ·  SLIP  ·  REPEAT", "RING.SYS ONLINE");
         // the ring isn't playable yet: a notice stands in the middle of it, facing the room
         Sign(kit, signs, "RingNotice", RingCentre + new Vector3(0f, 1.45f, 0f), Quaternion.identity,
-            "NOTICE", "<color=#FFB347>WORK IN PROGRESS</color>", "RING.SYS OFFLINE", new Vector2(200f, 75f), 0.008f);
+            "NOTICE", "<color=#FFB347>WORK IN PROGRESS</color>", "RING.SYS OFFLINE", new Vector2(200f, 75f), 0.006f);
     }
 
     private static void Sign(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
