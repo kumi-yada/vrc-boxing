@@ -13,6 +13,7 @@ using VRC.Udon.Common;
 /// face the head, which then stays fixed in the world where it opened. It can be opened anywhere.
 /// Either hand's index fingertip presses the pads, and the VRChat UI pointer can click them too.
 /// Bringing both fists back together the same way (or the stick hold) closes it.
+/// On desktop the B key opens and closes it, a little further away, and the mouse clicks the pads.
 /// Looking away from the deck tucks it away until it is looked at again.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
@@ -34,6 +35,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float holdToToggleSeconds = 0.5f;
     [Range(0.1f, 1f)]
     [SerializeField] private float stickDownThreshold = 0.7f;
+
+    [Header("Desktop")]
+    [SerializeField] private KeyCode desktopToggleKey = KeyCode.B;
 
     [Header("Fist Gesture")]
     [Tooltip("Wrists closer than this count as fists held together.")]
@@ -66,6 +70,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float menuDistance = 0.45f;
     [Tooltip("How far below eye level the panel centre opens.")]
     [SerializeField] private float menuDrop = 0.12f;
+    [Tooltip("Desktop has no arms to reach with, so the panel opens further away to fit the screen.")]
+    [SerializeField] private float desktopMenuDistance = 0.8f;
+    [SerializeField] private float desktopMenuDrop = 0.05f;
     [Tooltip("The deck stays where it was opened; it closes once the head moves this far away from it.")]
     [SerializeField] private float autoCloseDistance = 1.5f;
     [SerializeField] private float unfoldSeconds = 0.22f;
@@ -230,6 +237,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (!Networking.IsOwner(gameObject)) return;
         UpdateHoldGesture();
         UpdateFistGesture();
+        UpdateDesktopKey();
 
         if (!_menuOpen || tracker == null) return;
 
@@ -287,7 +295,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (forward.sqrMagnitude < 0.0001f) return false;
         forward.Normalize();
 
-        Vector3 anchor = head.position + forward * menuDistance + Vector3.down * menuDrop;
+        bool vr = Networking.LocalPlayer.IsUserInVR();
+        Vector3 anchor = head.position + forward * (vr ? menuDistance : desktopMenuDistance)
+                         + Vector3.down * (vr ? menuDrop : desktopMenuDrop);
         _anchorRot = Quaternion.LookRotation(anchor - head.position, Vector3.up);
         _anchorPos = anchor;
         return true;
@@ -341,6 +351,16 @@ public class ExcerciseUI : UdonSharpBehaviour
             }
         }
         if (!interactive) return;
+
+        // Desktop avatars' hands don't follow the player's intent, so only the mouse presses pads there.
+        if (!Networking.LocalPlayer.IsUserInVR())
+        {
+            for (int i = 0; i < _pads.Length; i++)
+            {
+                if (_pads[i] != null && _pads[i].gameObject.activeInHierarchy) _pads[i].Idle(dt);
+            }
+            return;
+        }
 
         MenuPad pressed = null;
         for (int i = 0; i < _pads.Length; i++)
@@ -447,6 +467,16 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (_menuOpen) CloseMenu();
         else OpenMenu();
+    }
+
+    // ── Desktop key ──────────────────────────────────────────────────
+
+    private void UpdateDesktopKey()
+    {
+        if (!Input.GetKeyDown(desktopToggleKey)) return;
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (!Utilities.IsValid(player) || player.IsUserInVR()) return;
+        ToggleMenu();
     }
 
     // ── Menu Gesture (fists together, palms forward, pull apart / push together) ──
