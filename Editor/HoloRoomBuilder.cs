@@ -41,7 +41,7 @@ public static class HoloRoomBuilder
 
     private const float RingHalf = 0.75f;
     // pulled toward the north wall, under the HOLO BOXING board
-    private static readonly Vector3 RingCentre = new Vector3(0f, 0f, 1.7f);
+    private static readonly Vector3 RingCentre = new Vector3(0f, 0f, 2.6f);
     private static readonly float[] RopeHeights = { 0.35f, 0.6f, 0.85f };
     private const float RopeRadius = 0.018f;
     private const float PostHeight = 0.95f;
@@ -425,8 +425,8 @@ public static class HoloRoomBuilder
         Sign(kit, signs, "NorthSign", new Vector3(0f, 2.05f, HalfZ - 0.06f), Quaternion.identity,
             "HOLO BOXING", "STRIKE  ·  SLIP  ·  REPEAT", "RING.SYS ONLINE");
         // the ring isn't playable yet: a notice stands in the middle of it, facing the room
-        Sign(kit, signs, "RingNotice", RingCentre + new Vector3(0f, 1.45f, 0f), Quaternion.identity,
-            "NOTICE", "<color=#FFB347>WORK IN PROGRESS</color>", "RING.SYS OFFLINE", new Vector2(200f, 75f), 0.006f);
+        Sign(kit, signs, "RingNotice", RingCentre + new Vector3(0f, 1.25f, 0f), Quaternion.identity,
+            null, "<color=#FFB347>WORK IN PROGRESS</color>", null, new Vector2(170f, 36f), 0.005f);
     }
 
     private static void Sign(HoloUi.HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
