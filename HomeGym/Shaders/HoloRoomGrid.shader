@@ -19,6 +19,7 @@ Shader "HomeGym/HoloRoomGrid"
         _WaveSpacing ("Wave Spacing (m)", Float) = 6
         _WaveAlpha ("Wave Strength", Range(0, 1)) = 0
         _EdgeFade ("Fade Toward Edges (uv)", Range(0, 0.5)) = 0
+        _Gain ("Gain (scales _Color alpha)", Float) = 1
     }
 
     SubShader
@@ -75,6 +76,7 @@ Shader "HomeGym/HoloRoomGrid"
             float _WaveSpacing;
             float _WaveAlpha;
             float _EdgeFade;
+            float _Gain;
 
             v2f vert(appdata v)
             {
@@ -120,7 +122,7 @@ Shader "HomeGym/HoloRoomGrid"
 
                 float fade = _EdgeFade > 0.0 ? smoothstep(0.0, _EdgeFade, edgeDist) : 1.0;
                 float alpha = (grid * (1.0 + scan * 3.0 + wave * 4.0) + scan * 0.15 + wave * 0.3) * fade + frame;
-                return fixed4(_Color.rgb, saturate(alpha * _Color.a));
+                return fixed4(_Color.rgb, saturate(alpha * _Color.a * _Gain));
             }
             ENDCG
         }

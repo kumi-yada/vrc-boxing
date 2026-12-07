@@ -35,22 +35,30 @@ public static class StationPlayAreaInstaller
         audio.maxDistance = 10f;
         audio.rolloffMode = AudioRolloffMode.Linear;
 
+        // a flat holo grid square; StationPlayArea tints it per state through the material colour
         Transform floorT = areaT.Find("Floor");
+        if (floorT != null && floorT.GetComponent<MeshFilter>().sharedMesh.name != "Quad")
+        {
+            UnityEngine.Object.DestroyImmediate(floorT.gameObject);
+            floorT = null;
+        }
         if (floorT == null)
         {
-            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Quad);
             floor.name = "Floor";
             UnityEngine.Object.DestroyImmediate(floor.GetComponent<Collider>());
             floorT = floor.transform;
             floorT.SetParent(areaT, false);
         }
         floorT.localPosition = new Vector3(0f, 0.03f, 0f);
-        floorT.localRotation = Quaternion.identity;
-        floorT.localScale = new Vector3(AreaSize.x, 0.004f, AreaSize.y);
+        floorT.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        floorT.localScale = new Vector3(AreaSize.x, AreaSize.y, 1f);
         Renderer floorRenderer = floorT.GetComponent<Renderer>();
-        floorRenderer.sharedMaterial = FloorMaterial();
+        floorRenderer.sharedMaterial = FloorMaterial(area.idleColor);
         floorRenderer.shadowCastingMode = ShadowCastingMode.Off;
         floorRenderer.receiveShadows = false;
+        floorRenderer.lightProbeUsage = LightProbeUsage.Off;
+        floorRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
 
         area.size = AreaSize;
         area.floorMarker = floorRenderer;
@@ -62,23 +70,31 @@ public static class StationPlayAreaInstaller
         return area;
     }
 
-    private static Material FloorMaterial()
+    // the state colours keep low alphas (0.06 to 0.3), so _Gain lifts them into a readable grid
+    private static Material FloorMaterial(Color idle)
     {
+        Shader shader = Shader.Find("HomeGym/HoloRoomGrid");
+        if (shader == null) throw new System.Exception("Missing shader HomeGym/HoloRoomGrid");
         Material m = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-        if (m != null) return m;
-        m = new Material(Shader.Find("Standard"));
-        m.SetFloat("_Mode", 2f);
-        m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        m.SetInt("_ZWrite", 0);
-        m.DisableKeyword("_ALPHATEST_ON");
-        m.EnableKeyword("_ALPHABLEND_ON");
-        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        m.EnableKeyword("_EMISSION");
-        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        m.renderQueue = (int)RenderQueue.Transparent;
-        m.color = new Color(0.1f, 0.6f, 0.7f, 0.12f);
-        AssetDatabase.CreateAsset(m, MaterialPath);
+        if (m == null)
+        {
+            m = new Material(shader);
+            AssetDatabase.CreateAsset(m, MaterialPath);
+        }
+        m.shader = shader;
+        m.color = idle;
+        m.SetFloat("_Gain", 3.5f);
+        m.SetVector("_Cells", new Vector4(6f, 6f, 0f, 0f));
+        m.SetFloat("_MajorEvery", 3f);
+        m.SetFloat("_LineWidth", 0.03f);
+        m.SetFloat("_GridAlpha", 0.25f);
+        m.SetFloat("_FrameWidth", 0.012f);
+        m.SetFloat("_FrameAlpha", 1.2f);
+        m.SetFloat("_ScanSpeed", 0.25f);
+        m.SetFloat("_ScanAlpha", 0.5f);
+        m.SetFloat("_WaveAlpha", 0f);
+        m.SetFloat("_EdgeFade", 0f);
+        EditorUtility.SetDirty(m);
         return m;
     }
 }

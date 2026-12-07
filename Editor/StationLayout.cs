@@ -46,8 +46,9 @@ public static class StationLayout
     private const string StanceMatMaterialPath = "Assets/Materials/StationStanceMat.mat";
     private const string ProjectorDir = "Assets/Materials/StationProjector";
     private const string PadDir = "Assets/Materials/StationPads";
+    private const string StanceDir = "Assets/Materials/StationStance";
     private const string BeamMeshPath = ProjectorDir + "/HoloBeam.asset";
-    private static readonly Color StanceMatColor = new Color(0.06f, 0.06f, 0.1f);
+    private static readonly Color StanceMatColor = new Color(0.04f, 0.045f, 0.065f);
     public static readonly Color HoloColor = new Color(0.2f, 0.85f, 1f, 0.35f);
 
     // the see-through cyan look every station's dummy is drawn with
@@ -75,31 +76,81 @@ public static class StationLayout
         return m;
     }
 
-    // matte on purpose: any glow made the mat read as a pressable pad
+    // A dark gunmetal disc in the holo room's style. The face stays matte on purpose (any glow there made the mat read
+    // as a pressable pad), so the holo look lives on its edge only: a metal bevel ring, a thin dim light ring round the
+    // rim and faint dial ticks marking the eight directions.
     public static GameObject StanceMat(Transform parent)
     {
-        Material m = AssetDatabase.LoadAssetAtPath<Material>(StanceMatMaterialPath);
-        if (m == null)
-        {
-            m = new Material(Shader.Find("Standard"));
-            AssetDatabase.CreateAsset(m, StanceMatMaterialPath);
-        }
-        m.color = StanceMatColor;
-        m.SetFloat("_Glossiness", 0.1f);
-        m.DisableKeyword("_EMISSION");
-        m.SetColor("_EmissionColor", Color.black);
-        EditorUtility.SetDirty(m);
+        Material face = StanceMaterial(StanceMatMaterialPath, "Standard");
+        face.color = StanceMatColor;
+        face.SetFloat("_Metallic", 0.35f);
+        face.SetFloat("_Glossiness", 0.2f);
+        face.DisableKeyword("_EMISSION");
+        face.SetColor("_EmissionColor", Color.black);
+        Material bevel = StanceMaterial(StanceDir + "/StanceBevel.mat", "Standard");
+        bevel.color = new Color(0.08f, 0.09f, 0.11f);
+        bevel.SetFloat("_Metallic", 0.85f);
+        bevel.SetFloat("_Glossiness", 0.65f);
+        Material edge = StanceMaterial(StanceDir + "/StanceEdge.mat", "HomeGym/HoloRoomStrip");
+        edge.SetColor("_Color", new Color(HoloColor.r, HoloColor.g, HoloColor.b));
+        edge.SetFloat("_Intensity", 0.7f);
+        edge.SetVector("_PulseAxis", Vector3.right);
+        edge.SetFloat("_PulseBoost", 0f);
+        edge.SetFloat("_Breathe", 0.2f);
+        Material tick = StanceMaterial(StanceDir + "/StanceTick.mat", "HomeGym/HoloRoomStrip");
+        tick.SetColor("_Color", new Color(HoloColor.r, HoloColor.g, HoloColor.b));
+        tick.SetFloat("_Intensity", 0.35f);
+        tick.SetFloat("_PulseBoost", 0f);
+        tick.SetFloat("_Breathe", 0f);
 
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        go.name = "StanceMat";
+        GameObject go = new GameObject("StanceMat");
+        go.transform.SetParent(parent, false);
+        Transform t = go.transform;
+        float d = StanceMatDiameter;
+        // cylinder primitives are 2 tall, so a y scale of h/2 makes them h thick
+        MatPart(PrimitiveType.Cylinder, "Bevel", t, new Vector3(0f, 0.006f, 0f), new Vector3(d + 0.06f, 0.006f, d + 0.06f), bevel, true);
+        MatPart(PrimitiveType.Cylinder, "Edge", t, new Vector3(0f, 0.0125f, 0f), new Vector3(d + 0.015f, 0.0005f, d + 0.015f), edge, false);
+        MatPart(PrimitiveType.Cylinder, "Face", t, new Vector3(0f, 0.0135f, 0f), new Vector3(d - 0.01f, 0.0005f, d - 0.01f), face, true);
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * 45f;
+            float len = i % 2 == 0 ? 0.08f : 0.045f;
+            GameObject mark = MatPart(PrimitiveType.Cube, "Tick" + i, t, Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0.0142f, d * 0.5f - 0.02f - len * 0.5f),
+                new Vector3(0.008f, 0.001f, len), tick, false);
+            mark.transform.localRotation = Quaternion.Euler(0f, a, 0f);
+        }
+        return go;
+    }
+
+    private static GameObject MatPart(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat, bool lit)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
         Object.DestroyImmediate(go.GetComponent<Collider>());
         go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(0f, 0.005f, 0f);
-        go.transform.localScale = new Vector3(StanceMatDiameter, 0.005f, StanceMatDiameter);
+        go.transform.localPosition = pos;
+        go.transform.localScale = scale;
         Renderer r = go.GetComponent<Renderer>();
-        r.sharedMaterial = m;
+        r.sharedMaterial = mat;
         r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = lit;
         return go;
+    }
+
+    private static Material StanceMaterial(string path, string shaderName)
+    {
+        Shader shader = Shader.Find(shaderName);
+        if (shader == null) throw new System.Exception("Missing shader " + shaderName);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null)
+        {
+            m = new Material(shader);
+            AssetDatabase.CreateAsset(m, path);
+        }
+        m.shader = shader;
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     // every mode's dummy stands on the same spot, so one floor projector under it casts them all up
