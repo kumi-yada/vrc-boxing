@@ -34,7 +34,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public const int EXERCISE_CALF_RAISE = 10;
     public const int EXERCISE_JUMP_SQUAT = 11;
     public const int EXERCISE_RUSSIAN_TWIST = 12;
-    public const int EXERCISE_SIDE_BEND = 13;
+    public const int EXERCISE_SUPERMAN = 13;
     public const int EXERCISE_SHOULDER_TAP = 14;
     public const int EXERCISE_JUMPING_JACKS = 15;
     public const int EXERCISE_HIGH_KNEES = 16;
@@ -56,11 +56,9 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private const int TRACK_HAND_LIFT = 4;  // hands at different heights while low, e.g. plank shoulder taps (A = lift m, B = re-arm m)
     private const int TRACK_HANDS_UP  = 5;  // both hands above the head, then back down (A = above head m, B = below head m)
     private const int TRACK_HAND_SWEEP = 6; // hands swing side to side of the body, one rep per switch (A = sideways m)
-    private const int TRACK_SIDE_REP  = 7;  // head leans sideways and back (A = lean m, B = re-arm m)
 
     private const float HAND_LIFT_MAX_RATIO  = 0.5f;  // hand lifts only count while low (plank position)
     private const float HAND_SWEEP_MAX_RATIO = 0.85f; // twists only count while leaning back / seated
-    private const float SIDE_REP_MIN_RATIO   = 0.8f;  // side bends only count while standing
 
     // ── Exercise groups ──────────────────────────────────────────────
     public const string GROUP_UPPER_BODY = "Upper Body";
@@ -190,8 +188,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.19f,   0.29f,   20f,       MIN_PITCH);
         Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.20f,  0.05f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_RUSSIAN_TWIST] = "TWIST SIDE TO SIDE";
-        Register(EXERCISE_SIDE_BEND,    "Side Bend",    GROUP_CORE,       TRACK_SIDE_REP,  0.12f,   0.05f,   MIN_PITCH, MIN_PITCH);
-        _hints[EXERCISE_SIDE_BEND] = "LEAN SIDE TO SIDE";
+        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.10f,   0.20f,   MIN_PITCH, 20f); // prone, chest lifted, looking forward
         Register(EXERCISE_SHOULDER_TAP, "Shoulder Tap", GROUP_CORE,       TRACK_HAND_LIFT, 0.12f,   0.05f,   20f,       MIN_PITCH);
         _hints[EXERCISE_SHOULDER_TAP] = "LIFT A HAND";
 
@@ -480,9 +477,6 @@ public class ExcerciseTracker : UdonSharpBehaviour
             case TRACK_HAND_SWEEP:
                 TrackHandSweep(headData, _smoothedHeadHeight / _calibratedHeight, a);
                 break;
-            case TRACK_SIDE_REP:
-                TrackSideRep(headData, _smoothedHeadHeight / _calibratedHeight, a, b);
-                break;
         }
     }
 
@@ -664,29 +658,6 @@ public class ExcerciseTracker : UdonSharpBehaviour
         bool switched = _lastSweepSide != 0;
         _lastSweepSide = newSide;
         if (switched) CountRep();
-    }
-
-    // Side bend: head leans sideways from the calibrated spot by leanDistance, re-armed once back near the middle.
-    private void TrackSideRep(VRCPlayerApi.TrackingData headData, float headRatio, float leanDistance, float centerDistance)
-    {
-        if (headRatio < SIDE_REP_MIN_RATIO) return;
-
-        Vector3 offset = headData.position - _calibratedPosition;
-        offset.y = 0f;
-        float side = Mathf.Abs(Vector3.Dot(offset, Quaternion.Euler(0f, _calibratedYaw, 0f) * Vector3.right));
-
-        if (!_isInDownPhase)
-        {
-            if (side > leanDistance)
-            {
-                _isInDownPhase = true;
-                CountRep();
-            }
-        }
-        else if (side < centerDistance)
-        {
-            _isInDownPhase = false;
-        }
     }
 
     private bool IsPitchInRange(float minPitch, float maxPitch)
