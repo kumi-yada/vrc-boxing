@@ -1053,11 +1053,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         SetText(totalXpLabel, "TOTAL " + progress.GetXp() + " XP");
 
-        int cap = progress.dailyXpCap;
         SetText(dailyHeaderLabel, "TODAY'S XP");
         for (int i = 0; i < PlayerProgress.ACT_COUNT; i++)
         {
             int earned = progress.GetDailyXp(i);
+            int cap = progress.GetDailyXpCap(i);
             int left = Mathf.Max(0, cap - earned);
             string value = earned + " / " + cap + "  -  " + (left > 0 ? left + " LEFT" : "CAPPED");
             SetActivityRow(i, value, cap > 0 ? (float)earned / cap : 0f);

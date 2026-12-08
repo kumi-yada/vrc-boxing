@@ -16,7 +16,7 @@ using VRC.SDKBase;
 //   Progress.LastDay                 int    last active local calendar day (days since 0001-01-01)
 //   Progress.Streak                  int    consecutive active days, ending at LastDay
 //   Progress.XpDay                   int    local day the DailyXp counters below belong to
-//   Progress.DailyXp.<activity>      int    XP earned from an activity (ACT_*) on XpDay, capped at dailyXpCap
+//   Progress.DailyXp.<activity>      int    XP earned from an activity (ACT_*) on XpDay, capped at GetDailyXpCap
 //
 // XP and levels: every activity converts its result into XP (see the XP table in the inspector), capped per activity
 // per local day so grinding one activity pays no more than a mix. The level is derived from Progress.Xp, never
@@ -77,8 +77,10 @@ public class PlayerProgress : UdonSharpBehaviour
     public int bagFlushBatch = 30;
 
     [Header("Daily cap")]
-    [Tooltip("Most XP one activity (exercises, the bags, each station mode) pays per local calendar day.")]
+    [Tooltip("Most XP the exercises pay per local calendar day; the bags have the same cap of their own.")]
     public int dailyXpCap = 300;
+    [Tooltip("Most XP each station mode pays per local calendar day.")]
+    public int stationDailyXpCap = 200;
 
     [Header("Level-up feedback (local)")]
     public Notification notification;
@@ -221,6 +223,12 @@ public class PlayerProgress : UdonSharpBehaviour
     public int GetXpIntoLevel() { int level = GetLevel(); return GetXp() - TotalXpForLevel(level); }
     public int GetXpToNextLevel() { return XpForLevel(GetLevel()); }
 
+    // Most XP an activity pays per day: stationDailyXpCap for station modes, dailyXpCap for the rest.
+    public int GetDailyXpCap(int activity)
+    {
+        return activity >= ACT_STATION ? stationDailyXpCap : dailyXpCap;
+    }
+
     public int GetDailyXp(int activity)
     {
         if (GetInt(KEY_XP_DAY) != Today()) return 0;
@@ -271,7 +279,7 @@ public class PlayerProgress : UdonSharpBehaviour
                 PlayerData.SetInt(KEY_XP_DAY, today);
             }
             int earned = GetInt(KEY_DAILY_XP + activity);
-            xp = Mathf.Min(xp, Mathf.Max(0, dailyXpCap - earned));
+            xp = Mathf.Min(xp, Mathf.Max(0, GetDailyXpCap(activity) - earned));
             if (xp <= 0) return;
             PlayerData.SetInt(KEY_DAILY_XP + activity, earned + xp);
         }
