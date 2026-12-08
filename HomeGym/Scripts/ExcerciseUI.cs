@@ -97,7 +97,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Header("Tabs")]
     [Tooltip("The tab strip across the top, in TAB_* order. Each tab's pad argument is its index.")]
     [SerializeField] private MenuPad[] tabPads;
-    [SerializeField] private TextMeshProUGUI headerLabel;
 
     [Header("Train Pages")]
     [SerializeField] private GameObject listPage;
@@ -849,24 +848,16 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         if (_tab == TAB_SETTINGS)
         {
-            SetHeader("SETTINGS");
             RefreshSettingPads();
             return;
         }
-        if (!train)
-        {
-            // A tab without a page of its own yet: name it after its pad.
-            SetHeader(_tab < tabPads.Length && tabPads[_tab] != null && tabPads[_tab].label != null ? tabPads[_tab].label.text : "");
-            return;
-        }
+        if (!train) return;
         if (none)
         {
-            SetHeader(_selectedGroup == "" ? "TRAIN" : _selectedGroup.ToUpper());
             RefreshListPads();
             return;
         }
 
-        SetHeader(tracker.GetExerciseName(exercise).ToUpper());
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         SetActive(backPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
@@ -1031,11 +1022,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
-
-    private void SetHeader(string text)
-    {
-        SetText(headerLabel, text);
-    }
 
     private void SetToggle(MenuPad pad, bool on)
     {
