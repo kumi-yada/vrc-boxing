@@ -54,6 +54,8 @@ public class StationPlayArea : UdonSharpBehaviour
     [Tooltip("Loops for as long as the calibration runs")]
     public AudioClip calibrateLoopClip;
     public AudioClip calibrateRetryClip;
+    [Tooltip("Minimum seconds between retry cues")]
+    public float retryCueGap = 1.5f;
     [Tooltip("Played whenever a station game starts (not on a resume after a pause)")]
     public AudioClip gameStartClip;
     [Tooltip("Played by the stations when a game finishes (PlayEndGong)")]
@@ -65,6 +67,7 @@ public class StationPlayArea : UdonSharpBehaviour
     private bool inside;
     private float outsideSince = -1f;
     private bool resumeAfterCalibration;
+    private float lastRetryCueAt = -100f;
     private float pausedAt;
     private float settleEndsAt;
 
@@ -245,7 +248,12 @@ public class StationPlayArea : UdonSharpBehaviour
     {
         // only cue when a capture in progress was thrown away, so a dropped guard
         // that fails every frame does not spam the retry sound
-        if (calSamples > 10) Play(calibrateRetryClip);
+        // and at most once per retryCueGap, since a wobbly guard restarts every ~10 samples
+        if (calSamples > 10 && Time.time - lastRetryCueAt >= retryCueGap)
+        {
+            lastRetryCueAt = Time.time;
+            Play(calibrateRetryClip);
+        }
         calSamples = 0;
         calSumHead = 0f;
         calSumL = Vector3.zero;
