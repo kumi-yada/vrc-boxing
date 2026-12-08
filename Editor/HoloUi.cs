@@ -17,6 +17,8 @@ public static class HoloUi
     public const float PadSliceScale = 5f;
     private const string KitRoot = "Assets/HomeGym";
     private const string MaterialsRoot = KitRoot + "/Materials";
+    private const string ChromePrefabPath = KitRoot + "/HoloPanelChrome.prefab";
+    private const string ChromeOverlayPrefabPath = KitRoot + "/HoloPanelChromeOverlay.prefab";
 
     public static readonly Color Cyan = new Color(0.3f, 0.9f, 1f, 1f);
     public static readonly Color PanelColor = new Color(0.015f, 0.06f, 0.1f, 0.78f);
@@ -29,6 +31,7 @@ public static class HoloUi
     public class HoloKit
     {
         public TMP_FontAsset Font;
+        public bool Overlay;
         public Material Text, Panel, Glow;
         public Sprite Fill, Frame, Grid, Ring, Beam, Disc;
     }
@@ -59,6 +62,7 @@ public static class HoloUi
         return new HoloKit
         {
             Font = kit.Font,
+            Overlay = true,
             Text = GetHoloTextMaterial(kit.Font, true),
             Panel = GetHoloMaterial("HoloPanelOverlay", false, true),
             Glow = GetHoloMaterial("HoloGlowOverlay", true, true),
@@ -118,7 +122,28 @@ public static class HoloUi
         return Quaternion.LookRotation(away, Vector3.up);
     }
 
+    // The panel frame (background, grid, frame, corner brackets) is built once into a prefab per kit variant and then
+    // instantiated, stretched over `area`, wherever a panel needs it, instead of being rebuilt each time. It is
+    // size-independent: everything is anchored to the edges. Delete the prefab to regenerate it after tuning the look.
     public static void AddPanelChrome(HoloKit kit, RectTransform area)
+    {
+        string path = kit.Overlay ? ChromeOverlayPrefabPath : ChromePrefabPath;
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null) prefab = BuildChromePrefab(kit, path);
+        GameObject chrome = (GameObject)PrefabUtility.InstantiatePrefab(prefab, area);
+        Stretch((RectTransform)chrome.transform);
+    }
+
+    private static GameObject BuildChromePrefab(HoloKit kit, string path)
+    {
+        RectTransform root = Stretch(NewUi("PanelChrome", null));
+        BuildPanelChrome(kit, root);
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
+        UnityEngine.Object.DestroyImmediate(root.gameObject);
+        return prefab;
+    }
+
+    private static void BuildPanelChrome(HoloKit kit, RectTransform area)
     {
         AddSliced(Stretch(NewUi("Background", area)), kit.Panel, kit.Fill, PanelColor, PanelSliceScale);
         Image grid = AddImage(Inset(NewUi("Grid", area), 5f), kit.Glow, WithAlpha(Cyan, 0.05f));
