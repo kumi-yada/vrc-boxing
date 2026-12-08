@@ -29,7 +29,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public const int EXERCISE_SQUAT_HOLD = 5;
     public const int EXERCISE_PIKE_PUSHUP = 6;
     public const int EXERCISE_DIAMOND_PUSHUP = 7;
-    public const int EXERCISE_SHADOW_BOXING = 8;
+    public const int EXERCISE_PULL_UP = 8;
     public const int EXERCISE_LUNGE = 9;
     public const int EXERCISE_CALF_RAISE = 10;
     public const int EXERCISE_JUMP_SQUAT = 11;
@@ -52,7 +52,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private const int TRACK_RATIO_REP = 0;  // rep counting on head height / calibrated standing height
     private const int TRACK_DELTA_REP = 1;  // rep counting on head height - calibrated standing height (m)
     private const int TRACK_HOLD      = 2;  // hold position for time
-    private const int TRACK_PUNCH     = 3;  // hand speed forward (A = punch m/s, B = re-arm m/s)
+    private const int TRACK_PULL_UP   = 3;  // head against the hands on a bar (A = chin-up gap m, B = hanging gap m)
     private const int TRACK_HAND_LIFT = 4;  // hands at different heights while low, e.g. plank shoulder taps (A = lift m, B = re-arm m)
     private const int TRACK_HANDS_UP  = 5;  // both hands above the head, then back down (A = above head m, B = below head m)
     private const int TRACK_HAND_SWEEP = 6; // hands swing side to side of the body, one rep per switch (A = sideways m)
@@ -61,7 +61,6 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private const float HAND_LIFT_MAX_RATIO  = 0.5f;  // hand lifts only count while low (plank position)
     private const float HAND_SWEEP_MAX_RATIO = 0.85f; // twists only count while leaning back / seated
     private const float SIDE_REP_MIN_RATIO   = 0.8f;  // side bends only count while standing
-    private const float PUNCH_COOLDOWN       = 0.15f; // per hand
 
     // ── Exercise groups ──────────────────────────────────────────────
     public const string GROUP_UPPER_BODY = "Upper Body";
@@ -125,13 +124,6 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // Hand tracking
     private float _calibratedYaw;
-    private bool _handsInitialized;
-    private Vector3 _prevLeftHand;
-    private Vector3 _prevRightHand;
-    private bool _leftPunchArmed;
-    private bool _rightPunchArmed;
-    private float _leftPunchTime;
-    private float _rightPunchTime;
     private int _lastSweepSide;
     private bool _handGateOk;
 
@@ -184,8 +176,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
         Register(EXERCISE_PIKE_PUSHUP,  "Pike Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.22f,   0.35f,   40f,       MIN_PITCH);
         Register(EXERCISE_DIAMOND_PUSHUP, "Diamond Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f, 0.24f, 20f,     MIN_PITCH);
         _handGap[EXERCISE_DIAMOND_PUSHUP] = 0.18f; // hands together under the chest
-        Register(EXERCISE_SHADOW_BOXING, "Shadow Boxing", GROUP_UPPER_BODY, TRACK_PUNCH,   2.0f,    0.8f,    MIN_PITCH, MIN_PITCH);
-        _hints[EXERCISE_SHADOW_BOXING] = "PUNCH";
+        Register(EXERCISE_PULL_UP,      "Pull-Up",      GROUP_UPPER_BODY, TRACK_PULL_UP,   0.15f,   0.45f,   MIN_PITCH, MIN_PITCH);
+        _hints[EXERCISE_PULL_UP] = "HANG, THEN CHIN TO HANDS";
 
         Register(EXERCISE_SQUAT,        "Squat",        GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.75f,   0.85f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_SQUAT_HOLD,   "Squat Hold",   GROUP_LOWER_BODY, TRACK_HOLD,      0.68f,   0.85f,   MIN_PITCH, MIN_PITCH);
@@ -281,9 +273,6 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     private void ResetHandState()
     {
-        _handsInitialized = false;
-        _leftPunchArmed = true;
-        _rightPunchArmed = true;
         _lastSweepSide = 0;
     }
 
@@ -479,8 +468,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
             case TRACK_HOLD:
                 TrackHold(_smoothedHeadHeight / _calibratedHeight, a, b, p, pMax, sp, spMax);
                 break;
-            case TRACK_PUNCH:
-                TrackPunch(headData, a, b);
+            case TRACK_PULL_UP:
+                TrackPullUp(headData, a, b);
                 break;
             case TRACK_HAND_LIFT:
                 TrackHandLift(_smoothedHeadHeight / _calibratedHeight, a, b, p, pMax);
@@ -600,47 +589,22 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // ── Hand / lateral tracking ──────────────────────────────────────
 
-    // One rep per punch: a hand moving forward (the way the head faces) faster than punchSpeed, re-armed once it slows.
-    private void TrackPunch(VRCPlayerApi.TrackingData headData, float punchSpeed, float rearmSpeed)
+    // Pull-up: hang with the head well below the hands on the bar, then pull until the head is within chinGap of them.
+    private void TrackPullUp(VRCPlayerApi.TrackingData headData, float chinGap, float hangGap)
     {
-        Vector3 left = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
-        Vector3 right = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position;
-        if (!_handsInitialized)
-        {
-            _prevLeftHand = left;
-            _prevRightHand = right;
-            _handsInitialized = true;
-            return;
-        }
+        float handsY = (_localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position.y
+                      + _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position.y) * 0.5f;
+        float gap = handsY - headData.position.y; // how far the head hangs below the hands
 
-        float dt = Mathf.Max(Time.deltaTime, 0.0001f);
-        Vector3 forward = headData.rotation * Vector3.forward;
-        float leftSpeed = Vector3.Dot((left - _prevLeftHand) / dt, forward);
-        float rightSpeed = Vector3.Dot((right - _prevRightHand) / dt, forward);
-        _prevLeftHand = left;
-        _prevRightHand = right;
-
-        if (_leftPunchArmed)
+        if (!_isInDownPhase)
         {
-            if (leftSpeed > punchSpeed && Time.time - _leftPunchTime >= PUNCH_COOLDOWN)
-            {
-                _leftPunchArmed = false;
-                _leftPunchTime = Time.time;
-                AddRep();
-            }
+            if (gap > hangGap) _isInDownPhase = true;
         }
-        else if (leftSpeed < rearmSpeed) _leftPunchArmed = true;
-
-        if (_rightPunchArmed)
+        else if (gap < chinGap)
         {
-            if (rightSpeed > punchSpeed && Time.time - _rightPunchTime >= PUNCH_COOLDOWN)
-            {
-                _rightPunchArmed = false;
-                _rightPunchTime = Time.time;
-                AddRep();
-            }
+            _isInDownPhase = false;
+            CountRep();
         }
-        else if (rightSpeed < rearmSpeed) _rightPunchArmed = true;
     }
 
     // Plank shoulder taps: a rep each time one hand comes off the floor, re-armed when the hands are level again.
