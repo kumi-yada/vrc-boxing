@@ -95,14 +95,16 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private AudioSource repSound;
 
     [Header("Tabs")]
-    [SerializeField] private MenuPad trainTab;
-    [SerializeField] private MenuPad settingsTab;
+    [Tooltip("The tab strip across the top, in TAB_* order. Each tab's pad argument is its index.")]
+    [SerializeField] private MenuPad[] tabPads;
     [SerializeField] private TextMeshProUGUI headerLabel;
 
     [Header("Train Pages")]
     [SerializeField] private GameObject listPage;
     [SerializeField] private MenuPad[] listPads;
     [SerializeField] private GameObject sessionPage;
+    [Tooltip("Panel units the session page slides right to sit centred while the tuning column is hidden.")]
+    [SerializeField] private float sessionCenterShift;
     [SerializeField] private MenuPad startPad;
     [SerializeField] private MenuPad finishPad;
     [SerializeField] private MenuPad backPad;
@@ -188,11 +190,10 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = 2 + 3 + listPads.Length + settingPads.Length + tunePads.Length;
+        int count = tabPads.Length + 3 + listPads.Length + settingPads.Length + tunePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
-        _pads[n++] = trainTab;
-        _pads[n++] = settingsTab;
+        for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
         _pads[n++] = startPad;
         _pads[n++] = finishPad;
         _pads[n++] = backPad;
@@ -740,15 +741,9 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // ── Pad events (dispatched by OnPadPressed) ──────────────────────
 
-    public void _OnTrainTab()
+    public void _OnTab()
     {
-        _tab = TAB_TRAIN;
-        RefreshPage();
-    }
-
-    public void _OnSettingsTab()
-    {
-        _tab = TAB_SETTINGS;
+        _tab = _padArg;
         RefreshPage();
     }
 
@@ -833,24 +828,35 @@ public class ExcerciseUI : UdonSharpBehaviour
         bool train = _tab == TAB_TRAIN;
         bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
 
-        SetLatched(trainTab, train);
-        SetLatched(settingsTab, !train);
+        for (int i = 0; i < tabPads.Length; i++) SetLatched(tabPads[i], i == _tab);
         SetActive(listPage, train && none);
         SetActive(sessionPage, train && !none);
-        SetActive(settingsPage, !train);
+        SetActive(settingsPage, _tab == TAB_SETTINGS);
 
         bool tune = train && !none && IsLocalSupporter();
         if (tuneDeck != null) SetActive(tuneDeck.gameObject, tune);
+        if (sessionPage != null)
+        {
+            Vector3 p = sessionPage.transform.localPosition;
+            p.x = tune ? 0f : sessionCenterShift;
+            sessionPage.transform.localPosition = p;
+        }
         if (tune && exercise != _lastTuneExercise)
         {
             _lastTuneExercise = exercise;
             RefreshTune(exercise);
         }
 
-        if (!train)
+        if (_tab == TAB_SETTINGS)
         {
             SetHeader("SETTINGS");
             RefreshSettingPads();
+            return;
+        }
+        if (!train)
+        {
+            // A tab without a page of its own yet: name it after its pad.
+            SetHeader(_tab < tabPads.Length && tabPads[_tab] != null && tabPads[_tab].label != null ? tabPads[_tab].label.text : "");
             return;
         }
         if (none)

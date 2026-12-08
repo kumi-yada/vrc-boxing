@@ -20,6 +20,7 @@ using static HoloUi;
 //  - WorkoutArea.prefab: trigger volume marking a workout spot (the menu itself opens anywhere).
 //  - ExerciseHud.prefab: head-locked, always-on-top holo gauge showing head height against the thresholds.
 //  - ExerciseMenu.prefab: the holographic menu opened in front of the player, pressed by either fingertip or the UI pointer.
+//  - MenuButton.prefab: the pad button every button on the exercise menu is an instance of.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -29,6 +30,7 @@ public static class HomeGymBuilder
     private const string Root = "Assets/HomeGym";
     private const string PrefabPath = Root + "/HomeGymPlayerObjects.prefab";
     private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
+    private const string ButtonPrefabPath = Root + "/MenuButton.prefab";
     private const string WorkoutAreaPrefabPath = Root + "/WorkoutArea.prefab";
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
     private const string RepSoundPath = "Assets/Sounds/pickupCoin.wav";
@@ -197,17 +199,38 @@ public static class HomeGymBuilder
     // ── Holographic menu ────────────────────────────────────────────
     // Panel space is a world-space canvas laid out in hand-menu units (MenuScale metres each): origin at the bottom
     // edge (the emitter), +y up, the buttons face the player along -z. The Deck pivot sits at the panel centre.
-    private const float PanelWidth = 240f;
-    private const float PanelHeight = 220f;
-    private const float TuneWidth = 150f;
+    // Landscape layout, top to bottom: a strip of TabSlots equal tab slots (the menu panels; unused slots stay
+    // empty), the header with its divider, then the content area shared by the pages.
+    private const float PanelWidth = 400f;
+    private const float PanelHeight = 260f;
+    private const float PanelMargin = 12f;
+    private const float ContentWidth = PanelWidth - 2f * PanelMargin;
+    private const int TabSlots = 7;
+    private const float TabGap = 4f;
+    private const float TabHeight = 26f;
+    private const float TabY = PanelHeight - PanelMargin - TabHeight * 0.5f;
+    private const float HeaderY = 205f;
+    private const float DividerY = 190f;
+    // Content area: y from ContentBottom up to ContentTop, x across ContentWidth.
+    private const float ContentTop = 180f;
+    private const float ContentBottom = 18f;
+    // The supporter tuning column takes the right side of the content area; the session page sits left of it
+    // and slides over by -SessionX to the centre when the column is hidden.
+    private const float TuneWidth = 140f;
+    private const float TuneX = PanelWidth * 0.5f - PanelMargin - TuneWidth * 0.5f;
+    private const float SessionX = (-ContentWidth * 0.5f + (TuneX - TuneWidth * 0.5f - 18f)) * 0.5f;
     private const float MenuScale = 2f * Mm;
     private const float PadRestHeight = 0.01f;
     private const float PadTravel = 0.008f;
     // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
     private const int PointerLayer = 0;
 
+    // Tabs across the top strip, in slot order. A tab's index is its pad argument (ExcerciseUI TAB_* constants).
+    private static readonly string[] TabNames = { "TRAIN", "SETTINGS" };
+
     private static void BuildMenuPrefab(HoloKit kit)
     {
+        GameObject button = BuildMenuButtonPrefab(kit);
 
         GameObject root = new GameObject("ExerciseMenu");
         try
@@ -224,78 +247,84 @@ public static class HomeGymBuilder
             Place(AddImage(NewUi("Emitter", panel), kit.Glow, Cyan).rectTransform, 0f, -3f, 64f, 1.6f);
             Place(AddImage(NewUi("EmitterHalo", panel), kit.Glow, WithAlpha(Cyan, 0.25f)).rectTransform, 0f, -3f, 110f, 0.8f);
 
-            const float tabY = 196f;
-            MenuPad trainTab = NewPad(kit, panel, "TrainTab", -57.5f, tabY, 105f, 28f, Cyan, "TRAIN", 12f, "_OnTrainTab", 0);
-            MenuPad settingsTab = NewPad(kit, panel, "SettingsTab", 57.5f, tabY, 105f, 28f, Cyan, "SETTINGS", 12f, "_OnSettingsTab", 0);
+            // ── Tab strip
+            float tabWidth = (ContentWidth - (TabSlots - 1) * TabGap) / TabSlots;
+            MenuPad[] tabPads = new MenuPad[TabNames.Length];
+            for (int i = 0; i < tabPads.Length; i++)
+            {
+                float x = -ContentWidth * 0.5f + tabWidth * 0.5f + i * (tabWidth + TabGap);
+                tabPads[i] = NewPad(button, panel, TabNames[i].Substring(0, 1) + TabNames[i].Substring(1).ToLower() + "Tab",
+                    x, TabY, tabWidth, TabHeight, Cyan, TabNames[i], 10f, "_OnTab", i);
+            }
 
-            TextMeshProUGUI header = AddLabel(kit, Place(NewUi("Header", panel), 0f, 166f, 200f, 18f), 15f, AccentTextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI header = AddLabel(kit, Place(NewUi("Header", panel), 0f, HeaderY, ContentWidth, 18f), 15f, AccentTextColor, TextAlignmentOptions.Center);
             header.fontStyle = FontStyles.Bold;
             header.characterSpacing = 12f;
-            AddDivider(kit, panel, 152f, PanelWidth - 24f);
+            AddDivider(kit, panel, DividerY, ContentWidth);
 
-            TextMeshProUGUI footer = AddLabel(kit, Place(NewUi("Footer", panel), -50f, 11f, 120f, 7f), 6f, DimTextColor, TextAlignmentOptions.Left);
-            footer.characterSpacing = 8f;
-            footer.text = "HOMEGYM // HOLO LINK";
-            for (int i = 0; i < 5; i++)
-            {
-                Place(AddImage(NewUi("Pip" + i, panel), kit.Glow, WithAlpha(Cyan, 0.9f - i * 0.17f)).rectTransform, 70f + i * 7f, 11f, 4f, 4f);
-            }
-
+            // ── Train: exercise list, a 3 x 3 grid
             RectTransform listPage = Stretch(NewUi("ListPage", panel));
-            MenuPad[] listPads = new MenuPad[6];
+            const int listColumns = 3, listRows = 3;
+            const float listGap = 6f, listHeight = 36f;
+            float listWidth = (ContentWidth - (listColumns - 1) * listGap) / listColumns;
+            MenuPad[] listPads = new MenuPad[listColumns * listRows];
             for (int i = 0; i < listPads.Length; i++)
             {
-                float x = i % 2 == 0 ? -57.5f : 57.5f;
-                float y = 125f - (i / 2) * 40f;
-                listPads[i] = NewPad(kit, listPage, "Slot" + i, x, y, 105f, 32f, Cyan, "", 12f, "_OnListPad", i);
+                float x = -ContentWidth * 0.5f + listWidth * 0.5f + (i % listColumns) * (listWidth + listGap);
+                float y = ContentTop - 6f - listHeight * 0.5f - (i / listColumns) * (listHeight + listGap);
+                listPads[i] = NewPad(button, listPage, "Slot" + i, x, y, listWidth, listHeight, Cyan, "", 12f, "_OnListPad", i);
             }
 
+            // ── Train: running session, left of the tuning column
             RectTransform sessionPage = Stretch(NewUi("SessionPage", panel));
-            Image ring = AddImage(Place(NewUi("Ring", sessionPage), -50f, 103f, 78f, 78f), kit.Glow, WithAlpha(Cyan, 0.55f));
+            float ringX = SessionX - 55f, infoX = SessionX + 55f;
+            Image ring = AddImage(Place(NewUi("Ring", sessionPage), ringX, 124f, 78f, 78f), kit.Glow, WithAlpha(Cyan, 0.55f));
             ring.sprite = kit.Ring;
-            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", sessionPage), -50f, 108f, 64f, 40f), 40f, TextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", sessionPage), ringX, 129f, 64f, 40f), 40f, TextColor, TextAlignmentOptions.Center);
             count.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", sessionPage), -50f, 84f, 50f, 9f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", sessionPage), ringX, 105f, 50f, 9f), 7f, DimTextColor, TextAlignmentOptions.Center);
             unit.characterSpacing = 10f;
-            TextMeshProUGUI best = AddLabel(kit, Place(NewUi("Best", sessionPage), 58f, 124f, 104f, 14f), 11f, AccentTextColor, TextAlignmentOptions.Left);
+            TextMeshProUGUI best = AddLabel(kit, Place(NewUi("Best", sessionPage), infoX, 146f, 104f, 14f), 11f, AccentTextColor, TextAlignmentOptions.Left);
             best.fontStyle = FontStyles.Bold;
             best.characterSpacing = 6f;
-            Place(AddImage(NewUi("BestRule", sessionPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, 58f, 114f, 104f, 0.6f);
-            TextMeshProUGUI status = AddLabel(kit, Place(NewUi("Status", sessionPage), 58f, 96f, 104f, 28f), 8f, TextColor, TextAlignmentOptions.TopLeft);
+            Place(AddImage(NewUi("BestRule", sessionPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, infoX, 136f, 104f, 0.6f);
+            TextMeshProUGUI status = AddLabel(kit, Place(NewUi("Status", sessionPage), infoX, 112f, 104f, 36f), 8f, TextColor, TextAlignmentOptions.TopLeft);
             status.enableWordWrapping = true;
-            MenuPad start = NewPad(kit, sessionPage, "Start", -57.5f, 40f, 105f, 34f, GoColor, "START", 14f, "_OnStart", 0);
-            MenuPad back = NewPad(kit, sessionPage, "Back", 57.5f, 40f, 105f, 34f, Cyan, "< BACK", 12f, "_OnBack", 0);
-            MenuPad finish = NewPad(kit, sessionPage, "Finish", 0f, 40f, 150f, 34f, StopColor, "FINISH", 14f, "_OnFinish", 0);
+            MenuPad start = NewPad(button, sessionPage, "Start", ringX, 50f, 104f, 34f, GoColor, "START", 14f, "_OnStart", 0);
+            MenuPad back = NewPad(button, sessionPage, "Back", infoX, 50f, 104f, 34f, Cyan, "< BACK", 12f, "_OnBack", 0);
+            MenuPad finish = NewPad(button, sessionPage, "Finish", SessionX, 50f, 150f, 34f, StopColor, "FINISH", 14f, "_OnFinish", 0);
 
+            // ── Settings: label + toggle pairs in two columns, filled row by row
             RectTransform settingsPage = Stretch(NewUi("SettingsPage", panel));
             string[] settingNames = { "Exercise HUD", "Rep sound", "Haptics", "Auto hide" };
             MenuPad[] settingPads = new MenuPad[settingNames.Length];
+            float columnWidth = (ContentWidth - 8f) * 0.5f;
             for (int i = 0; i < settingNames.Length; i++)
             {
-                float y = 135f - i * 26f;
-                AddLabel(kit, Place(NewUi("Label" + i, settingsPage), -45f, y, 130f, 14f), 10f, TextColor, TextAlignmentOptions.Left).text = settingNames[i].ToUpper();
-                if (i > 0) Place(AddImage(NewUi("Rule" + i, settingsPage), kit.Glow, WithAlpha(Cyan, 0.12f)).rectTransform, 0f, y + 13f, PanelWidth - 30f, 0.5f);
-                settingPads[i] = NewPad(kit, settingsPage, "Setting" + i, 70f, y, 70f, 22f, Cyan, "", 10f, "_OnSettingPad", i);
+                float column = (i % 2 == 0 ? -1f : 1f) * (columnWidth + 8f) * 0.5f;
+                float y = ContentTop - 18f - (i / 2) * 32f;
+                AddLabel(kit, Place(NewUi("Label" + i, settingsPage), column - 32f, y, columnWidth - 68f, 14f), 10f, TextColor, TextAlignmentOptions.Left).text = settingNames[i].ToUpper();
+                if (i > 1 && i % 2 == 0) Place(AddImage(NewUi("Rule" + i / 2, settingsPage), kit.Glow, WithAlpha(Cyan, 0.12f)).rectTransform, 0f, y + 16f, ContentWidth, 0.5f);
+                settingPads[i] = NewPad(button, settingsPage, "Setting" + i, column + columnWidth * 0.5f - 30f, y, 60f, 24f, Cyan, "", 10f, "_OnSettingPad", i);
             }
 
-            float tuneX = PanelWidth * 0.5f + 14f + TuneWidth * 0.5f;
-            RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), tuneX, PanelHeight * 0.5f, TuneWidth, PanelHeight);
-            tuneDeck.gameObject.AddComponent<Canvas>();
-            AddPointerTarget(tuneDeck, Vector3.zero, new Vector2(TuneWidth, PanelHeight));
-            AddPanelChrome(kit, tuneDeck);
-            TextMeshProUGUI tuneTitle = AddLabel(kit, Place(NewUi("Title", tuneDeck), 0f, PanelHeight - 20f, TuneWidth - 20f, 12f), 9f, AccentTextColor, TextAlignmentOptions.Center);
+            // ── Supporter tuning column, right of the session page
+            RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), TuneX, (ContentTop + ContentBottom) * 0.5f, TuneWidth, ContentTop - ContentBottom);
+            float tuneHeight = ContentTop - ContentBottom;
+            Place(AddImage(NewUi("Rail", tuneDeck), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, -TuneWidth * 0.5f - 8f, tuneHeight * 0.5f, 0.6f, tuneHeight - 8f);
+            TextMeshProUGUI tuneTitle = AddLabel(kit, Place(NewUi("Title", tuneDeck), 0f, tuneHeight - 10f, TuneWidth - 10f, 12f), 9f, AccentTextColor, TextAlignmentOptions.Center);
             tuneTitle.fontStyle = FontStyles.Bold;
             tuneTitle.characterSpacing = 10f;
             tuneTitle.text = "TUNE // SUPPORTER";
-            AddDivider(kit, tuneDeck, PanelHeight - 32f, TuneWidth - 20f);
+            AddDivider(kit, tuneDeck, tuneHeight - 21f, TuneWidth - 10f);
             MenuPad[] tunePads = new MenuPad[12];
             TextMeshProUGUI[] tuneLabels = new TextMeshProUGUI[6];
             for (int i = 0; i < tuneLabels.Length; i++)
             {
-                float y = PanelHeight - 52f - i * 28f;
-                tuneLabels[i] = AddLabel(kit, Place(NewUi("Value" + i, tuneDeck), -25f, y, 90f, 14f), 9f, TextColor, TextAlignmentOptions.Left);
-                tunePads[i * 2] = NewPad(kit, tuneDeck, "Minus" + i, 35f, y, 24f, 22f, Cyan, "-", 16f, "_OnTunePad", i * 2);
-                tunePads[i * 2 + 1] = NewPad(kit, tuneDeck, "Plus" + i, 63f, y, 24f, 22f, Cyan, "+", 16f, "_OnTunePad", i * 2 + 1);
+                float y = tuneHeight - 38f - i * 22.5f;
+                tuneLabels[i] = AddLabel(kit, Place(NewUi("Value" + i, tuneDeck), -26f, y, 80f, 14f), 9f, TextColor, TextAlignmentOptions.Left);
+                tunePads[i * 2] = NewPad(button, tuneDeck, "Minus" + i, 30f, y, 24f, 20f, Cyan, "-", 16f, "_OnTunePad", i * 2);
+                tunePads[i * 2 + 1] = NewPad(button, tuneDeck, "Plus" + i, 56f, y, 24f, 20f, Cyan, "+", 16f, "_OnTunePad", i * 2 + 1);
             }
 
             // TextMeshPro only initialises on active objects, so pages are hidden after their text exists.
@@ -314,12 +343,12 @@ public static class HomeGymBuilder
             so.FindProperty("openClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/メニューを開く1.mp3");
             so.FindProperty("closeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/データ表示2.mp3");
             so.FindProperty("repSound").objectReferenceValue = repSound;
-            so.FindProperty("trainTab").objectReferenceValue = trainTab;
-            so.FindProperty("settingsTab").objectReferenceValue = settingsTab;
+            SetArray(so.FindProperty("tabPads"), tabPads);
             so.FindProperty("headerLabel").objectReferenceValue = header;
             so.FindProperty("listPage").objectReferenceValue = listPage.gameObject;
             SetArray(so.FindProperty("listPads"), listPads);
             so.FindProperty("sessionPage").objectReferenceValue = sessionPage.gameObject;
+            so.FindProperty("sessionCenterShift").floatValue = -SessionX;
             so.FindProperty("startPad").objectReferenceValue = start;
             so.FindProperty("finishPad").objectReferenceValue = finish;
             so.FindProperty("backPad").objectReferenceValue = back;
@@ -338,6 +367,7 @@ public static class HomeGymBuilder
             {
                 pad.menu = ui;
                 UdonSharpEditorUtility.CopyProxyToUdon(pad);
+                RecordPadOverrides(pad);
             }
 
             PrefabUtility.SaveAsPrefabAsset(root, MenuPrefabPath);
@@ -348,58 +378,111 @@ public static class HomeGymBuilder
         }
     }
 
-    // Root (pressed by fingertip tests, clicked by the pointer) > Mover (sinks with the finger) > Face (floats PadRestHeight in front of the panel).
-    private static MenuPad NewPad(HoloKit kit, RectTransform parent, string name, float x, float y, float width, float height,
+    // The one button every pad on the menu is an instance of.
+    // Root (pressed by fingertip tests, clicked by the pointer) > Mover (sinks with the finger) > Face (floats PadRestHeight
+    // in front of the panel) > Fill, Frame, Tick, Label. Instances only override placement, label, accent and event.
+    private static GameObject BuildMenuButtonPrefab(HoloKit kit)
+    {
+        RectTransform root = Place(NewUi("MenuButton", null), 0f, 0f, 100f, 32f);
+        try
+        {
+            RectTransform mover = Stretch(NewUi("Mover", root));
+            RectTransform face = Stretch(NewUi("Face", mover));
+            face.anchoredPosition3D = new Vector3(0f, 0f, -PadRestHeight / MenuScale);
+
+            Image fill = AddSliced(Stretch(NewUi("Fill", face)), kit.Panel, kit.Fill, Color.white, PadSliceScale);
+            Image frame = AddSliced(Stretch(NewUi("Frame", face)), kit.Glow, kit.Frame, Color.white, PadSliceScale);
+
+            RectTransform tick = NewUi("Tick", face);
+            tick.anchorMin = new Vector2(0f, 0.25f);
+            tick.anchorMax = new Vector2(0f, 0.75f);
+            tick.pivot = new Vector2(0f, 0.5f);
+            tick.anchoredPosition = new Vector2(3f, 0f);
+            tick.sizeDelta = new Vector2(1.5f, 0f);
+            AddImage(tick, kit.Glow, Color.white);
+
+            TextMeshProUGUI label = AddLabel(kit, Inset(NewUi("Label", face), 6f, 2f, 4f, 2f), 12f, TextColor, TextAlignmentOptions.Center);
+            label.fontStyle = FontStyles.Bold;
+            label.characterSpacing = 4f;
+
+            MenuPad pad = UdonSharpUndo.AddComponent<MenuPad>(root.gameObject);
+            pad.mover = mover;
+            pad.fill = fill;
+            pad.frame = frame;
+            pad.label = label;
+            pad.localUnitsPerMeter = 1f / MenuScale;
+            pad.size = root.sizeDelta * MenuScale;
+            pad.restHeight = PadRestHeight;
+            pad.travel = PadTravel;
+            StylePad(pad, Cyan, "BUTTON", 12f);
+
+            // Pointer clicks: the fill is the raycast target; MenuPad draws its own pressed look.
+            fill.raycastTarget = true;
+            Button uiButton = root.gameObject.AddComponent<Button>();
+            uiButton.transition = Selectable.Transition.None;
+            uiButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            uiButton.targetGraphic = fill;
+            UdonBehaviour udon = UdonSharpEditorUtility.GetBackingUdonBehaviour(pad);
+            UnityEventTools.AddStringPersistentListener(uiButton.onClick, new UnityAction<string>(udon.SendCustomEvent), nameof(MenuPad.PointerClick));
+
+            SetLayerRecursive(root, PointerLayer);
+            return PrefabUtility.SaveAsPrefabAsset(root.gameObject, ButtonPrefabPath);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root.gameObject);
+        }
+    }
+
+    private static MenuPad NewPad(GameObject buttonPrefab, RectTransform parent, string name, float x, float y, float width, float height,
         Color accent, string text, float fontSize, string eventName, int argument)
     {
-        RectTransform root = Place(NewUi(name, parent), x, y, width, height);
-        RectTransform mover = Stretch(NewUi("Mover", root));
-        RectTransform face = Stretch(NewUi("Face", mover));
-        face.anchoredPosition3D = new Vector3(0f, 0f, -PadRestHeight / MenuScale);
+        GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(buttonPrefab, parent);
+        go.name = name;
+        Place((RectTransform)go.transform, x, y, width, height);
 
-        Color baseColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.35f);
-        Color frameColor = WithAlpha(accent, 0.5f);
-        Image fill = AddSliced(Stretch(NewUi("Fill", face)), kit.Panel, kit.Fill, baseColor, PadSliceScale);
-        Image frame = AddSliced(Stretch(NewUi("Frame", face)), kit.Glow, kit.Frame, frameColor, PadSliceScale);
-
-        RectTransform tick = NewUi("Tick", face);
-        tick.anchorMin = new Vector2(0f, 0.25f);
-        tick.anchorMax = new Vector2(0f, 0.75f);
-        tick.pivot = new Vector2(0f, 0.5f);
-        tick.anchoredPosition = new Vector2(3f, 0f);
-        tick.sizeDelta = new Vector2(1.5f, 0f);
-        AddImage(tick, kit.Glow, WithAlpha(accent, 0.9f));
-
-        TextMeshProUGUI label = AddLabel(kit, Inset(NewUi("Label", face), 6f, 2f, 4f, 2f), fontSize, TextColor, TextAlignmentOptions.Center);
-        label.text = text;
-        label.fontStyle = FontStyles.Bold;
-        label.characterSpacing = 4f;
-
-        MenuPad pad = UdonSharpUndo.AddComponent<MenuPad>(root.gameObject);
+        MenuPad pad = go.GetComponent<MenuPad>();
         pad.eventName = eventName;
         pad.argument = argument;
-        pad.mover = mover;
-        pad.fill = fill;
-        pad.frame = frame;
-        pad.label = label;
-        pad.localUnitsPerMeter = 1f / MenuScale;
         pad.size = new Vector2(width, height) * MenuScale;
-        pad.restHeight = PadRestHeight;
-        pad.travel = PadTravel;
-        pad.baseColor = baseColor;
-        pad.frameColor = frameColor;
-        pad.glowColor = WithAlpha(accent, 0.6f);
-        UdonSharpEditorUtility.CopyProxyToUdon(pad);
-
-        // Pointer clicks: the fill is the raycast target; MenuPad draws its own pressed look.
-        fill.raycastTarget = true;
-        Button button = root.gameObject.AddComponent<Button>();
-        button.transition = Selectable.Transition.None;
-        button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.targetGraphic = fill;
-        UdonBehaviour udon = UdonSharpEditorUtility.GetBackingUdonBehaviour(pad);
-        UnityEventTools.AddStringPersistentListener(button.onClick, new UnityAction<string>(udon.SendCustomEvent), nameof(MenuPad.PointerClick));
+        StylePad(pad, accent, text, fontSize);
+        RecordPadOverrides(pad);
         return pad;
+    }
+
+    // Fields set directly on a prefab instance are only saved once they are recorded as overrides.
+    private static void RecordPadOverrides(MenuPad pad)
+    {
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pad.gameObject);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pad.transform);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pad);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(UdonSharpEditorUtility.GetBackingUdonBehaviour(pad));
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pad.fill);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pad.frame);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(TickOf(pad));
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pad.label);
+    }
+
+    private static Image TickOf(MenuPad pad)
+    {
+        return pad.mover.Find("Face/Tick").GetComponent<Image>();
+    }
+
+    // Colours, label and font size of a pad; writes the proxy fields through to its UdonBehaviour.
+    private static void StylePad(MenuPad pad, Color accent, string text, float fontSize)
+    {
+        pad.baseColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.35f);
+        pad.frameColor = WithAlpha(accent, 0.5f);
+        pad.glowColor = WithAlpha(accent, 0.6f);
+        pad.fill.color = pad.baseColor;
+        pad.frame.color = pad.frameColor;
+        TickOf(pad).color = WithAlpha(accent, 0.9f);
+
+        pad.label.text = text;
+        pad.label.fontSize = fontSize;
+        pad.label.fontSizeMax = fontSize;
+        pad.label.fontSizeMin = fontSize * 0.5f;
+        UdonSharpEditorUtility.CopyProxyToUdon(pad);
     }
 
     // Makes a world canvas clickable by the VRChat pointer. The collider is a trigger so the player can't bump into it.
