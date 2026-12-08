@@ -613,14 +613,12 @@ public class SlipGateManager : UdonSharpBehaviour
     {
         if (scoreboard == null) return;
         string status = playArea != null ? playArea.StatusText() : "";
-        if (state == STATE_IDLE)
+        if (state == STATE_IDLE || state == STATE_RESULTS)
         {
+            // no score readout after a run: same as idle, punch the pad to go again
             string legend = string.Format("<color=#{0}>SLIP</color>  <color=#{1}>DUCK</color>  <color=#{2}>LEAN BACK</color>",
                 Hex(ATTACK_STRAIGHT), Hex(ATTACK_HOOK), Hex(ATTACK_UPPERCUT));
-            string last = hasResults
-                ? string.Format("\nLAST  GRADE {0}  SCORE {1:0}%  BEST STREAK {2}", lastGrade, lastScore, lastBestStreak)
-                : "";
-            scoreboard.text = legend + "\n" + status + last;
+            scoreboard.text = legend + "\n" + status;
         }
         else if (state == STATE_PAUSED)
         {
@@ -639,13 +637,6 @@ public class SlipGateManager : UdonSharpBehaviour
             scoreboard.text = string.Format("{0}:{1:00}\nDODGE {2}  HIT {3}  STREAK {4}  BEST {5}\n{6}",
                 Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f),
                 dodges, hits, streak, bestStreak, waitingForCenter ? "BACK TO CENTER" : lastCall);
-        }
-        else
-        {
-            int total = lastDodges + lastHits;
-            scoreboard.text = string.Format("GRADE {0}  SCORE {1:0}%\nRUN COMPLETE\nDODGE {2}/{3}  ({4:0}%)\nPERFECT {5}  GOOD {6}  OK {7}\nBEST STREAK {8}\n{9}",
-                lastGrade, lastScore, lastDodges, total, lastDodgeRate * 100f, lastPerfects, lastGoods, lastOks,
-                lastBestStreak, status);
         }
     }
 }
