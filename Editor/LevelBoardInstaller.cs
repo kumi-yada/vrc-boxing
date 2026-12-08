@@ -74,22 +74,9 @@ public static class LevelBoardInstaller
             if (go.name == PanelName) panelGo = go;
         if (panelGo == null) throw new Exception("No " + PanelName + " at the scene root; place a HoloWallPanel named " + PanelName + " where the leaderboard should show");
 
-        Transform panel = panelGo.transform;
-        Transform old = panel.Find(UiName);
-        if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
-
         Vector2 size = BoardSize;
-        RectTransform canvas = NewWorldCanvas(UiName, panel, size, new Vector2(0.5f, 0.5f), BoardScale);
-        Vector3 s = panel.lossyScale;
-        canvas.localScale = new Vector3(BoardScale / s.x, BoardScale / s.y, BoardScale / s.z);
-        canvas.localPosition = new Vector3(0f, 0f, -PanelGap / s.z);
-
+        RectTransform canvas = NewWallBoard(kit, panelGo.transform, UiName, size, BoardScale, PanelGap, "LEVEL BOARD");
         float width = size.x - 24f;
-        TextMeshProUGUI title = AddLabel(kit, Place(NewUi("Title", canvas), 0f, size.y - 24f, width, 22f), 18f, AccentTextColor, TextAlignmentOptions.Center);
-        title.fontStyle = FontStyles.Bold;
-        title.characterSpacing = 12f;
-        title.text = "LEVEL BOARD";
-        AddDivider(kit, canvas, size.y - 42f, width);
 
         float left = -width * 0.5f;
         float rowStep = 34f;

@@ -114,6 +114,30 @@ public static class HoloUi
             Place(AddImage(NewUi("Pip" + i, board), kit.Glow, WithAlpha(Cyan, PipRestAlpha(i))).rectTransform, size.x * 0.5f - 40f + i * 7f, 11f, 4f, 4f);
     }
 
+    // The canvas shared by the wall panels (QuestPanel, LevelPanel): a world canvas child of the HoloWallPanel `panel`
+    // (the panel's quad and the canvas both show their front toward the panel's -z), counter-scaled against the panel's
+    // non-uniform scale so canvas units stay square and `scale` metres each, and set just in front of the panel by
+    // `gap` metres. Replaces a previous child of the same name, then adds the bold title and the divider below it.
+    // Content is laid out from the bottom centre with +y up; the title takes the top 42 units.
+    public static RectTransform NewWallBoard(HoloKit kit, Transform panel, string name, Vector2 size, float scale, float gap, string title)
+    {
+        Transform old = panel.Find(name);
+        if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+
+        RectTransform canvas = NewWorldCanvas(name, panel, size, new Vector2(0.5f, 0.5f), scale);
+        Vector3 s = panel.lossyScale;
+        canvas.localScale = new Vector3(scale / s.x, scale / s.y, scale / s.z);
+        canvas.localPosition = new Vector3(0f, 0f, -gap / s.z);
+
+        float width = size.x - 24f;
+        TextMeshProUGUI header = AddLabel(kit, Place(NewUi("Title", canvas), 0f, size.y - 24f, width, 22f), 18f, AccentTextColor, TextAlignmentOptions.Center);
+        header.fontStyle = FontStyles.Bold;
+        header.characterSpacing = 12f;
+        header.text = title;
+        AddDivider(kit, canvas, size.y - 42f, width);
+        return canvas;
+    }
+
     // Rotation that turns a canvas at `position` to face a player standing at `viewer` (canvases face along -z).
     public static Quaternion Facing(Vector3 position, Vector3 viewer)
     {

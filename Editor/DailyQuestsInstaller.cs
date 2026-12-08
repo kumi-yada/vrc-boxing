@@ -144,26 +144,13 @@ public static class DailyQuestsInstaller
     }
 
     // ── The quest UI on the panel ──
-    // A canvas child of the panel (the panel's quad and the canvas both show their front toward the panel's -z),
-    // counter-scaled against the panel's non-uniform scale so canvas units stay square. Laid out top to bottom (origin
-    // at the bottom centre, +y up): title, date and reset time, the three quest rows, then the streak card.
+    // A wall board canvas (HoloUi.NewWallBoard). Laid out top to bottom (origin at the bottom centre, +y up): title,
+    // date and reset time, the three quest rows, then the streak card.
     private static void BuildPanelUi(HoloKit kit, Transform panel, DailyQuests quests)
     {
-        Transform old = panel.Find(UiName);
-        if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
-
         Vector2 size = BoardSize;
-        RectTransform canvas = NewWorldCanvas(UiName, panel, size, new Vector2(0.5f, 0.5f), BoardScale);
-        Vector3 panelScale = panel.lossyScale;
-        canvas.localScale = new Vector3(BoardScale / panelScale.x, BoardScale / panelScale.y, BoardScale / panelScale.z);
-        canvas.localPosition = new Vector3(0f, 0f, -PanelGap / panelScale.z);
-
+        RectTransform canvas = NewWallBoard(kit, panel, UiName, size, BoardScale, PanelGap, "DAILY QUESTS");
         float width = size.x - 24f;
-        TextMeshProUGUI title = AddLabel(kit, Place(NewUi("Title", canvas), 0f, size.y - 24f, width, 22f), 18f, AccentTextColor, TextAlignmentOptions.Center);
-        title.fontStyle = FontStyles.Bold;
-        title.characterSpacing = 12f;
-        title.text = "DAILY QUESTS";
-        AddDivider(kit, canvas, size.y - 42f, width);
         TextMeshProUGUI date = AddLabel(kit, Place(NewUi("Date", canvas), 0f, size.y - 56f, width, 11f), 8f, TextColor, TextAlignmentOptions.Center);
         date.characterSpacing = 6f;
         TextMeshProUGUI reset = AddLabel(kit, Place(NewUi("Reset", canvas), 0f, size.y - 69f, width, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
