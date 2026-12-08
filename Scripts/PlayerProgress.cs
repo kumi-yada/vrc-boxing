@@ -78,7 +78,7 @@ public class PlayerProgress : UdonSharpBehaviour
 
     [Header("Daily cap")]
     [Tooltip("Most XP one activity (exercises, the bags, each station mode) pays per local calendar day.")]
-    public int dailyXpCap = 400;
+    public int dailyXpCap = 300;
 
     [Header("Level-up feedback (local)")]
     public Notification notification;
