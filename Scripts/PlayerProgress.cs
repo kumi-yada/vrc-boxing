@@ -24,7 +24,7 @@ using VRC.SDKBase;
 // earns a title (TitleForLevel). On a level-up the local player gets a popup with a sound and a burst at their
 // feet. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
 //
-// Daily quests (DailyQuests, on this same object, owner of the "Quests.*" keys) get every report forwarded, so
+// Daily quests (DailyQuests, a child of this object, owner of the "Quests.*" keys) get every report forwarded, so
 // they move with the same counters. Popups from both go through Announce, which queues a message while another
 // one is still showing instead of replacing it.
 //

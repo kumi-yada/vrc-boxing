@@ -1098,7 +1098,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // ── Quests ───────────────────────────────────────────────────────
 
-    // DailyQuests lives on the PlayerProgress object.
+    // DailyQuests hangs off PlayerProgress (its quests field).
     private bool FindQuests()
     {
         if (quests != null) return true;
