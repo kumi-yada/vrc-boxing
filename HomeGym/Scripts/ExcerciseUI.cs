@@ -15,7 +15,6 @@ using VRC.Udon.Common;
 /// Either hand's index fingertip presses the pads, and the VRChat UI pointer can click them too.
 /// Bringing both fists back together the same way (or the stick hold) closes it.
 /// On desktop the B key opens and closes it, a little further away, and the mouse clicks the pads.
-/// Looking away from the deck tucks it away until it is looked at again.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
@@ -82,8 +81,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("The deck stays where it was opened; it closes once the head moves this far away from it.")]
     [SerializeField] private float autoCloseDistance = 1.5f;
     [SerializeField] private float unfoldSeconds = 0.22f;
-    [SerializeField] private float revealAngle = 40f;
-    [SerializeField] private float tuckAngle = 65f;
 
     [Header("Fingertip")]
     [SerializeField] private float fingerRadius = 0.008f;
@@ -189,7 +186,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     private MenuPad[] _pads;
     private int _padArg;
     private float _unfold;
-    private bool _revealed = true;
     private bool _interactive;
     private float _recoil;
     private bool _snapNextFrame;
@@ -199,7 +195,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _hudOn = true;
     private bool _repSoundOn = true;
     private bool _hapticsOn = true;
-    private bool _tuckOn = true;
     private bool _restored;
 
     private float _progressRefreshTimer;
@@ -367,22 +362,11 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         _recoil = Mathf.MoveTowards(_recoil, 0f, dt * 8f);
         deck.SetPositionAndRotation(_anchorPos + _anchorRot * Vector3.forward * (_recoil * 0.004f), _anchorRot);
-
-        if (!_tuckOn)
-        {
-            _revealed = true;
-            return;
-        }
-        Vector3 toAnchor = _anchorPos - head.position;
-        float angle = Vector3.Angle(head.rotation * Vector3.forward, toAnchor);
-        bool fingerNear = (leftTip - _anchorPos).sqrMagnitude < 0.09f || (rightTip - _anchorPos).sqrMagnitude < 0.09f;
-        if (_revealed && angle > tuckAngle && !fingerNear) _revealed = false;
-        else if (!_revealed && angle < revealAngle) _revealed = true;
     }
 
     private void UpdateUnfold(float dt)
     {
-        float target = _menuOpen && _revealed ? 1f : 0f;
+        float target = _menuOpen ? 1f : 0f;
         _unfold = Mathf.MoveTowards(_unfold, target, dt / Mathf.Max(0.01f, unfoldSeconds));
 
         if (_unfold <= 0f)
@@ -768,7 +752,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (!EnsureInitialized()) return;
         _menuOpen = true;
-        _revealed = true;
         _snapNextFrame = true;
         _lastTrackerState = -1;
         _lastExercise = -2;
@@ -852,7 +835,6 @@ public class ExcerciseUI : UdonSharpBehaviour
             case SETTING_HUD: _hudOn = !_hudOn; break;
             case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
             case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
-            case SETTING_TUCK: _tuckOn = !_tuckOn; break;
         }
         ApplySettings();
         SaveSettings();
@@ -967,7 +949,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
-        SetToggle(settingPads[SETTING_TUCK], _tuckOn);
+        // The look-away tuck was removed; keep its leftover pad out of sight.
+        SetActive(settingPads[SETTING_TUCK].gameObject, false);
     }
 
     private void UpdateSessionText()
@@ -1151,7 +1134,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (hud != null) hud.SetHudEnabled(_hudOn);
         if (repSound != null) repSound.mute = !_repSoundOn;
-        if (!_tuckOn) _revealed = true;
     }
 
     private void SaveSettings()
@@ -1161,7 +1143,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         PlayerData.SetBool("HandMenu.Hud", _hudOn);
         PlayerData.SetBool("HandMenu.RepSound", _repSoundOn);
         PlayerData.SetBool("HandMenu.Haptics", _hapticsOn);
-        PlayerData.SetBool("HandMenu.Tuck", _tuckOn);
     }
 
     public override void OnPlayerRestored(VRCPlayerApi player)
@@ -1172,7 +1153,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
-        if (PlayerData.TryGetBool(player, "HandMenu.Tuck", out value)) _tuckOn = value;
         if (_initialized) ApplySettings();
         if (_menuOpen) RefreshPage();
     }
