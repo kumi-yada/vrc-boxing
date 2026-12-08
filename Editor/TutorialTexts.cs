@@ -12,8 +12,9 @@ public static class TutorialTexts
     public const string EndTag = "</color>";
 
     // Page order matters. Audience: 0 = everyone, 1 = VR only, 2 = desktop only.
-    public static readonly string[] PageIds = { "menu", "desktop", "flow", "reaction", "combo", "slip", "training", "progress" };
-    public static readonly int[] PageAudience = { 0, 2, 1, 1, 1, 1, 0, 0 };
+    // VR: menu, flow, modes, training. Desktop: menu (desktop version), training.
+    public static readonly string[] PageIds = { "menu", "menudesktop", "flow", "modes", "training" };
+    public static readonly int[] PageAudience = { 1, 2, 1, 1, 0 };
 
     public static string TitleKey(string page) { return "tutorial." + page + ".title"; }
     public static string BodyKey(string page) { return "tutorial." + page + ".body"; }
@@ -26,109 +27,77 @@ public static class TutorialTexts
         new[] { "tutorial.button.next", "NEXT", "次へ" },
         new[] { "tutorial.button.close", "CLOSE", "閉じる" },
 
-        // ── Hand menu
+        // ── Hand menu (VR)
         new[] { TitleKey("menu"), "THE HAND MENU", "ハンドメニュー" },
         new[] { BodyKey("menu"),
-            "<b>Open it anywhere.</b>\n" +
-            "VR: hold the right stick down for half a second. Desktop: press B.\n\n" +
-            "<b>Navigate.</b>\n" +
-            "VR: push a button with either index finger. Desktop: click it with the mouse.\n\n" +
-            "<b>Close it.</b>\n" +
-            "Hold the stick down again (VR) or press B again (desktop). It also closes when you walk away.\n\n" +
+            "<b>Open it anywhere:</b> hold the right stick down for half a second.\n" +
+            "<b>Navigate:</b> push a button with either index finger.\n" +
+            "<b>Close it:</b> hold the stick down again, or walk away.\n\n" +
             "Replay this tutorial any time from Settings > Tutorial.",
-            "<b>どこでも開けます。</b>\n" +
-            "VR：右スティックを下に0.5秒間押し続けます。デスクトップ：Bキー。\n\n" +
-            "<b>操作。</b>\n" +
-            "VR：どちらかの人差し指でボタンを押します。デスクトップ：マウスでクリックします。\n\n" +
-            "<b>閉じる。</b>\n" +
-            "もう一度スティックを下に押し続ける（VR）か、Bキーを押します（デスクトップ）。離れると自動で閉じます。\n\n" +
+            "<b>どこでも開けます：</b>右スティックを下に0.5秒間押し続けます。\n" +
+            "<b>操作：</b>どちらかの人差し指でボタンを押します。\n" +
+            "<b>閉じる：</b>もう一度スティックを下に押し続けるか、離れます。\n\n" +
             "このチュートリアルは設定 > チュートリアルからいつでも見直せます。" },
 
-        // ── Desktop
-        new[] { TitleKey("desktop"), "PLAYING ON DESKTOP", "デスクトップでは" },
-        new[] { BodyKey("desktop"),
-            "<b>The training stations are VR only.</b> They track your hands and head, which a desktop avatar can't do. Stepping on a station shows VR ONLY.\n\n" +
+        // ── Hand menu and what desktop can do
+        new[] { TitleKey("menudesktop"), "ON DESKTOP", "デスクトップでは" },
+        new[] { BodyKey("menudesktop"),
+            "<b>The hand menu:</b> press B to open and close it, click buttons with the mouse. Replay this tutorial from Settings > Tutorial.\n\n" +
+            "<b>The training stations are VR only.</b> They track your hands and head, which a desktop avatar can't do.\n\n" +
             "<b>You can still:</b>\n" +
-            "• open the hand menu with B and look at your level, XP and daily quests\n" +
-            "• check the leaderboards and quest boards on the walls\n" +
-            "• change settings and your language\n" +
-            "• explore the gym and watch other players train",
-            "<b>トレーニングステーションはVR専用です。</b>手と頭の動きを追跡するため、デスクトップのアバターでは使えません。ステーションに乗ると「VR ONLY」と表示されます。\n\n" +
+            "\u2022 check your level, XP and daily quests in the hand menu\n" +
+            "\u2022 read the leaderboards and quest boards on the walls\n" +
+            "\u2022 change settings and your language\n" +
+            "\u2022 explore the gym and watch other players train",
+            "<b>ハンドメニュー：</b>Bキーで開閉し、マウスでボタンをクリックします。このチュートリアルは設定 > チュートリアルから見直せます。\n\n" +
+            "<b>トレーニングステーションはVR専用です。</b>手と頭の動きを追跡するため、デスクトップのアバターでは使えません。\n\n" +
             "<b>デスクトップでもできること：</b>\n" +
-            "• Bキーでハンドメニューを開き、レベル、XP、デイリークエストを確認\n" +
-            "• 壁のランキングやクエストボードを見る\n" +
-            "• 設定や言語の変更\n" +
-            "• ジムを見て回り、他のプレイヤーのトレーニングを見る" },
+            "\u2022 ハンドメニューでレベル、XP、デイリークエストを確認\n" +
+            "\u2022 壁のランキングやクエストボードを見る\n" +
+            "\u2022 設定や言語の変更\n" +
+            "\u2022 ジムを見て回り、他のプレイヤーのトレーニングを見る" },
 
         // ── Station flow
         new[] { TitleKey("flow"), "STATION FLOW", "ステーションの流れ" },
         new[] { BodyKey("flow"),
             "<b>1.</b> Step onto the square in front of the station.\n" +
             "<b>2.</b> Punch the START pad.\n" +
-            "<b>3.</b> Pick a mode: Reaction, Combo or Slip Gate.\n" +
-            "<b>4.</b> Hold your guard still while the area calibrates. Your height is fitted to the station.\n" +
+            "<b>3.</b> Pick a mode.\n" +
+            "<b>4.</b> Hold your guard still while it calibrates.\n" +
             "<b>5.</b> Play. Step out of the square to pause; step back in and punch START to continue.\n\n" +
             "When a run ends, punch START to go again.",
             "<b>1.</b> ステーション前の四角いエリアに入ります。\n" +
             "<b>2.</b> STARTパッドをパンチします。\n" +
-            "<b>3.</b> モードを選びます：リアクション、コンボ、スリップゲート。\n" +
-            "<b>4.</b> キャリブレーション中はガードの構えで静止します。身長がステーションに合わせられます。\n" +
+            "<b>3.</b> モードを選びます。\n" +
+            "<b>4.</b> キャリブレーション中はガードの構えで静止します。\n" +
             "<b>5.</b> プレイ開始。エリアから出ると一時停止し、戻ってSTARTをパンチすると再開します。\n\n" +
             "終了したら、STARTをパンチでもう一度。" },
 
         // ── Modes
-        new[] { TitleKey("reaction"), "MODE: REACTION", "モード：リアクション" },
-        new[] { BodyKey("reaction"),
-            "Spots on the sparring dummy light up one at a time. <b>Punch each lit spot</b> as fast as you can.\n\n" +
-            "After every hit, <b>bring your hands back to your guard</b> before the next spot lights up.",
-            "スパーリングダミーの的が1つずつ光ります。光った的を<b>できるだけ速くパンチ</b>しましょう。\n\n" +
-            "一発ごとに、次の的が光る前に<b>手をガードの位置へ戻して</b>ください。" },
-        new[] { TitleKey("combo"), "MODE: COMBO", "モード：コンボ" },
-        new[] { BodyKey("combo"),
-            "Targets show a punch sequence to throw in order.\n\n" +
-            RedTag + "<b>Red</b>" + EndTag + " = left hand.  " + BlueTag + "<b>Blue</b>" + EndTag + " = right hand.\n\n" +
-            "<b>J</b> = jab (straight)\n<b>H</b> = hook\n<b>U</b> = uppercut\n\n" +
-            "So a red J then a blue H is a left jab into a right hook. Finish the whole combo to move up the ladder.",
-            "ターゲットに、順番どおりに打つパンチが表示されます。\n\n" +
-            RedTag + "<b>赤</b>" + EndTag + "＝左手　" + BlueTag + "<b>青</b>" + EndTag + "＝右手\n\n" +
-            "<b>J</b>＝ジャブ（ストレート）\n<b>H</b>＝フック\n<b>U</b>＝アッパー\n\n" +
-            "たとえば赤のJのあと青のHなら、左ジャブから右フックです。コンボを最後まで打つと次の段階に進みます。" },
-        new[] { TitleKey("slip"), "MODE: SLIP GATE", "モード：スリップゲート" },
-        new[] { BodyKey("slip"),
-            "Gates come at you. Dodge to match the colour:\n\n" +
-            CyanTag + "<b>CYAN</b>" + EndTag + " = slip\n" +
-            OrangeTag + "<b>ORANGE</b>" + EndTag + " = duck\n" +
-            MagentaTag + "<b>MAGENTA</b>" + EndTag + " = lean back\n\n" +
-            "Stay inside the square and keep your guard up while you dodge.",
-            "ゲートが迫ってきます。色に合わせてよけましょう。\n\n" +
-            CyanTag + "<b>シアン</b>" + EndTag + "＝スリップ（よける）\n" +
-            OrangeTag + "<b>オレンジ</b>" + EndTag + "＝ダック（かがむ）\n" +
-            MagentaTag + "<b>マゼンタ</b>" + EndTag + "＝後ろにのけぞる\n\n" +
-            "エリアの中で、ガードを上げたままよけましょう。" },
+        new[] { TitleKey("modes"), "THE THREE MODES", "3つのモード" },
+        new[] { BodyKey("modes"),
+            "<b>Reaction:</b> punch each lit spot, then bring your hands back to your guard.\n\n" +
+            "<b>Combo:</b> " + RedTag + "red" + EndTag + " = left hand, " + BlueTag + "blue" + EndTag + " = right hand. " +
+            "J = jab, H = hook, U = uppercut. Throw the sequence in order.\n\n" +
+            "<b>Slip Gate:</b> dodge by colour: " + CyanTag + "cyan" + EndTag + " = slip, " +
+            OrangeTag + "orange" + EndTag + " = duck, " + MagentaTag + "magenta" + EndTag + " = lean back.",
+            "<b>リアクション：</b>光った的をパンチし、手をガードの位置へ戻します。\n\n" +
+            "<b>コンボ：</b>" + RedTag + "赤" + EndTag + "＝左手、" + BlueTag + "青" + EndTag + "＝右手。" +
+            "J＝ジャブ、H＝フック、U＝アッパー。順番どおりに打ちます。\n\n" +
+            "<b>スリップゲート：</b>色に合わせてよけます：" + CyanTag + "シアン" + EndTag + "＝スリップ、" +
+            OrangeTag + "オレンジ" + EndTag + "＝ダック、" + MagentaTag + "マゼンタ" + EndTag + "＝のけぞる。" },
 
-        // ── Training
-        new[] { TitleKey("training"), "TRAINING", "トレーニング" },
+        // ── Training and progression
+        new[] { TitleKey("training"), "TRAINING AND PROGRESS", "トレーニングと成長" },
         new[] { BodyKey("training"),
-            "<b>Pick an exercise</b> in the hand menu's Train tab: choose a muscle group, then an exercise, then START.\n\n" +
-            "<b>Calibrate standing.</b> Stand tall and still when asked; this is your baseline.\n\n" +
-            "<b>A rep</b> counts when you complete the movement and return to the start position; the count shows in the menu and on the HUD. Hold exercises count seconds instead.\n\n" +
-            "<b>Settings:</b> the exercise HUD, the rep sound and haptic feedback can each be turned on or off.",
-            "ハンドメニューの「トレーニング」タブで<b>種目を選びます</b>：部位、種目、STARTの順に選びます。\n\n" +
-            "<b>立った姿勢でキャリブレーション。</b>指示が出たらまっすぐ立って静止します。これが基準になります。\n\n" +
-            "<b>1回</b>は、動作をやり切って開始位置に戻るとカウントされます。回数はメニューとHUDに表示されます。キープ系の種目は秒数を数えます。\n\n" +
-            "<b>設定：</b>エクササイズHUD、レップ音、触覚フィードバックは個別にオン／オフできます。" },
-
-        // ── Progression
-        new[] { TitleKey("progress"), "PROGRESSION", "成長のしくみ" },
-        new[] { BodyKey("progress"),
-            "<b>XP.</b> Exercises, punch bag hits and station runs all earn XP, with a daily cap per activity.\n\n" +
-            "<b>Levels.</b> Enough XP raises your level and title. See it in the Progress tab.\n\n" +
-            "<b>Daily quests.</b> Three new quests every day (Quests tab).\n\n" +
-            "<b>Streak.</b> Stay active on consecutive days to grow your streak.",
-            "<b>XP。</b>トレーニング、サンドバッグ、ステーションのプレイでXPがもらえます。種目ごとに1日の上限があります。\n\n" +
-            "<b>レベル。</b>XPが貯まるとレベルと称号が上がります。「進捗」タブで確認できます。\n\n" +
-            "<b>デイリークエスト。</b>毎日3つの新しいクエストがあります（クエストタブ）。\n\n" +
-            "<b>ストリーク。</b>連続した日に活動すると、ストリークが伸びます。" },
+            "<b>Train:</b> pick an exercise in the Train tab (group, exercise, START) and calibrate standing. " +
+            "A rep counts when you complete the movement and return to the start. HUD, rep sound and haptics can be switched in Settings.\n\n" +
+            "<b>Progress:</b> exercises, bag hits and station runs earn XP (daily cap per activity). XP raises your level. " +
+            "Three daily quests; stay active on consecutive days to grow your streak.",
+            "<b>トレーニング：</b>トレーニングタブで種目を選び（部位、種目、START）、立った姿勢でキャリブレーションします。" +
+            "動作をやり切って開始位置に戻ると1回とカウントされます。HUD、レップ音、触覚は設定で切り替えられます。\n\n" +
+            "<b>成長：</b>トレーニング、サンドバッグ、ステーションのプレイでXPがもらえます（種目ごとに1日の上限あり）。" +
+            "XPでレベルが上がります。デイリークエストは3つ。連続した日に活動するとストリークが伸びます。" },
     };
 }
 #endif
