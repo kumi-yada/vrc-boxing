@@ -11,7 +11,7 @@ using static HoloUi;
 // (DailyQuestsInstaller), saved as prefabs so both show the quests the same way:
 //  - QuestRow.prefab (QuestRowView): category, title, progress text and bar of one quest. Width-flexible: the labels
 //    and bar are anchored to the row's edges, so an instance sets its width with sizeDelta.
-//  - QuestStreak.prefab (QuestStreakView): "QUEST STREAK" caption, the streak in a ring, its unit, bonus and grace.
+//  - QuestStreak.prefab (QuestStreakView): "QUEST STREAK" caption, the streak in a ring, its unit and bonus.
 // Laid out in hand-menu units; an instance is placed and scaled by its canvas. Built on the Default layer (the hand
 // menu's pointer layer), so placing them in the menu changes nothing on the instances but their placement.
 // Rebuilt on every run inside the existing prefab: its children are replaced but the root (which instances override
@@ -91,15 +91,12 @@ public static class QuestUiPrefabs
             unit.fontStyle = FontStyles.Bold;
             unit.characterSpacing = 8f;
             TextMeshProUGUI bonus = AddLabel(kit, Place(NewUi("Bonus", root), 0f, size.y - 116f, w, 11f), 8f, TextColor, TextAlignmentOptions.Center);
-            TextMeshProUGUI grace = AddLabel(kit, Place(NewUi("Grace", root), 0f, size.y - 132f, w, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
-            grace.characterSpacing = 4f;
 
             QuestStreakView view = root.GetComponent<QuestStreakView>();
             if (view == null) view = UdonSharpUndo.AddComponent<QuestStreakView>(root.gameObject);
             view.streakLabel = streak;
             view.unitLabel = unit;
             view.bonusLabel = bonus;
-            view.graceLabel = grace;
             UdonSharpEditorUtility.CopyProxyToUdon(view);
 
             SetLayerRecursive(root, PrefabLayer);

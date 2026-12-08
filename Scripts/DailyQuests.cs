@@ -15,8 +15,8 @@ using VRC.SDKBase;
 // quest ("30 s plank") needs one hold that long, so it keeps the longest hold of the day.
 //
 // Completing a quest pays questXp (uncapped). Completing all three advances the quest streak and pays
-// streakBonusXp per streak day (up to streakBonusMaxDays). One missed day is forgiven: a gap of a single day keeps
-// the streak, after which the grace recharges over graceRechargeDays (0 = every single missed day is forgiven).
+// streakBonusXp per streak day (up to streakBonusMaxDays). A missed day ends the streak: the next day with all
+// quests done starts again at 1.
 //
 // Key layout (all local player's PlayerData, owned by this behaviour):
 //   Quests.Day             int   day key (UTC days since 0001-01-01) the slots below belong to
@@ -25,7 +25,6 @@ using VRC.SDKBase;
 //   Quests.Done.<slot>     bool  completed and paid
 //   Quests.Streak          int   consecutive days with all quests done, ending at StreakDay
 //   Quests.StreakDay       int   last day key the streak was advanced
-//   Quests.GraceDay        int   the missed day the grace was last spent on (0 = never)
 //
 // Reports made before OnPlayerRestored are kept in memory and merged into the saved progress on restore;
 // completion is only judged after that, so nothing is paid twice.
@@ -63,7 +62,6 @@ public class DailyQuests : UdonSharpBehaviour
     public const string KEY_DONE = "Quests.Done.";
     public const string KEY_STREAK = "Quests.Streak";
     public const string KEY_STREAK_DAY = "Quests.StreakDay";
-    public const string KEY_GRACE_DAY = "Quests.GraceDay";
 
     [Tooltip("The scene's PlayerProgress: pays the XP and shows the popups.")]
     public PlayerProgress progress;
@@ -75,8 +73,6 @@ public class DailyQuests : UdonSharpBehaviour
     public int streakBonusXp = 20;
     [Tooltip("The streak bonus stops growing after this many days.")]
     public int streakBonusMaxDays = 7;
-    [Tooltip("Days after a forgiven missed day before the next one is forgiven. 0 forgives every single missed day.")]
-    public int graceRechargeDays = 7;
 
     [Header("Feedback (local)")]
     public AudioClip questCompleteClip;
@@ -378,23 +374,12 @@ public class DailyQuests : UdonSharpBehaviour
     {
         int last = GetInt(KEY_STREAK_DAY);
         if (last == dayKey) return;
-        int streak = GetInt(KEY_STREAK);
-        int gap = dayKey - last;
-        bool forgiven = false;
-        if (last > 0 && gap == 1) streak++;
-        else if (last > 0 && gap == 2 && GraceAvailable(dayKey - 1))
-        {
-            streak++;
-            forgiven = true;
-            PlayerData.SetInt(KEY_GRACE_DAY, dayKey - 1);
-        }
-        else streak = 1;
+        int streak = last > 0 && dayKey - last == 1 ? GetInt(KEY_STREAK) + 1 : 1;
         PlayerData.SetInt(KEY_STREAK, streak);
         PlayerData.SetInt(KEY_STREAK_DAY, dayKey);
 
         int bonus = StreakBonus(streak);
         string message = "ALL DAILY QUESTS DONE!\nSTREAK " + streak + (streak == 1 ? " DAY" : " DAYS") + "  +" + bonus + " XP";
-        if (forgiven) message += "\nMissed day forgiven";
         Announce(message, allDoneClip);
         if (progress != null) progress.AddXp(bonus);
     }
@@ -404,23 +389,13 @@ public class DailyQuests : UdonSharpBehaviour
         return Mathf.Max(0, streakBonusXp) * Mathf.Clamp(streak, 1, Mathf.Max(1, streakBonusMaxDays));
     }
 
-    // Whether a missed day `missedDay` would be forgiven.
-    private bool GraceAvailable(int missedDay)
-    {
-        int used = GetInt(KEY_GRACE_DAY);
-        return used <= 0 || graceRechargeDays <= 0 || missedDay - used >= graceRechargeDays;
-    }
-
-    // The streak as it stands today: still alive if yesterday was done, or the day before with the grace unspent.
+    // The streak as it stands today: still alive if today or yesterday was done.
     public int GetStreak()
     {
         if (!restored) return 0;
         int last = GetInt(KEY_STREAK_DAY);
         if (last <= 0) return 0;
-        int gap = dayKey - last;
-        if (gap <= 1) return GetInt(KEY_STREAK);
-        if (gap == 2 && GraceAvailable(dayKey - 1)) return GetInt(KEY_STREAK);
-        return 0;
+        return dayKey - last <= 1 ? GetInt(KEY_STREAK) : 0;
     }
 
     public bool IsStreakDoneToday()
@@ -506,21 +481,6 @@ public class DailyQuests : UdonSharpBehaviour
         if (!restored) return "";
         if (IsStreakDoneToday()) return "TODAY'S BONUS EARNED";
         return "FINISH ALL 3: +" + StreakBonus(GetNextStreak()) + " XP";
-    }
-
-    // Whether a missed day would be forgiven right now.
-    public string GetGraceText()
-    {
-        if (!restored) return "";
-        if (graceRechargeDays <= 0) return "1 MISSED DAY IS FORGIVEN";
-        int last = GetInt(KEY_STREAK_DAY);
-        // yesterday was missed and the grace covers it: say so, it is in use today
-        if (last > 0 && dayKey - last == 2 && GraceAvailable(dayKey - 1)) return "MISSED YESTERDAY - FORGIVEN";
-        int used = GetInt(KEY_GRACE_DAY);
-        // the next day that could be missed is tomorrow
-        if (used <= 0 || dayKey + 1 - used >= graceRechargeDays) return "GRACE READY: 1 MISSED DAY";
-        int wait = graceRechargeDays - (dayKey + 1 - used);
-        return "GRACE BACK IN " + wait + (wait == 1 ? " DAY" : " DAYS");
     }
 
     // Time until the next UTC midnight, "5H 12M".
