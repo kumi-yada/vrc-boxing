@@ -22,7 +22,8 @@ using VRC.Udon.Common;
 public class ExcerciseUI : UdonSharpBehaviour
 {
     private const int TAB_TRAIN = 0;
-    private const int TAB_SETTINGS = 1;
+    private const int TAB_PROGRESS = 1;
+    private const int TAB_SETTINGS = 2;
 
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
@@ -128,6 +129,25 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private GameObject settingsPage;
     [SerializeField] private MenuPad[] settingPads;
 
+    [Header("Progress Page")]
+    [Tooltip("Level, title and XP bar on the left; today's XP per activity (PlayerProgress ACT_* order) on the right.")]
+    [SerializeField] private GameObject progressPage;
+    [SerializeField] private TextMeshProUGUI levelLabel;
+    [SerializeField] private TextMeshProUGUI titleLabel;
+    [Tooltip("Left-pivoted bar fill, scaled along x by the progress through the current level.")]
+    [SerializeField] private RectTransform xpBarFill;
+    [SerializeField] private TextMeshProUGUI xpLabel;
+    [SerializeField] private TextMeshProUGUI nextLevelLabel;
+    [SerializeField] private TextMeshProUGUI totalXpLabel;
+    [SerializeField] private TextMeshProUGUI dailyHeaderLabel;
+    [Tooltip("Per activity, in PlayerProgress ACT_* order.")]
+    [SerializeField] private TextMeshProUGUI[] activityNameLabels;
+    [SerializeField] private TextMeshProUGUI[] activityValueLabels;
+    [Tooltip("Left-pivoted bar fills, scaled along x by the share of the daily cap already earned.")]
+    [SerializeField] private RectTransform[] activityBarFills;
+    [Tooltip("Seconds between re-reads of the progress while the tab is shown (bag hits and station runs land meanwhile).")]
+    [SerializeField] private float progressRefreshSeconds = 1f;
+
     [Header("Threshold Tuning")]
     [Tooltip("Only supporters get the tuning deck. Falls back to the scene object named 'Supporters'.")]
     [SerializeField] private Supporters supporters;
@@ -181,6 +201,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _hapticsOn = true;
     private bool _tuckOn = true;
     private bool _restored;
+
+    private float _progressRefreshTimer;
 
     private bool _supportersLookedUp;
     private bool _supporterResolved;
@@ -273,6 +295,16 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             RefreshPage();
             return;
+        }
+
+        if (_tab == TAB_PROGRESS)
+        {
+            _progressRefreshTimer -= Time.deltaTime;
+            if (_progressRefreshTimer <= 0f)
+            {
+                _progressRefreshTimer = progressRefreshSeconds;
+                RefreshProgress();
+            }
         }
 
         int state = tracker.GetCurrentState();
@@ -805,16 +837,10 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshPage();
     }
 
-    // PlayerProgress lives in the TrainingStation prefab, a scene object; absent without the station
     private void ReportProgress(int exercise)
     {
         if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
-        if (progress == null)
-        {
-            GameObject go = GameObject.Find(PlayerProgress.ObjectName);
-            if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
-        }
-        if (progress == null) return;
+        if (!FindProgress()) return;
         if (tracker.IsHoldExercise(exercise)) progress.ReportExercise(0, tracker.GetHoldTime());
         else progress.ReportExercise(tracker.GetRepCount(), 0f);
     }
@@ -860,6 +886,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(sidebar, train);
         SetActive(detailPage, train && !none);
         SetActive(detailEmpty, train && none);
+        SetActive(progressPage, _tab == TAB_PROGRESS);
         SetActive(settingsPage, _tab == TAB_SETTINGS);
 
         bool tune = train && !none && IsLocalSupporter();
@@ -879,6 +906,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (_tab == TAB_SETTINGS)
         {
             RefreshSettingPads();
+            return;
+        }
+        if (_tab == TAB_PROGRESS)
+        {
+            _progressRefreshTimer = progressRefreshSeconds;
+            RefreshProgress();
             return;
         }
         if (!train) return;
@@ -972,6 +1005,93 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (!hold) return "Go!";
         string name = tracker.GetExerciseName(exercise).ToLower();
         return tracker.GetIsInHoldPosition() ? "Holding " + name : "Get into " + name + " position";
+    }
+
+    // ── Progress ─────────────────────────────────────────────────────
+
+    // PlayerProgress is one scene object found by name; absent in scenes without it.
+    private bool FindProgress()
+    {
+        if (progress != null) return true;
+        GameObject go = GameObject.Find(PlayerProgress.ObjectName);
+        if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
+        return progress != null;
+    }
+
+    private void RefreshProgress()
+    {
+        if (progressPage == null) return;
+        if (!FindProgress())
+        {
+            SetText(levelLabel, "-");
+            SetText(titleLabel, "");
+            SetText(xpLabel, "PROGRESS UNAVAILABLE");
+            SetText(nextLevelLabel, "");
+            SetText(totalXpLabel, "");
+            SetText(dailyHeaderLabel, "TODAY'S XP");
+            SetBar(xpBarFill, 0f);
+            for (int i = 0; i < PlayerProgress.ACT_COUNT; i++) SetActivityRow(i, "", 0f);
+            return;
+        }
+
+        int level = progress.GetLevel();
+        int into = progress.GetXpIntoLevel();
+        int needed = progress.GetXpToNextLevel();
+        SetText(levelLabel, level.ToString());
+        SetText(titleLabel, PlayerProgress.TitleForLevel(level).ToUpper());
+        if (level >= PlayerProgress.MAX_LEVEL)
+        {
+            SetText(xpLabel, "MAX LEVEL");
+            SetText(nextLevelLabel, "");
+            SetBar(xpBarFill, 1f);
+        }
+        else
+        {
+            SetText(xpLabel, into + " / " + needed + " XP");
+            SetText(nextLevelLabel, (needed - into) + " XP TO LV " + (level + 1));
+            SetBar(xpBarFill, needed > 0 ? (float)into / needed : 0f);
+        }
+        SetText(totalXpLabel, "TOTAL " + progress.GetXp() + " XP");
+
+        int cap = progress.dailyXpCap;
+        SetText(dailyHeaderLabel, "TODAY'S XP  //  CAP " + cap + " EACH");
+        for (int i = 0; i < PlayerProgress.ACT_COUNT; i++)
+        {
+            int earned = progress.GetDailyXp(i);
+            int left = Mathf.Max(0, cap - earned);
+            string value = earned + " / " + cap + "  -  " + (left > 0 ? left + " LEFT" : "CAPPED");
+            SetActivityRow(i, value, cap > 0 ? (float)earned / cap : 0f);
+        }
+    }
+
+    private void SetActivityRow(int activity, string value, float fraction)
+    {
+        if (activityNameLabels != null && activity < activityNameLabels.Length)
+            SetText(activityNameLabels[activity], GetActivityName(activity));
+        if (activityValueLabels != null && activity < activityValueLabels.Length)
+            SetText(activityValueLabels[activity], value);
+        if (activityBarFills != null && activity < activityBarFills.Length)
+            SetBar(activityBarFills[activity], fraction);
+    }
+
+    private string GetActivityName(int activity)
+    {
+        switch (activity)
+        {
+            case PlayerProgress.ACT_EXERCISE: return "EXERCISES";
+            case PlayerProgress.ACT_BAG: return "PUNCH BAGS";
+            case PlayerProgress.ACT_STATION + PlayerProgress.MODE_REACTION: return "REACTION";
+            case PlayerProgress.ACT_STATION + PlayerProgress.MODE_COMBO: return "COMBO";
+            case PlayerProgress.ACT_STATION + PlayerProgress.MODE_SLIP_GATE: return "SLIP GATE";
+            default: return "ACTIVITY " + activity;
+        }
+    }
+
+    private void SetBar(RectTransform fill, float fraction)
+    {
+        if (fill == null) return;
+        Vector3 scale = new Vector3(Mathf.Clamp01(fraction), 1f, 1f);
+        if (fill.localScale != scale) fill.localScale = scale;
     }
 
     // ── Threshold Tuning ─────────────────────────────────────────────
