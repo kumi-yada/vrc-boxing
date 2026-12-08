@@ -85,10 +85,10 @@ public class DailyQuests : UdonSharpBehaviour
     public float dayCheckSeconds = 15f;
 
     private const long TICKS_PER_DAY = 864000000000L;
-    private const long TICKS_PER_MINUTE = 600000000L;
-    // 31-bit hash: values stay below 2^31 and multipliers below 2^31, so products fit a long (Udon checks overflow)
-    private const long HASH_MASK = 0x7FFFFFFFL;
-    private const long HASH_SALT = 0x5157L;
+    // The pick hash uses int arithmetic only (Udon exposes no % or bitwise operators on long) and keeps every value
+    // below HASH_PRIME, so h * h + small stays under 2^31 and Udon's overflow check never trips.
+    private const int HASH_PRIME = 46337;   // largest prime with p * p < 2^31
+    private const int HASH_SALT = 20823;
 
     // quest pool, parallel arrays indexed by quest id
     private int poolCount;
@@ -190,19 +190,17 @@ public class DailyQuests : UdonSharpBehaviour
 
     private static int RawPick(int day, int slot, int count)
     {
-        return (int)(Hash((long)day * 3L + slot + HASH_SALT) % count);
+        return Hash(day * 3 + slot + HASH_SALT) % count;
     }
 
-    // Integer hash (murmur-style finalizer rounds on 31 bits), so neighbouring days give unrelated picks.
-    private static long Hash(long h)
+    // Rounds of squaring mod a prime (non-linear, so neighbouring days give unrelated picks). x is a day key
+    // (about 740 000 today), so x / HASH_PRIME stays tiny for millennia.
+    private static int Hash(int x)
     {
-        h &= HASH_MASK;
-        for (int i = 0; i < 3; i++)
-        {
-            h = ((h ^ (h >> 15)) * 1274126177L) & HASH_MASK;
-            h = ((h ^ (h >> 13)) * 739982445L) & HASH_MASK;
-        }
-        return h ^ (h >> 16);
+        int h = x % HASH_PRIME;
+        int high = x / HASH_PRIME;
+        for (int i = 0; i < 4; i++) h = (h * h + 7919 + high + i * 12391) % HASH_PRIME;
+        return h;
     }
 
     private int CountInCategory(int category)
@@ -528,9 +526,9 @@ public class DailyQuests : UdonSharpBehaviour
     // Time until the next UTC midnight, "5H 12M".
     public string GetResetText()
     {
-        long ticks = Networking.GetNetworkDateTime().Ticks;
-        long left = TICKS_PER_DAY - ticks % TICKS_PER_DAY;
-        int minutes = (int)((left + TICKS_PER_MINUTE - 1) / TICKS_PER_MINUTE);
+        System.DateTime now = Networking.GetNetworkDateTime();
+        int secondsLeft = 86400 - (now.Hour * 3600 + now.Minute * 60 + now.Second);
+        int minutes = (secondsLeft + 59) / 60;
         int m = minutes % 60;
         return "NEW QUESTS IN " + (minutes / 60) + "H " + (m < 10 ? "0" : "") + m + "M";
     }
