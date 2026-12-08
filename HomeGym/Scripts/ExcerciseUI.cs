@@ -27,7 +27,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
     private const int SETTING_HAPTICS = 2;
-    private const int SETTING_TUCK = 3;
+    private const int SETTING_TUTORIAL = 3;
     private const int SETTING_COUNT = 4;
 
     private const int TUNE_COUNT = 6;
@@ -177,6 +177,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _supportersLookedUp;
     private bool _supporterResolved;
     private bool _isSupporter;
+
+    // The scene's TutorialPanel, looked up by name on first use (this object lives in a player-object prefab).
+    private TutorialPanel tutorial;
 
     private ExerciseScores scores;
     private PlayerProgress progress;
@@ -614,6 +617,9 @@ public class ExcerciseUI : UdonSharpBehaviour
             case SETTING_HUD: _hudOn = !_hudOn; break;
             case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
             case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
+            case SETTING_TUTORIAL:
+                OpenTutorial();
+                return;
         }
         ApplySettings();
         SaveSettings();
@@ -735,8 +741,22 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
-        // The look-away tuck was removed; keep its leftover pad out of sight.
-        SetActive(settingPads[SETTING_TUCK].gameObject, false);
+        // The fourth slot (the removed look-away tuck) is the tutorial button: it opens the panel, it isn't a toggle.
+        settingPads[SETTING_TUTORIAL].SetLabel("SHOW");
+        SetActive(settingPads[SETTING_TUTORIAL].gameObject, true);
+    }
+
+    // Closes the hand menu and shows the tutorial panel in front of the player.
+    private void OpenTutorial()
+    {
+        if (tutorial == null)
+        {
+            GameObject found = GameObject.Find("TutorialPanel");
+            if (found != null) tutorial = found.GetComponent<TutorialPanel>();
+        }
+        if (tutorial == null) return;
+        CloseMenu();
+        tutorial.Open();
     }
 
     private void UpdateSessionText()

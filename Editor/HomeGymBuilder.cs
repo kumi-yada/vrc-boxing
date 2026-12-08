@@ -319,15 +319,14 @@ public static class HomeGymBuilder
 
             // ── Settings: label + toggle pairs in two columns, filled row by row
             RectTransform settingsPage = Stretch(NewUi("SettingsPage", panel));
-            string[] settingNames = { "Exercise HUD", "Rep sound", "Haptics", "Auto hide" };
+            string[] settingNames = { "Exercise HUD", "Rep sound", "Haptics", "Tutorial" };
             MenuPad[] settingPads = new MenuPad[settingNames.Length];
             float columnWidth = (ContentWidth - 8f) * 0.5f;
             for (int i = 0; i < settingNames.Length; i++)
             {
                 float column = (i % 2 == 0 ? -1f : 1f) * (columnWidth + 8f) * 0.5f;
                 float y = ContentTop - 18f - (i / 2) * 32f;
-                // "Auto hide" (the look-away tuck) was removed; its pad is hidden at runtime, so skip its label too.
-                if (i != 3) AddLabel(kit, Place(NewUi("Label" + i, settingsPage), column - 32f, y, columnWidth - 68f, 14f), 10f, TextColor, TextAlignmentOptions.Left).text = settingNames[i].ToUpper();
+                AddLabel(kit, Place(NewUi("Label" + i, settingsPage), column - 32f, y, columnWidth - 68f, 14f), 10f, TextColor, TextAlignmentOptions.Left).text = settingNames[i].ToUpper();
                 if (i > 1 && i % 2 == 0) Place(AddImage(NewUi("Rule" + i / 2, settingsPage), kit.Glow, WithAlpha(Cyan, 0.12f)).rectTransform, 0f, y + 16f, ContentWidth, 0.5f);
                 settingPads[i] = NewContentPad(button, settingsPage, "Setting" + i, column + columnWidth * 0.5f - 30f, y, 60f, 24f, Cyan, "", 10f, "_OnSettingPad", i);
             }
