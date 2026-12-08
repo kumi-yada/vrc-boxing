@@ -9,7 +9,7 @@ using VRC.Udon.Common;
 /// <summary>
 /// Holographic menu (lives under a VRCPlayerObject; only the owner's copy is ever shown).
 /// Holding the right stick down, or holding both fists together in front of the body with the palms facing
-/// forward and pulling them apart, opens a large panel of push buttons in front of the player, turned to
+/// each other and pulling them apart, opens a large panel of push buttons in front of the player, turned to
 /// face the head, which then stays fixed in the world where it opened. It can be opened anywhere.
 /// Either hand's index fingertip presses the pads, and the VRChat UI pointer can click them too.
 /// Bringing both fists back together the same way (or the stick hold) closes it.
@@ -41,18 +41,22 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     [Header("Fist Gesture")]
     [Tooltip("Wrists closer than this count as fists held together.")]
-    [SerializeField] private float fistsTogetherDistance = 0.2f;
+    [SerializeField] private float fistsTogetherDistance = 0.25f;
     [Tooltip("Wrists further apart than this count as fists pulled apart.")]
-    [SerializeField] private float fistsApartDistance = 0.45f;
+    [SerializeField] private float fistsApartDistance = 0.4f;
     [Tooltip("Seconds allowed to go from together to apart (or back) for it to count.")]
     [SerializeField] private float fistGestureWindow = 1f;
-    [Tooltip("Minimum cosine between each palm and the view direction.")]
+    [Tooltip("Minimum cosine between each palm and the direction to the other hand (1 = pointing straight at it).")]
     [Range(0f, 1f)]
-    [SerializeField] private float palmForwardDot = 0.5f;
+    [SerializeField] private float palmFacingDot = 0.5f;
     [Tooltip("Minimum distance of each hand in front of the head.")]
     [SerializeField] private float fistsMinReach = 0.15f;
     [Tooltip("A hand counts as a fist when its middle fingertip is closer to the wrist than this times its knuckle.")]
     [SerializeField] private float fistCurlRatio = 1.15f;
+
+    [Header("Debug")]
+    [Tooltip("Log every step of the fist gesture (pose checks, distance phases, toggles) to the console.")]
+    [SerializeField] private bool debugGestureLog = false;
 
     [Header("Hold Indicator")]
     [SerializeField] private GameObject holdIndicator;
@@ -130,6 +134,15 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _fistLatched;
     private float _fistsTogetherTime = -100f;
     private float _fistsApartTime = -100f;
+    // Per-hand results of the last pose check, index 0 = left, 1 = right.
+    private Vector3[] _handPalm = new Vector3[2];
+    private bool[] _handHasPalm = new bool[2];
+    private int[] _handFail = new int[2];
+    private float _facingLeft;
+    private float _facingRight;
+    private string _lastFistStatus = "";
+    private float _lastGap = -1f;
+    private int _lastGapPhase = -1;
 
     private int _tab = TAB_TRAIN;
     private string[] _exerciseGroups;
@@ -495,12 +508,16 @@ public class ExcerciseUI : UdonSharpBehaviour
     private void UpdateFistGesture()
     {
         VRCPlayerApi player = Networking.LocalPlayer;
-        _fistPose = Utilities.IsValid(player) && player.IsUserInVR() && IsFistPose(player);
+        bool inVr = Utilities.IsValid(player) && player.IsUserInVR();
+        _fistPose = inVr && IsFistPose(player);
+        if (debugGestureLog && inVr) LogFistPose();
         if (!_fistPose)
         {
+            if (_fistLatched) GestureLog("fist pose released: re-armed");
             _fistLatched = false;
             _fistsTogetherTime = -100f;
             _fistsApartTime = -100f;
+            _lastGapPhase = -1;
             return;
         }
         // After a toggle the fists have to open (or leave the pose) before the gesture can fire again.
@@ -510,34 +527,81 @@ public class ExcerciseUI : UdonSharpBehaviour
         float gap = Vector3.Distance(
             player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position,
             player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position);
-        if (gap < fistsTogetherDistance)
+        int phase = gap < fistsTogetherDistance ? 0 : (gap > fistsApartDistance ? 2 : 1);
+        if (debugGestureLog && phase != _lastGapPhase)
+        {
+            string[] names = { "together", "between", "apart" };
+            GestureLog("wrist gap " + Fmt(gap) + "m -> " + names[phase]
+                       + " (together < " + Fmt(fistsTogetherDistance) + ", apart > " + Fmt(fistsApartDistance)
+                       + ", menu " + (_menuOpen ? "open" : "closed") + ")");
+        }
+        _lastGapPhase = phase;
+
+        if (phase == 0)
         {
             if (_menuOpen && now - _fistsApartTime <= fistGestureWindow)
             {
-                FireFistGesture(player);
+                FireFistGesture(player, "fists pushed together within " + Fmt(fistGestureWindow) + "s of apart");
                 return;
             }
-            if (now - _fistsTogetherTime > fistGestureWindow) PulseBothHands(player, 0.04f, 0.3f);
+            if (now - _fistsTogetherTime > fistGestureWindow)
+            {
+                PulseBothHands(player, 0.04f, 0.3f);
+                GestureLog("fists together: starting window of " + Fmt(fistGestureWindow) + "s");
+            }
             _fistsTogetherTime = now;
         }
-        else if (gap > fistsApartDistance)
+        else if (phase == 2)
         {
             if (!_menuOpen && now - _fistsTogetherTime <= fistGestureWindow)
             {
-                FireFistGesture(player);
+                FireFistGesture(player, "fists pulled apart within " + Fmt(fistGestureWindow) + "s of together");
                 return;
             }
             _fistsApartTime = now;
         }
     }
 
-    private void FireFistGesture(VRCPlayerApi player)
+    private void FireFistGesture(VRCPlayerApi player, string reason)
     {
         _fistLatched = true;
         _fistsTogetherTime = -100f;
         _fistsApartTime = -100f;
+        GestureLog("TOGGLE (" + reason + ", wrist gap " + Fmt(Vector3.Distance(
+            player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position,
+            player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position)) + "m)");
         ToggleMenu();
         PulseBothHands(player, 0.15f, 0.6f);
+    }
+
+    // ── Gesture debug logging (enable with the Debug Gesture Log checkbox) ──
+
+    private void GestureLog(string message)
+    {
+        if (debugGestureLog) Debug.Log("[ExcerciseUI gesture] " + message);
+    }
+
+    private string Fmt(float value)
+    {
+        return (Mathf.Round(value * 100f) / 100f) + "";
+    }
+
+    // Logs the per-hand pose checks only when they change, so the console is not flooded every frame.
+    private void LogFistPose()
+    {
+        string status = "L[" + HandStatus(0) + "] R[" + HandStatus(1) + "]";
+        if (status == _lastFistStatus) return;
+        _lastFistStatus = status;
+        GestureLog("pose " + status + " facing L=" + Fmt(_facingLeft) + " R=" + Fmt(_facingRight)
+                   + " -> " + (_fistPose ? "FIST POSE" : "no fist pose"));
+    }
+
+    private string HandStatus(int h)
+    {
+        if (_handFail[h] == 1) return "too close to head";
+        if (_handFail[h] == 2) return "not curled (grip not held)";
+        if (_handFail[h] == 3) return "palm direction unreadable";
+        return "fist ok" + (_handHasPalm[h] ? "" : " (no finger bones, palm skipped)");
     }
 
     private bool IsFistPose(VRCPlayerApi player)
@@ -547,16 +611,42 @@ public class ExcerciseUI : UdonSharpBehaviour
         forward.y = 0f;
         if (forward.sqrMagnitude < 0.0001f) return false;
         forward.Normalize();
-        return IsForwardFist(player, false, _leftGrip, head.position, forward)
-               && IsForwardFist(player, true, _rightGrip, head.position, forward);
+
+        bool leftFist = CheckFistHand(player, 0, _leftGrip, head.position, forward);
+        bool rightFist = CheckFistHand(player, 1, _rightGrip, head.position, forward);
+        _facingLeft = 0f;
+        _facingRight = 0f;
+        if (!leftFist || !rightFist) return false;
+
+        // Both palms must face the other hand: each palm normal points at the opposite wrist.
+        Vector3 leftWrist = player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
+        Vector3 rightWrist = player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position;
+        Vector3 leftToRight = rightWrist - leftWrist;
+        if (leftToRight.sqrMagnitude < 0.0001f) return false;
+        leftToRight.Normalize();
+
+        bool leftFaces = !_handHasPalm[0] || Vector3.Dot(_handPalm[0], leftToRight) >= palmFacingDot;
+        bool rightFaces = !_handHasPalm[1] || Vector3.Dot(_handPalm[1], -leftToRight) >= palmFacingDot;
+        if (_handHasPalm[0]) _facingLeft = Vector3.Dot(_handPalm[0], leftToRight);
+        if (_handHasPalm[1]) _facingRight = Vector3.Dot(_handPalm[1], -leftToRight);
+        return leftFaces && rightFaces;
     }
 
-    private bool IsForwardFist(VRCPlayerApi player, bool right, bool grip, Vector3 headPos, Vector3 forward)
+    // Fills _handFail[h] (0 = ok, 1 = too close to head, 2 = not curled, 3 = palm unreadable) and _handPalm[h].
+    private bool CheckFistHand(VRCPlayerApi player, int h, bool grip, Vector3 headPos, Vector3 forward)
     {
+        bool right = h == 1;
+        _handHasPalm[h] = false;
+        _handPalm[h] = Vector3.zero;
+        _handFail[h] = 0;
         Vector3 wrist = player.GetTrackingData(right
             ? VRCPlayerApi.TrackingDataType.RightHand
             : VRCPlayerApi.TrackingDataType.LeftHand).position;
-        if (Vector3.Dot(wrist - headPos, forward) < fistsMinReach) return false;
+        if (Vector3.Dot(wrist - headPos, forward) < fistsMinReach)
+        {
+            _handFail[h] = 1;
+            return false;
+        }
 
         Vector3 hand = player.GetBonePosition(right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
         Vector3 index = player.GetBonePosition(right ? HumanBodyBones.RightIndexProximal : HumanBodyBones.LeftIndexProximal);
@@ -567,17 +657,31 @@ public class ExcerciseUI : UdonSharpBehaviour
                           && little != Vector3.zero && tip != Vector3.zero;
 
         // Without finger bones only the grip button can say it is a fist, and the palm can't be checked.
-        if (!hasFingers) return grip;
+        if (!hasFingers)
+        {
+            if (!grip) _handFail[h] = 2;
+            return grip;
+        }
 
         bool curled = (tip - hand).sqrMagnitude < (middle - hand).sqrMagnitude * fistCurlRatio * fistCurlRatio;
-        if (!grip && !curled) return false;
+        if (!grip && !curled)
+        {
+            _handFail[h] = 2;
+            return false;
+        }
 
         // Palm normal from the knuckle line: fingers run along hand→middle, index→little runs across the knuckles.
         Vector3 along = middle - hand;
         Vector3 across = index - little;
         Vector3 palm = right ? Vector3.Cross(along, across) : Vector3.Cross(across, along);
-        if (palm.sqrMagnitude < 0.0000001f) return false;
-        return Vector3.Dot(palm.normalized, forward) >= palmForwardDot;
+        if (palm.sqrMagnitude < 0.0000001f)
+        {
+            _handFail[h] = 3;
+            return false;
+        }
+        _handPalm[h] = palm.normalized;
+        _handHasPalm[h] = true;
+        return true;
     }
 
     private void PulseBothHands(VRCPlayerApi player, float duration, float amplitude)
