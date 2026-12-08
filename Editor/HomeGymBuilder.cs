@@ -231,8 +231,15 @@ public static class HomeGymBuilder
     // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
     private const int PointerLayer = 0;
 
+    // Progress tab: the level card on the left, today's XP per activity on the right.
+    private const float LevelCardWidth = 140f;
+    private const float LevelCardX = -ContentWidth * 0.5f + LevelCardWidth * 0.5f;
+    private const float DailyLeft = -ContentWidth * 0.5f + LevelCardWidth + 12f;
+    private const float DailyWidth = ContentWidth * 0.5f - DailyLeft;
+    private const float DailyX = DailyLeft + DailyWidth * 0.5f;
+
     // Tabs across the top strip, in slot order. A tab's index is its pad argument (ExcerciseUI TAB_* constants).
-    private static readonly string[] TabNames = { "TRAIN", "SETTINGS" };
+    private static readonly string[] TabNames = { "TRAIN", "PROGRESS", "SETTINGS" };
 
     private static void BuildMenuPrefab(HoloKit kit)
     {
@@ -319,6 +326,46 @@ public static class HomeGymBuilder
                 settingPads[i] = NewContentPad(button, settingsPage, "Setting" + i, column + columnWidth * 0.5f - 30f, y, 60f, 24f, Cyan, "", 10f, "_OnSettingPad", i);
             }
 
+            // ── Progress: level, title and XP bar on the left, today's XP against each activity's daily cap on the right
+            RectTransform progressPage = Stretch(NewUi("ProgressPage", panel));
+            float progressTop = ContentTop - 12f;
+            TextMeshProUGUI levelCaption = AddLabel(kit, Place(NewUi("LevelCaption", progressPage), LevelCardX, progressTop, LevelCardWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            levelCaption.characterSpacing = 10f;
+            levelCaption.text = "LEVEL";
+            Image levelRing = AddImage(Place(NewUi("Ring", progressPage), LevelCardX, progressTop - 42f, 64f, 64f), kit.Glow, WithAlpha(Cyan, 0.55f));
+            levelRing.sprite = kit.Ring;
+            TextMeshProUGUI level = AddLabel(kit, Place(NewUi("Level", progressPage), LevelCardX, progressTop - 40f, 56f, 32f), 28f, TextColor, TextAlignmentOptions.Center);
+            level.fontStyle = FontStyles.Bold;
+            TextMeshProUGUI levelTitle = AddLabel(kit, Place(NewUi("Title", progressPage), LevelCardX, progressTop - 86f, LevelCardWidth - 10f, 14f), 12f, AccentTextColor, TextAlignmentOptions.Center);
+            levelTitle.fontStyle = FontStyles.Bold;
+            levelTitle.characterSpacing = 8f;
+            RectTransform xpFill = AddBar(kit, progressPage, "XpBar", LevelCardX, progressTop - 106f, LevelCardWidth - 10f, 5f, Cyan);
+            TextMeshProUGUI xpText = AddLabel(kit, Place(NewUi("Xp", progressPage), LevelCardX, progressTop - 120f, LevelCardWidth - 10f, 11f), 9f, TextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI nextLevel = AddLabel(kit, Place(NewUi("NextLevel", progressPage), LevelCardX, progressTop - 134f, LevelCardWidth - 10f, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            nextLevel.characterSpacing = 6f;
+            TextMeshProUGUI totalXp = AddLabel(kit, Place(NewUi("TotalXp", progressPage), LevelCardX, ContentBottom + 10f, LevelCardWidth - 10f, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            totalXp.characterSpacing = 6f;
+            Place(AddImage(NewUi("Rail", progressPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform,
+                DailyLeft - 6f, (ContentTop + ContentBottom) * 0.5f, 0.6f, ContentTop - ContentBottom - 4f);
+
+            TextMeshProUGUI dailyHeader = AddLabel(kit, Place(NewUi("DailyCaption", progressPage), DailyX, progressTop, DailyWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            dailyHeader.characterSpacing = 10f;
+            int activityCount = PlayerProgress.ACT_COUNT;
+            TextMeshProUGUI[] activityNames = new TextMeshProUGUI[activityCount];
+            TextMeshProUGUI[] activityValues = new TextMeshProUGUI[activityCount];
+            RectTransform[] activityFills = new RectTransform[activityCount];
+            float rowLeft = DailyLeft + 4f;
+            float rowWidth = DailyWidth - 8f;
+            float rowStep = (progressTop - 14f - ContentBottom) / activityCount;
+            for (int i = 0; i < activityCount; i++)
+            {
+                float y = progressTop - 24f - i * rowStep;
+                activityNames[i] = AddLabel(kit, Place(NewUi("Activity" + i, progressPage), rowLeft + 45f, y, 90f, 12f), 9f, TextColor, TextAlignmentOptions.Left);
+                activityNames[i].fontStyle = FontStyles.Bold;
+                activityValues[i] = AddLabel(kit, Place(NewUi("ActivityValue" + i, progressPage), rowLeft + rowWidth - 60f, y, 120f, 11f), 8f, AccentTextColor, TextAlignmentOptions.Right);
+                activityFills[i] = AddBar(kit, progressPage, "ActivityBar" + i, rowLeft + rowWidth * 0.5f, y - 10f, rowWidth, 3f, GoColor);
+            }
+
             // ── Supporter tuning column, right of the session page
             RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), TuneX, (ContentTop + ContentBottom) * 0.5f, TuneWidth, ContentTop - ContentBottom);
             float tuneHeight = ContentTop - ContentBottom;
@@ -340,6 +387,7 @@ public static class HomeGymBuilder
 
             // TextMeshPro only initialises on active objects, so pages are hidden after their text exists.
             detailPage.gameObject.SetActive(false);
+            progressPage.gameObject.SetActive(false);
             settingsPage.gameObject.SetActive(false);
             tuneDeck.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
@@ -370,6 +418,17 @@ public static class HomeGymBuilder
             so.FindProperty("unitLabel").objectReferenceValue = unit;
             so.FindProperty("bestLabel").objectReferenceValue = best;
             so.FindProperty("statusLabel").objectReferenceValue = status;
+            so.FindProperty("progressPage").objectReferenceValue = progressPage.gameObject;
+            so.FindProperty("levelLabel").objectReferenceValue = level;
+            so.FindProperty("titleLabel").objectReferenceValue = levelTitle;
+            so.FindProperty("xpBarFill").objectReferenceValue = xpFill;
+            so.FindProperty("xpLabel").objectReferenceValue = xpText;
+            so.FindProperty("nextLevelLabel").objectReferenceValue = nextLevel;
+            so.FindProperty("totalXpLabel").objectReferenceValue = totalXp;
+            so.FindProperty("dailyHeaderLabel").objectReferenceValue = dailyHeader;
+            SetArray(so.FindProperty("activityNameLabels"), activityNames);
+            SetArray(so.FindProperty("activityValueLabels"), activityValues);
+            SetArray(so.FindProperty("activityBarFills"), activityFills);
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             SetArray(so.FindProperty("settingPads"), settingPads);
             SetArray(so.FindProperty("tunePads"), tunePads);
@@ -390,6 +449,18 @@ public static class HomeGymBuilder
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+    }
+
+    // A thin track with a fill pivoted on its left edge; returns the fill, which ExcerciseUI scales along x (0 = empty).
+    private static RectTransform AddBar(HoloKit kit, RectTransform parent, string name, float x, float y, float width, float height, Color color)
+    {
+        RectTransform track = Place(AddImage(NewUi(name, parent), kit.Glow, WithAlpha(color, 0.15f)).rectTransform, x, y, width, height);
+        RectTransform fill = NewUi("Fill", track);
+        fill.pivot = new Vector2(0f, 0.5f);
+        Stretch(fill);
+        AddImage(fill, kit.Glow, WithAlpha(color, 0.85f));
+        fill.localScale = new Vector3(0f, 1f, 1f);
+        return fill;
     }
 
     // The one button every pad on the menu is an instance of.
