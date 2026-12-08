@@ -42,7 +42,7 @@ public static class TrainingStationBuilder
         typeof(StationModeSelector), typeof(StationPlayArea), typeof(PunchTarget), typeof(PunchPadBounce), typeof(StationPower),
         typeof(ReactionStationManager), typeof(ReactionStationPad),
         typeof(ComboStationManager), typeof(ComboStationTarget), typeof(ComboHoloCoach), typeof(ComboMarquee), typeof(ComboCuePlayer),
-        typeof(SlipGateManager), typeof(SlipGateDummy), typeof(PlayerProgress), typeof(PunchImpactFx),
+        typeof(SlipGateManager), typeof(SlipGateDummy), typeof(PunchImpactFx),
     };
 
     [MenuItem("Tools/Training Station/Build Prefab")]
@@ -107,7 +107,6 @@ public static class TrainingStationBuilder
                 ComboStationBuilder.BuildMode(root.transform, kit, area, out dummyLooks[1]),
                 SlipGateBuilder.BuildMode(root.transform, kit, area, out dummyLooks[2]),
             };
-            WireProgress(root, (ReactionStationManager)managers[0], (ComboStationManager)managers[1], (SlipGateManager)managers[2]);
             DummyHitFx(root.transform, (ReactionStationManager)managers[0], (ComboStationManager)managers[1], dummyLooks);
 
             // the generic board shown while a pad is up; the mode boards stay hidden until a game is running
@@ -179,23 +178,6 @@ public static class TrainingStationBuilder
         }
 
         PlaceInScene();
-    }
-
-    // the local progression store; every manager reports its finished run to it, so a rebuild keeps the wiring
-    private static void WireProgress(GameObject root, ReactionStationManager reaction, ComboStationManager combo, SlipGateManager slip)
-    {
-        GameObject go = new GameObject(PlayerProgress.ObjectName);
-        go.transform.SetParent(root.transform, false);
-        PlayerProgress progress = UdonSharpUndo.AddComponent<PlayerProgress>(go);
-        progress.reactionStation = reaction;
-        progress.comboStation = combo;
-        progress.slipGateStation = slip;
-        reaction.runCompleteTarget = progress;
-        reaction.runCompleteEvent = "OnReactionRunComplete";
-        combo.runCompleteTarget = progress;
-        combo.runCompleteEvent = "OnComboRunComplete";
-        slip.runCompleteTarget = progress;
-        slip.runCompleteEvent = "OnSlipGateRunComplete";
     }
 
     // the punch bags' streak burst on every dummy target: the reaction hit spots and the combo zone, each muted

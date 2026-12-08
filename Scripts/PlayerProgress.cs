@@ -18,8 +18,9 @@ using VRC.SDKBase;
 //
 // Writes made before OnPlayerRestored are queued (same idea as ExerciseScores) and flushed on restore:
 // counters queue as summed deltas, bests as the highest score seen, the active day as the latest day.
-// Station managers send runCompleteEvent here (wired in TrainingStationBuilder); the home gym calls
-// ReportExercise. Keep this object always active, it is found by name (PlayerProgress.ObjectName).
+// Add ONE active object with this behaviour to the scene root, named PlayerProgress.ObjectName. Every station
+// manager (any number of stations) calls ReportStationRun with its result fields when a run finishes, and the
+// home gym calls ReportExercise; both find it by name.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class PlayerProgress : UdonSharpBehaviour
 {
@@ -44,39 +45,11 @@ public class PlayerProgress : UdonSharpBehaviour
 
     private const long TICKS_PER_DAY = 864000000000L;
 
-    [Header("Station managers (read on their run-complete events)")]
-    public ReactionStationManager reactionStation;
-    public ComboStationManager comboStation;
-    public SlipGateManager slipGateStation;
-
     private bool restored;
     private DataDictionary pendingAdds = new DataDictionary();       // key -> int delta
     private DataDictionary pendingBestScore = new DataDictionary();  // modeId -> float
     private DataDictionary pendingBestGrade = new DataDictionary();  // modeId -> string
     private int pendingDay = -1;
-
-    // ---- station events (SendCustomEvent, no arguments) ----
-
-    public void OnReactionRunComplete()
-    {
-        if (reactionStation != null)
-            ReportStationRun(reactionStation.resultModeId, reactionStation.resultScorePct, reactionStation.resultGrade,
-                reactionStation.resultDuration, reactionStation.resultPunches);
-    }
-
-    public void OnComboRunComplete()
-    {
-        if (comboStation != null)
-            ReportStationRun(comboStation.resultModeId, comboStation.resultScorePct, comboStation.resultGrade,
-                comboStation.resultDuration, comboStation.resultPunches);
-    }
-
-    public void OnSlipGateRunComplete()
-    {
-        if (slipGateStation != null)
-            ReportStationRun(slipGateStation.resultModeId, slipGateStation.resultScorePct, slipGateStation.resultGrade,
-                slipGateStation.resultDuration, slipGateStation.resultPunches);
-    }
 
     // ---- reporting ----
 

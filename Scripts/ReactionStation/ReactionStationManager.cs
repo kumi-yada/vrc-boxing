@@ -2,6 +2,7 @@ using TMPro;
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
+using VRC.Udon;
 
 // Reaction Station (Punch-a-Lite): hit spots on the sparring dummy light up one
 // at a time and stay lit until punched. A 60 s run scores each hit by reaction time and ends
@@ -67,6 +68,18 @@ public class ReactionStationManager : UdonSharpBehaviour
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
     [HideInInspector] public int resultPunches;
+    private PlayerProgress progress;
+
+    // the scene's single PlayerProgress object is found by name; without one the run just isn't recorded
+    private void ReportToProgress()
+    {
+        if (progress == null)
+        {
+            GameObject go = GameObject.Find(PlayerProgress.ObjectName);
+            if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
+        }
+        if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
+    }
 
     private int state = STATE_IDLE;
     private float readyEndTime;
@@ -312,6 +325,7 @@ public class ReactionStationManager : UdonSharpBehaviour
             playArea.NotifyGameOver();
             playArea.PlayEndGong();
         }
+        ReportToProgress();
         FireEvent(runCompleteTarget, runCompleteEvent);
         UpdateHud();
     }

@@ -2,6 +2,7 @@ using TMPro;
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
+using VRC.Udon;
 
 // Slip Gate Station: punch the start pad in the lane -> calibration via the
 // StationPlayArea -> one timed session of telegraphed punches from the sparring
@@ -123,6 +124,18 @@ public class SlipGateManager : UdonSharpBehaviour
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
     [HideInInspector] public int resultPunches;
+    private PlayerProgress progress;
+
+    // the scene's single PlayerProgress object is found by name; without one the run just isn't recorded
+    private void ReportToProgress()
+    {
+        if (progress == null)
+        {
+            GameObject go = GameObject.Find(PlayerProgress.ObjectName);
+            if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
+        }
+        if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
+    }
 
     private int state = STATE_IDLE;
 
@@ -519,6 +532,7 @@ public class SlipGateManager : UdonSharpBehaviour
         UpdateScoreboard();
         FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, score {4:0}%",
             lastGrade, lastDodges, total, lastBestStreak, lastScore));
+        ReportToProgress();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
             runCompleteTarget.SendCustomEvent(runCompleteEvent);
     }

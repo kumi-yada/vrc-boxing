@@ -1,6 +1,7 @@
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
+using VRC.Udon;
 
 // Combo Cutter Station: step into the play area -> punch the start pad -> guard
 // calibration (StationPlayArea) -> a fixed ladder of called combos punched into
@@ -90,6 +91,18 @@ public class ComboStationManager : UdonSharpBehaviour
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
     [HideInInspector] public int resultPunches;
+    private PlayerProgress progress;
+
+    // the scene's single PlayerProgress object is found by name; without one the run just isn't recorded
+    private void ReportToProgress()
+    {
+        if (progress == null)
+        {
+            GameObject go = GameObject.Find(PlayerProgress.ObjectName);
+            if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
+        }
+        if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
+    }
 
     private int state = STATE_IDLE;
     private float phaseEndsAt;
@@ -491,6 +504,7 @@ public class ComboStationManager : UdonSharpBehaviour
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
         if (marquee != null) marquee.Clear("GRADE " + lastGrade);
         UpdateStats();
+        ReportToProgress();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
             runCompleteTarget.SendCustomEvent(runCompleteEvent);
     }
