@@ -195,6 +195,12 @@ public static class StationLayout
         return HoloUi.Board(kit, parent, name, BoardPosition, BoardRotation, BoardSize, BoardScale, title, BoardBodySize, out body);
     }
 
+    // The station board's frame (chrome, title, divider, pips) with no body, for displays that lay out their own content.
+    public static RectTransform BoardFrame(HoloUi.HoloKit kit, Transform parent, string name, out TextMeshProUGUI title)
+    {
+        return HoloUi.BoardFrame(kit, parent, name, BoardPosition, BoardRotation, BoardSize, BoardScale, true, "", out title);
+    }
+
     public static GameObject StartPad(HoloUi.HoloKit kit, Transform parent, string name, Color accent, out Image fill, out Image frame)
     {
         Vector3 position = new Vector3(0f, StartPadHeight, PadFaceZ());

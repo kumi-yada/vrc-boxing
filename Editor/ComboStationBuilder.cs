@@ -85,16 +85,8 @@ public static class ComboStationBuilder
     private static ComboMarquee BuildMarquee(HoloUi.HoloKit kit, Transform parent)
     {
         Vector2 size = StationLayout.BoardSize;
-        RectTransform board = HoloUi.NewWorldCanvas("Marquee", parent, size, new Vector2(0.5f, 0.5f), StationLayout.BoardScale);
-        board.localPosition = StationLayout.BoardPosition;
-        board.localRotation = StationLayout.BoardRotation;
-        HoloUi.AddPanelChrome(kit, board);
-        TextMeshProUGUI title = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Title", board), 0f, size.y - 20f, size.x - 30f, 18f), 15f, HoloUi.AccentTextColor, TextAlignmentOptions.Center);
-        title.fontStyle = FontStyles.Bold;
-        title.characterSpacing = 12f;
-        HoloUi.AddDivider(kit, board, size.y - 34f, size.x - 24f);
+        RectTransform board = StationLayout.BoardFrame(kit, parent, "Marquee", out TextMeshProUGUI title);
         HoloUi.AddDivider(kit, board, 54f, size.x - 24f);
-        HoloUi.AddPips(kit, board, size);
         TextMeshProUGUI stats = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Stats", board), 0f, 30f, size.x - 30f, 38f), 10f, HoloUi.TextColor, TextAlignmentOptions.Center);
 
         ComboMarquee marquee = UdonSharpUndo.AddComponent<ComboMarquee>(board.gameObject);

@@ -83,27 +83,37 @@ public static class HoloUi
     public static RectTransform Board(HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
         Vector2 size, float metersPerUnit, string title, float bodySize, out TextMeshProUGUI body)
     {
+        RectTransform board = BoardFrame(kit, parent, name, position, rotation, size, metersPerUnit, !string.IsNullOrEmpty(title), title, out _);
+        float top = string.IsNullOrEmpty(title) ? 12f : 42f;
+        float bottom = 20f;
+
+        body = AddLabel(kit, Inset(NewUi("Body", board), 12f, bottom, 12f, top), bodySize, TextColor, TextAlignmentOptions.Center);
+        body.richText = true;
+        return board;
+    }
+
+    // The part every station display shares, without a body: the placed world canvas with the panel chrome, the title
+    // (`header`, set to `title`) over a divider when `withHeader`, and the pips. Displays with their own content, such
+    // as the combo marquee, build on it.
+    public static RectTransform BoardFrame(HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
+        Vector2 size, float metersPerUnit, bool withHeader, string title, out TextMeshProUGUI header)
+    {
         RectTransform board = NewWorldCanvas(name, parent, size, new Vector2(0.5f, 0.5f), metersPerUnit);
         board.localPosition = position;
         board.localRotation = rotation;
         AddPanelChrome(kit, board);
 
-        float top = 12f;
-        if (!string.IsNullOrEmpty(title))
+        header = null;
+        if (withHeader)
         {
-            TextMeshProUGUI header = AddLabel(kit, Place(NewUi("Title", board), 0f, size.y - 20f, size.x - 30f, 18f), 15f, AccentTextColor, TextAlignmentOptions.Center);
+            header = AddLabel(kit, Place(NewUi("Title", board), 0f, size.y - 20f, size.x - 30f, 18f), 15f, AccentTextColor, TextAlignmentOptions.Center);
             header.fontStyle = FontStyles.Bold;
             header.characterSpacing = 12f;
             header.text = title;
             AddDivider(kit, board, size.y - 34f, size.x - 24f);
-            top = 42f;
         }
 
         AddPips(kit, board, size);
-        float bottom = 20f;
-
-        body = AddLabel(kit, Inset(NewUi("Body", board), 12f, bottom, 12f, top), bodySize, TextColor, TextAlignmentOptions.Center);
-        body.richText = true;
         return board;
     }
 
