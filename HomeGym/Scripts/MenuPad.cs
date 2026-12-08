@@ -14,8 +14,6 @@ public class MenuPad : UdonSharpBehaviour
     public int argument;
     [Tooltip("Receives pointer clicks.")]
     public ExcerciseUI menu;
-    [Tooltip("Receives pointer clicks when the pad belongs to the tutorial panel instead of the hand menu.")]
-    public TutorialPanel tutorial;
 
     public Transform mover;
     public Image fill;
@@ -76,7 +74,6 @@ public class MenuPad : UdonSharpBehaviour
     public void PointerClick()
     {
         if (menu != null) menu.PointerPress(this);
-        else if (tutorial != null) tutorial.PointerPress(this);
     }
 
     // Lights the pad up briefly, for presses that didn't come from a finger pushing it in.

@@ -194,20 +194,25 @@ public class TutorialPanel : UdonSharpBehaviour
 
     // ── Pad events (dispatched by OnPadPressed) ──────────────────────
 
+    // The pads' UI buttons call these directly for pointer clicks (the installer wires them to this behaviour);
+    // fingertip presses reach them through OnPadPressed.
     public void _OnBack()
     {
+        PlayClick();
         _page = Step(_page, -1);
         ShowPage();
     }
 
     public void _OnNext()
     {
+        PlayClick();
         _page = Step(_page, 1);
         ShowPage();
     }
 
     public void _OnClose()
     {
+        PlayClick();
         Close();
     }
 
@@ -254,25 +259,19 @@ public class TutorialPanel : UdonSharpBehaviour
             if (pad == null || !pad.gameObject.activeInHierarchy) continue;
             if (pad.Probe(leftTip, rightTip, fingerRadius, dt) && pressed == null) pressed = pad;
         }
-        if (pressed != null) OnPadPressed(pressed, true, pressed.pressedByRight);
+        if (pressed != null) OnPadPressed(pressed, pressed.pressedByRight);
     }
 
-    // Called by a pad's UI Button when the VRChat pointer clicks it.
-    public void PointerPress(MenuPad pad)
-    {
-        if (!_open || pad == null) return;
-        pad.Flash();
-        OnPadPressed(pad, false, false);
-    }
-
-    private void OnPadPressed(MenuPad pad, bool byFinger, bool rightHand)
+    private void PlayClick()
     {
         if (clickSound != null) clickSound.Play();
-        if (byFinger)
-        {
-            Networking.LocalPlayer.PlayHapticEventInHand(
-                rightHand ? VRC_Pickup.PickupHand.Right : VRC_Pickup.PickupHand.Left, 0.06f, 0.7f, 180f);
-        }
+    }
+
+    private void OnPadPressed(MenuPad pad, bool rightHand)
+    {
+        pad.Flash();
+        Networking.LocalPlayer.PlayHapticEventInHand(
+            rightHand ? VRC_Pickup.PickupHand.Right : VRC_Pickup.PickupHand.Left, 0.06f, 0.7f, 180f);
         SendCustomEvent(pad.eventName);
     }
 

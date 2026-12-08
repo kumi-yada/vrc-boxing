@@ -31,7 +31,7 @@ public static class TutorialInstaller
     // The deck is laid out in hand-menu style units; MenuScale metres each, as the hand menu (2 mm).
     private static readonly Vector2 DeckSize = new Vector2(360f, 250f);
     private const float DeckScale = 0.003f;
-    private const float SpawnDistance = 1.6f;
+    private const float SpawnDistance = 2.2f;
     private const float SpawnHeight = 1.4f;
     private const float PadRestHeight = 0.01f;
     private const float PadTravel = 0.008f;
@@ -292,7 +292,6 @@ public static class TutorialInstaller
         pad.eventName = eventName;
         pad.argument = 0;
         pad.menu = null;
-        pad.tutorial = panel;
         pad.localUnitsPerMeter = 1f / DeckScale;
         pad.size = new Vector2(width, height) * DeckScale;
         pad.restHeight = PadRestHeight;
@@ -309,6 +308,14 @@ public static class TutorialInstaller
         pad.label.fontSizeMin = 5f;
         AddLocalized(pad.label);
         UdonSharpEditorUtility.CopyProxyToUdon(pad);
+
+        // Pointer clicks go straight to the panel instead of through MenuPad.PointerClick (which only knows the hand menu).
+        Button button = go.GetComponent<Button>();
+        for (int i = button.onClick.GetPersistentEventCount() - 1; i >= 0; i--)
+            UnityEditor.Events.UnityEventTools.RemovePersistentListener(button.onClick, i);
+        UnityEditor.Events.UnityEventTools.AddStringPersistentListener(button.onClick,
+            new UnityEngine.Events.UnityAction<string>(UdonSharpEditorUtility.GetBackingUdonBehaviour(panel).SendCustomEvent), eventName);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(button);
 
         PrefabUtility.RecordPrefabInstancePropertyModifications(go);
         PrefabUtility.RecordPrefabInstancePropertyModifications(go.transform);
