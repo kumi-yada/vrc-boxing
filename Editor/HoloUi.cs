@@ -17,8 +17,6 @@ public static class HoloUi
     public const float PadSliceScale = 5f;
     private const string KitRoot = "Assets/HomeGym";
     private const string MaterialsRoot = KitRoot + "/Materials";
-    private const string ChromePrefabPath = KitRoot + "/HoloPanelChrome.prefab";
-    private const string ChromeOverlayPrefabPath = KitRoot + "/HoloPanelChromeOverlay.prefab";
 
     public static readonly Color Cyan = new Color(0.3f, 0.9f, 1f, 1f);
     public static readonly Color PanelColor = new Color(0.015f, 0.06f, 0.1f, 0.78f);
@@ -161,20 +159,24 @@ public static class HoloUi
     // size-independent: everything is anchored to the edges. Delete the prefab to regenerate it after tuning the look.
     public static void AddPanelChrome(HoloKit kit, RectTransform area)
     {
-        string path = kit.Overlay ? ChromeOverlayPrefabPath : ChromePrefabPath;
-        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-        if (prefab == null) prefab = BuildChromePrefab(kit, path);
-        GameObject chrome = (GameObject)PrefabUtility.InstantiatePrefab(prefab, area);
-        Stretch((RectTransform)chrome.transform);
+        Stretch(InstantiateKitPrefab(kit, "HoloPanelChrome", area, Stretch, BuildPanelChrome));
     }
 
-    private static GameObject BuildChromePrefab(HoloKit kit, string path)
+    // An instance of the kit's shared prefab `name` (the overlay kit has its own copy, name + "Overlay") under `parent`.
+    // The prefab is built on first use: `shape` sizes its new root, `build` fills it with the kit's materials.
+    private static RectTransform InstantiateKitPrefab(HoloKit kit, string name, Transform parent,
+        Func<RectTransform, RectTransform> shape, Action<HoloKit, RectTransform> build)
     {
-        RectTransform root = Stretch(NewUi("PanelChrome", null));
-        BuildPanelChrome(kit, root);
-        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
-        UnityEngine.Object.DestroyImmediate(root.gameObject);
-        return prefab;
+        string path = $"{KitRoot}/{name}{(kit.Overlay ? "Overlay" : "")}.prefab";
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null)
+        {
+            RectTransform root = shape(NewUi(name, null));
+            build(kit, root);
+            prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
+            UnityEngine.Object.DestroyImmediate(root.gameObject);
+        }
+        return (RectTransform)((GameObject)PrefabUtility.InstantiatePrefab(prefab, parent)).transform;
     }
 
     private static void BuildPanelChrome(HoloKit kit, RectTransform area)
@@ -207,12 +209,35 @@ public static class HoloUi
         AddImage(bar, kit.Glow, Cyan);
     }
 
-    public static void AddDivider(HoloKit kit, RectTransform parent, float y, float width)
+    public const float DividerHeight = 3f;
+
+    // A horizontal rule `width` wide centred at height y of `parent`: a thin line with a bright core and a dot at each
+    // end. Instances of the shared HoloDivider prefab, whose parts are anchored to the root, so any width works.
+    public static RectTransform AddDivider(HoloKit kit, RectTransform parent, float y, float width)
     {
-        Place(AddImage(NewUi("Divider", parent), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, 0f, y, width, 0.6f);
-        Place(AddImage(NewUi("DividerCore", parent), kit.Glow, Cyan).rectTransform, 0f, y, 48f, 1.6f);
-        Place(AddImage(NewUi("DividerEndL", parent), kit.Glow, Cyan).rectTransform, -width * 0.5f, y, 3f, 3f);
-        Place(AddImage(NewUi("DividerEndR", parent), kit.Glow, Cyan).rectTransform, width * 0.5f, y, 3f, 3f);
+        RectTransform divider = InstantiateKitPrefab(kit, "HoloDivider", parent, root => Place(root, 0f, 0f, 100f, DividerHeight), BuildDivider);
+        divider.name = "Divider";
+        return Place(divider, 0f, y, width, DividerHeight);
+    }
+
+    private static void BuildDivider(HoloKit kit, RectTransform root)
+    {
+        RectTransform line = Anchored(NewUi("Line", root), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.6f));
+        AddImage(line, kit.Glow, WithAlpha(Cyan, 0.35f));
+        AddImage(Anchored(NewUi("Core", root), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(48f, 1.6f)), kit.Glow, Cyan);
+        AddImage(Anchored(NewUi("EndL", root), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(3f, 3f)), kit.Glow, Cyan);
+        AddImage(Anchored(NewUi("EndR", root), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(3f, 3f)), kit.Glow, Cyan);
+    }
+
+    // Anchored at the given edge points of its parent, centred on them, `size` big (a zero x stretches between them).
+    private static RectTransform Anchored(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 size)
+    {
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = size;
+        return rt;
     }
 
     public static RectTransform NewWorldCanvas(string name, Transform parent, Vector2 size, Vector2 pivot, float scale)
