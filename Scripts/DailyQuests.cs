@@ -126,8 +126,8 @@ public class DailyQuests : UdonSharpBehaviour
         qTitle = new string[max];
         poolCount = 0;
 
-        // Ids are positions in this list: append new quests at the end of their block's category and don't reorder,
-        // or players mid-day lose their progress on the quests that moved (it is dropped, never misattributed).
+        // Ids are positions in this whole list: add new quests at the very end (any category) and don't reorder or
+        // remove, or every pick after the change moves (mid-day progress on a moved quest is dropped, never misattributed).
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SQUAT, 0, 50, "Do 50 squats");
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 0, 30, "Do 30 push-ups");
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 0, 30, "Do 30 sit-ups");
