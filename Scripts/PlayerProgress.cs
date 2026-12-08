@@ -77,8 +77,10 @@ public class PlayerProgress : UdonSharpBehaviour
     public int bagFlushBatch = 30;
 
     [Header("Daily cap")]
-    [Tooltip("Most XP the exercises pay per local calendar day; the bags have the same cap of their own.")]
+    [Tooltip("Most XP the exercises pay per local calendar day.")]
     public int dailyXpCap = 300;
+    [Tooltip("Most XP the punch bags pay per local calendar day.")]
+    public int bagDailyXpCap = 100;
     [Tooltip("Most XP each station mode pays per local calendar day.")]
     public int stationDailyXpCap = 200;
 
@@ -223,10 +225,13 @@ public class PlayerProgress : UdonSharpBehaviour
     public int GetXpIntoLevel() { int level = GetLevel(); return GetXp() - TotalXpForLevel(level); }
     public int GetXpToNextLevel() { return XpForLevel(GetLevel()); }
 
-    // Most XP an activity pays per day: stationDailyXpCap for station modes, dailyXpCap for the rest.
+    // Most XP an activity pays per day: stationDailyXpCap for station modes, bagDailyXpCap for the bags,
+    // dailyXpCap for the exercises.
     public int GetDailyXpCap(int activity)
     {
-        return activity >= ACT_STATION ? stationDailyXpCap : dailyXpCap;
+        if (activity >= ACT_STATION) return stationDailyXpCap;
+        if (activity == ACT_BAG) return bagDailyXpCap;
+        return dailyXpCap;
     }
 
     public int GetDailyXp(int activity)
