@@ -71,7 +71,7 @@ public class SlipGateManager : UdonSharpBehaviour
 
     [Header("Pace (constant for the whole session)")]
     [Tooltip("Telegraph window (s) for every attack; never below WINDOW_FLOOR.")]
-    public float telegraphWindow = 0.8f;
+    public float telegraphWindow = 1.2f;
     [Tooltip("Pause (s) after each attack lands before the next one.")]
     public float attackGap = 0.8f;
 
