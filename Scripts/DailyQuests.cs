@@ -7,8 +7,8 @@ using VRC.SDKBase;
 //
 // The day is the UTC calendar day of the network (server) clock, Networking.GetNetworkDateTime(), so changing the
 // device clock neither skips to tomorrow's quests nor saves a streak. Each day picks one quest from each pool
-// (workout, station, other) with a small PRNG seeded by the day key alone; every client runs the same code on the
-// same day key and gets the same three quests.
+// (workout, station, other) by hashing the day key alone; every client runs the same code on the same day key and
+// gets the same three quests. A pick that matches the previous day's is moved on to the next quest in its pool.
 //
 // Progress comes from PlayerProgress, which forwards every report (exercise sets, station runs, paid-out bag
 // punches) here, so quests move with the same counters as XP. Rep, run and punch quests sum over the day; a hold
@@ -30,7 +30,8 @@ using VRC.SDKBase;
 // Reports made before OnPlayerRestored are kept in memory and merged into the saved progress on restore;
 // completion is only judged after that, so nothing is paid twice.
 //
-// Lives on the PlayerProgress object (installed by DailyQuestsInstaller); the quest board and the hand menu read it.
+// Lives on a child of the PlayerProgress object, wired into PlayerProgress.quests (DailyQuestsInstaller); the quest
+// board and the hand menu read it.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class DailyQuests : UdonSharpBehaviour
 {
@@ -85,8 +86,9 @@ public class DailyQuests : UdonSharpBehaviour
 
     private const long TICKS_PER_DAY = 864000000000L;
     private const long TICKS_PER_MINUTE = 600000000L;
-    private const long PRNG_MODULUS = 2147483647L;   // Park-Miller minimal standard, fits long without overflow
-    private const long PRNG_MULTIPLIER = 48271L;
+    // 31-bit hash: values stay below 2^31 and multipliers below 2^31, so products fit a long (Udon checks overflow)
+    private const long HASH_MASK = 0x7FFFFFFFL;
+    private const long HASH_SALT = 0x5157L;
 
     // quest pool, parallel arrays indexed by quest id
     private int poolCount;
@@ -174,23 +176,33 @@ public class DailyQuests : UdonSharpBehaviour
         return (int)(Networking.GetNetworkDateTime().Ticks / TICKS_PER_DAY);
     }
 
-    // Slot s of a day holds a quest of category s. Seeded by the day key only, so every client agrees.
+    // Slot s of a day holds a quest of category s. Depends on the day key only, so every client agrees.
     public int QuestForDay(int day, int slot)
     {
         EnsurePool();
-        long state = 1L + ((long)day * 7919L + 104729L) % (PRNG_MODULUS - 1L);
-        // a few steps so neighbouring days don't start from neighbouring states
-        for (int i = 0; i < 4; i++) state = state * PRNG_MULTIPLIER % PRNG_MODULUS;
+        int count = CountInCategory(slot);
+        if (count == 0) return -1;
+        int index = RawPick(day, slot, count);
+        // don't serve yesterday's quest again (against yesterday's unshifted pick, so it never recurses)
+        if (count > 1 && index == RawPick(day - 1, slot, count)) index = (index + 1) % count;
+        return NthInCategory(slot, index);
+    }
 
-        int pick = -1;
-        for (int category = 0; category <= slot; category++)
+    private static int RawPick(int day, int slot, int count)
+    {
+        return (int)(Hash((long)day * 3L + slot + HASH_SALT) % count);
+    }
+
+    // Integer hash (murmur-style finalizer rounds on 31 bits), so neighbouring days give unrelated picks.
+    private static long Hash(long h)
+    {
+        h &= HASH_MASK;
+        for (int i = 0; i < 3; i++)
         {
-            state = state * PRNG_MULTIPLIER % PRNG_MODULUS;
-            int count = CountInCategory(category);
-            if (count == 0) { pick = -1; continue; }
-            pick = NthInCategory(category, (int)(state % count));
+            h = ((h ^ (h >> 15)) * 1274126177L) & HASH_MASK;
+            h = ((h ^ (h >> 13)) * 739982445L) & HASH_MASK;
         }
-        return pick;
+        return h ^ (h >> 16);
     }
 
     private int CountInCategory(int category)
