@@ -1,9 +1,11 @@
 using UdonSharp;
 using UnityEngine;
+using VRC.Udon;
 
 // Hit feedback for a punch bag: a thump at the contact point, scaled by how fast the punch landed, and a ripple
 // across the bag's holo shell. Wired as the bag PunchTarget's hitEventReceiver; the streak burst is the
 // PunchImpactFx on the same HitFx object. Local only, since the detector only sees the local player's fists.
+// Every hit at least softSpeed also counts as shadow boxing for the scene's PlayerProgress (bag XP).
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class PunchBagFx : UdonSharpBehaviour
 {
@@ -26,6 +28,7 @@ public class PunchBagFx : UdonSharpBehaviour
     [Header("Holo shell")]
     public Renderer bagRenderer;      // drawn with HomeGym/HoloBag, which ripples out from the hit
     private MaterialPropertyBlock hitBlock;
+    private PlayerProgress progress;
 
     public void OnPunchTargetHit()
     {
@@ -40,6 +43,18 @@ public class PunchBagFx : UdonSharpBehaviour
 
         PlaySound(power);
         RippleShell(point, power);
+        if (punchTarget.LastPunchSpeed >= softSpeed) ReportToProgress();
+    }
+
+    // the scene's single PlayerProgress object is found by name; without one the hit just isn't recorded
+    private void ReportToProgress()
+    {
+        if (progress == null)
+        {
+            GameObject go = GameObject.Find(PlayerProgress.ObjectName);
+            if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
+        }
+        if (progress != null) progress.ReportBagPunch();
     }
 
     private void RippleShell(Vector3 point, float power)
