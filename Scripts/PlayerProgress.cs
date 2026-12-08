@@ -71,7 +71,7 @@ public class PlayerProgress : UdonSharpBehaviour
     [Tooltip("XP for a graded station run, by grade S, A, B, C, D (any other grade counts as D). A 0% run earns nothing.")]
     public int[] xpPerGrade = { 60, 45, 30, 20, 10 };
     [Tooltip("Punch bag shadow boxing: one XP per this many bag hits.")]
-    public int bagPunchesPerXp = 3;
+    public int bagPunchesPerXp = 2;
     [Tooltip("Bag hits are banked and paid out this long after the last one (or once a full batch is in), so the bag doesn't write PlayerData on every punch.")]
     public float bagFlushDelay = 3f;
     public int bagFlushBatch = 30;
