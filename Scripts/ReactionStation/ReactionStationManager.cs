@@ -374,12 +374,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            if (hasResults)
-                hud.text = string.Format(
-                    "SCORE {0}  HITS {1}\nAVG {2:0.000}s  BEST {3:0.000}s  GRADE {4}\n{5}",
-                    lastScore, lastHits, lastAvgReaction, lastFastestReaction, lastGrade, status);
-            else
-                hud.text = status;
+            hud.text = status;
         }
         else if (state == STATE_PAUSED)
         {

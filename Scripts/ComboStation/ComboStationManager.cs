@@ -502,7 +502,7 @@ public class ComboStationManager : UdonSharpBehaviour
             playArea.PlayEndGong();
         }
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
-        if (marquee != null) marquee.Clear("GRADE " + lastGrade);
+        if (marquee != null) marquee.Clear(IdleMarquee);
         UpdateStats();
         ReportToProgress();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
@@ -526,7 +526,6 @@ public class ComboStationManager : UdonSharpBehaviour
         if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear("CALIBRATING");
         else if (areaState == StationPlayArea.AREA_SETTLING) marquee.Clear("GET READY");
         else if (state == STATE_PAUSED) marquee.Clear("PAUSED");
-        else if (state == STATE_RESULTS) marquee.Clear("GRADE " + lastGrade);
         else marquee.Clear(IdleMarquee);
     }
 
@@ -574,20 +573,12 @@ public class ComboStationManager : UdonSharpBehaviour
     private void UpdateStats()
     {
         if (marquee == null) return;
-        string results = hasResults
-            ? string.Format("LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}", lastAccuracy, lastGrade, lastBestStreak)
-            : "";
-
         // while settling the title already reads GET READY
         string status = playArea != null && playArea.GetState() != StationPlayArea.AREA_SETTLING ? playArea.StatusText() : "";
-        if (state == STATE_IDLE)
+        if (state == STATE_IDLE || state == STATE_RESULTS)
         {
-            marquee.SetStats(status + "\n" + results);
-        }
-        else if (state == STATE_RESULTS)
-        {
-            marquee.SetStats(string.Format("ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}\n{4}",
-                lastAccuracy, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak, status));
+            // no score readout after a run: just the status, punch START to go again
+            marquee.SetStats(status);
         }
         else if (state == STATE_PAUSED)
         {
