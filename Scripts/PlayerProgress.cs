@@ -24,11 +24,15 @@ using VRC.SDKBase;
 // earns a title (TitleForLevel). On a level-up the local player gets a popup with a sound and a burst at their
 // feet. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
 //
+// Daily quests (DailyQuests, on this same object, owner of the "Quests.*" keys) get every report forwarded, so
+// they move with the same counters. Popups from both go through Announce, which queues a message while another
+// one is still showing instead of replacing it.
+//
 // Writes made before OnPlayerRestored are queued (same idea as ExerciseScores) and flushed on restore:
 // counters queue as summed deltas, bests as the highest score seen, the active day as the latest day.
 // Add ONE active object with this behaviour to the scene root, named PlayerProgress.ObjectName. Every station
 // manager (any number of stations) calls ReportStationRun with its result fields when a run finishes, and the
-// home gym calls ReportExercise; both find it by name.
+// home gym calls ReportExerciseSet; both find it by name.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class PlayerProgress : UdonSharpBehaviour
 {
@@ -89,6 +93,12 @@ public class PlayerProgress : UdonSharpBehaviour
     public AudioClip levelUpClip;
     [Tooltip("World-space burst, not playing on awake; moved to the player and played on a level-up.")]
     public ParticleSystem levelUpBurst;
+    [Tooltip("Seconds a popup stays up before the next queued one replaces it (Notification fade in + display + fade out).")]
+    public float announceSeconds = 3.6f;
+
+    [Header("Daily quests")]
+    [Tooltip("Gets every report forwarded. Optional.")]
+    public DailyQuests quests;
 
     private const long TICKS_PER_DAY = 864000000000L;
 
@@ -102,6 +112,12 @@ public class PlayerProgress : UdonSharpBehaviour
     private int bagPunches;          // bag hits not yet paid out
     private int bagFlushToken;       // invalidates older delayed flushes
 
+    private const int ANNOUNCE_QUEUE = 6;
+    private string[] announceMessages = new string[ANNOUNCE_QUEUE];
+    private AudioClip[] announceClips = new AudioClip[ANNOUNCE_QUEUE];
+    private int announceCount;
+    private float announceBusyUntil;
+
     // ---- reporting ----
 
     public void ReportStationRun(int modeId, float scorePct, string grade, float duration, int punches)
@@ -111,9 +127,18 @@ public class PlayerProgress : UdonSharpBehaviour
         SetBestScore(modeId, scorePct, grade);
         TouchDay();
         if (modeId >= 0 && modeId < MODE_COUNT) GrantXp(ACT_STATION + modeId, StationRunXp(scorePct, grade));
+        if (quests != null) quests.OnStationRun(modeId, scorePct, grade, punches);
     }
 
+    // A finished exercise set of unknown exercise (counts for XP and the "any exercise" quests only).
     public void ReportExercise(int reps, float holdSeconds)
+    {
+        ReportExerciseSet(-1, reps, holdSeconds);
+    }
+
+    // A finished exercise set: exercise is an ExcerciseTracker.EXERCISE_* id, reps for a rep exercise, holdSeconds
+    // for a hold.
+    public void ReportExerciseSet(int exercise, int reps, float holdSeconds)
     {
         if (reps > 0) AddInt(KEY_REPS, reps);
         int seconds = Mathf.FloorToInt(holdSeconds);
@@ -121,6 +146,7 @@ public class PlayerProgress : UdonSharpBehaviour
         TouchDay();
         float xp = Mathf.Max(0, reps) * xpPerRep + Mathf.Max(0, seconds) * xpPerHoldSecond;
         GrantXp(ACT_EXERCISE, Mathf.FloorToInt(xp));
+        if (quests != null) quests.OnExercise(exercise, Mathf.Max(0, reps), Mathf.Max(0, seconds));
     }
 
     // One hit on a punch bag (shadow boxing). Banked and paid out in batches; see bagFlushDelay.
@@ -154,6 +180,7 @@ public class PlayerProgress : UdonSharpBehaviour
         AddInt(KEY_PUNCHES, paid);
         TouchDay();
         GrantXp(ACT_BAG, paid / per);
+        if (quests != null) quests.OnPunches(paid);
     }
 
     // Uncapped XP (bonuses, events).
@@ -298,20 +325,64 @@ public class PlayerProgress : UdonSharpBehaviour
 
     private void OnLevelUp(int level, int previous)
     {
-        if (notification != null)
-        {
-            string title = TitleForLevel(level);
-            string message = "LEVEL UP!  LV " + level;
-            // crossing into a new title band
-            if (title != TitleForLevel(previous)) message += "\nNew title: " + title.ToUpper();
-            else message += "  " + title.ToUpper();
-            notification.Notify(message, levelUpClip);
-        }
+        string title = TitleForLevel(level);
+        string message = "LEVEL UP!  LV " + level;
+        // crossing into a new title band
+        if (title != TitleForLevel(previous)) message += "\nNew title: " + title.ToUpper();
+        else message += "  " + title.ToUpper();
+        Announce(message, levelUpClip);
         if (levelUpBurst != null && Utilities.IsValid(Networking.LocalPlayer))
         {
             levelUpBurst.transform.position = Networking.LocalPlayer.GetPosition();
             levelUpBurst.Play();
         }
+    }
+
+    // ---- popups ----
+
+    // Shows a popup on the progress notification, or queues it while another one is still up.
+    public void Announce(string message, AudioClip clip)
+    {
+        if (notification == null || string.IsNullOrEmpty(message)) return;
+        if (Time.time >= announceBusyUntil && announceCount == 0)
+        {
+            ShowAnnouncement(message, clip);
+            return;
+        }
+        if (announceCount >= ANNOUNCE_QUEUE) return;   // a burst this long is not worth showing in full
+        announceMessages[announceCount] = message;
+        announceClips[announceCount] = clip;
+        announceCount++;
+        if (announceCount == 1) SendCustomEventDelayedSeconds(nameof(_NextAnnouncement), Mathf.Max(0.1f, announceBusyUntil - Time.time));
+    }
+
+    public void _NextAnnouncement()
+    {
+        if (announceCount == 0) return;
+        float wait = announceBusyUntil - Time.time;
+        if (wait > 0.05f)
+        {
+            SendCustomEventDelayedSeconds(nameof(_NextAnnouncement), wait);
+            return;
+        }
+        string message = announceMessages[0];
+        AudioClip clip = announceClips[0];
+        for (int i = 1; i < announceCount; i++)
+        {
+            announceMessages[i - 1] = announceMessages[i];
+            announceClips[i - 1] = announceClips[i];
+        }
+        announceCount--;
+        announceMessages[announceCount] = null;
+        announceClips[announceCount] = null;
+        ShowAnnouncement(message, clip);
+        if (announceCount > 0) SendCustomEventDelayedSeconds(nameof(_NextAnnouncement), announceSeconds);
+    }
+
+    private void ShowAnnouncement(string message, AudioClip clip)
+    {
+        announceBusyUntil = Time.time + announceSeconds;
+        notification.Notify(message, clip);
     }
 
     // ---- queued writers ----
