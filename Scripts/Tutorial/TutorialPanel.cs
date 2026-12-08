@@ -4,10 +4,11 @@ using UnityEngine;
 using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 
-// The tutorial: a hologram panel opened in front of the player. It opens on its own the first time the player
-// visits (PlayerData "Tutorial.Seen") and again from the hand menu's Settings tab (ExcerciseUI calls Open).
-// It can be closed at any time; closing is never required, the panel just stays where it opened and closes itself
-// when the player walks off. Pages are text only: a title key and a body key per page, resolved by LocalizedText.
+// The tutorial: a hologram panel. It opens on its own the first time the player visits (PlayerData "Tutorial.Seen"),
+// always at the fixed spot in front of the world's initial spawn (the spawnAnchor), wherever the player has moved or
+// looks by then. From the hand menu's Settings tab (ExcerciseUI calls Open) it opens in front of the player instead,
+// and closes itself when the player walks off.
+// It can be closed at any time; closing is never required. Pages are text only: a title key and a body key per page, resolved by LocalizedText.
 // Pages for VR-only features are skipped for desktop players, who get a page about what they can do instead.
 // Buttons are MenuPads: pressed by either index fingertip in VR, clicked with the mouse (UI pointer) on desktop.
 // Fully local.
@@ -38,13 +39,13 @@ public class TutorialPanel : UdonSharpBehaviour
     [SerializeField] private MenuPad closePad;
 
     [Header("Placement")]
+    [Tooltip("Where the first-visit panel opens: in front of the initial spawn, facing it (the panel's +z points away from the viewer).")]
+    [SerializeField] private Transform spawnAnchor;
     [SerializeField] private float distance = 0.9f;
     [SerializeField] private float desktopDistance = 1.2f;
     [SerializeField] private float drop = 0.05f;
     [Tooltip("The panel closes once the head is this far from where it opened.")]
     [SerializeField] private float autoCloseDistance = 3f;
-    [Tooltip("Seconds after the player's data is restored before the first-visit tutorial pops up.")]
-    [SerializeField] private float firstVisitDelay = 4f;
 
     [Header("Fingertip")]
     [SerializeField] private float fingerRadius = 0.008f;
@@ -57,7 +58,7 @@ public class TutorialPanel : UdonSharpBehaviour
     private int _page;
     private bool _restored;
     private bool _seen;
-    private bool _firstVisitPending;
+    private bool _fixedPlacement;
     private Vector3 _anchor;
     private Quaternion _anchorRot = Quaternion.identity;
 
@@ -74,11 +75,28 @@ public class TutorialPanel : UdonSharpBehaviour
     // Opens at the first page that applies to this player, in front of the head.
     public void Open()
     {
+        OpenPanel(false);
+    }
+
+    // Opens at the spawn anchor, whatever the player is doing.
+    public void OpenAtSpawn()
+    {
+        OpenPanel(spawnAnchor != null);
+    }
+
+    private void OpenPanel(bool atSpawn)
+    {
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player) || deck == null) return;
         _page = FirstPage();
         _open = true;
-        Place(player);
+        _fixedPlacement = atSpawn;
+        if (atSpawn)
+        {
+            _anchor = spawnAnchor.position;
+            deck.SetPositionAndRotation(_anchor, spawnAnchor.rotation);
+        }
+        else Place(player);
         deck.gameObject.SetActive(true);
         ShowPage();
         MarkSeen();
@@ -88,11 +106,6 @@ public class TutorialPanel : UdonSharpBehaviour
     {
         _open = false;
         if (deck != null) deck.gameObject.SetActive(false);
-    }
-
-    public void _FirstVisit()
-    {
-        if (!_seen && !_open) Open();
     }
 
     private void MarkSeen()
@@ -118,11 +131,7 @@ public class TutorialPanel : UdonSharpBehaviour
             PlayerData.SetBool(KEY_SEEN, true);
             return;
         }
-        if (!_firstVisitPending)
-        {
-            _firstVisitPending = true;
-            SendCustomEventDelayedSeconds(nameof(_FirstVisit), firstVisitDelay);
-        }
+        if (!_open) OpenAtSpawn();
     }
 
     // ── Pages ────────────────────────────────────────────────────────
@@ -225,7 +234,7 @@ public class TutorialPanel : UdonSharpBehaviour
         if (!Utilities.IsValid(player)) return;
 
         VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
-        if ((head.position - _anchor).sqrMagnitude > autoCloseDistance * autoCloseDistance)
+        if (!_fixedPlacement && (head.position - _anchor).sqrMagnitude > autoCloseDistance * autoCloseDistance)
         {
             Close();
             return;

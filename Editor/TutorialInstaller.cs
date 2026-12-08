@@ -31,6 +31,8 @@ public static class TutorialInstaller
     // The deck is laid out in hand-menu style units; MenuScale metres each, as the hand menu (2 mm).
     private static readonly Vector2 DeckSize = new Vector2(360f, 250f);
     private const float DeckScale = 0.003f;
+    private const float SpawnDistance = 1.6f;
+    private const float SpawnHeight = 1.4f;
     private const float PadRestHeight = 0.01f;
     private const float PadTravel = 0.008f;
 
@@ -204,6 +206,13 @@ public static class TutorialInstaller
 
         AudioSource click = AddClick(deckGo.transform);
 
+        // The VRChat pointer only hits the Default layer, like the hand menu's deck.
+        SetLayerRecursive(deckGo.transform, 0);
+
+        Transform anchor = new GameObject("SpawnAnchor").transform;
+        anchor.SetParent(rootGo.transform, false);
+        PlaceAtSpawn(anchor, scene);
+
         int pageCount = TutorialTexts.PageIds.Length;
         string[] titleKeys = new string[pageCount];
         string[] bodyKeys = new string[pageCount];
@@ -223,6 +232,7 @@ public static class TutorialInstaller
         audience.arraySize = pageCount;
         for (int i = 0; i < pageCount; i++) audience.GetArrayElementAtIndex(i).intValue = TutorialTexts.PageAudience[i];
         so.FindProperty("deck").objectReferenceValue = deckGo.transform;
+        so.FindProperty("spawnAnchor").objectReferenceValue = anchor;
         so.FindProperty("titleText").objectReferenceValue = titleText;
         so.FindProperty("bodyText").objectReferenceValue = bodyText;
         so.FindProperty("pageLabel").objectReferenceValue = pageLabel;
@@ -236,6 +246,30 @@ public static class TutorialInstaller
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();
+    }
+
+    // In front of the first spawn point at standing eye height, turned to face it. The deck centre is at eye level.
+    private static void PlaceAtSpawn(Transform anchor, UnityEngine.SceneManagement.Scene scene)
+    {
+        Transform spawn = null;
+        foreach (GameObject go in scene.GetRootGameObjects())
+        {
+            VRC.SDKBase.VRC_SceneDescriptor descriptor = go.GetComponentInChildren<VRC.SDKBase.VRC_SceneDescriptor>(true);
+            if (descriptor != null && descriptor.spawns != null && descriptor.spawns.Length > 0) spawn = descriptor.spawns[0];
+        }
+        if (spawn == null) throw new Exception("No spawn point in the scene's VRC_SceneDescriptor");
+
+        Vector3 forward = spawn.forward;
+        forward.y = 0f;
+        forward = forward.sqrMagnitude < 0.0001f ? Vector3.forward : forward.normalized;
+        anchor.position = spawn.position + forward * SpawnDistance + Vector3.up * SpawnHeight;
+        anchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
+    }
+
+    private static void SetLayerRecursive(Transform root, int layer)
+    {
+        root.gameObject.layer = layer;
+        foreach (Transform child in root) SetLayerRecursive(child, layer);
     }
 
     private static LocalizedText AddLocalized(TextMeshProUGUI label)
