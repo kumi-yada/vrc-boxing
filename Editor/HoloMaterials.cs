@@ -10,6 +10,8 @@ public static class HoloMaterials
 {
     private const string Dir = "Assets/Materials";
 
+    public static readonly Color Cyan = new Color(0.2f, 0.85f, 1f, 1f);
+
     // the dark gunmetal for every solid surface: the room's floor, walls and ceiling, kick plates and pylon bases,
     // the stance mat, the dummy projector's housing and the punch bags' emitters and anchors
     public static Material Metal()
@@ -28,7 +30,7 @@ public static class HoloMaterials
     public static Material Trim()
     {
         Material m = LoadOrCreate("Trim", "HomeGym/HoloRoomStrip");
-        m.SetColor("_Color", HoloRoomBuilder.Cyan);
+        m.SetColor("_Color", Cyan);
         m.SetFloat("_Intensity", 1.8f);
         m.SetVector("_PulseAxis", new Vector3(1f, 0f, 1f).normalized);
         m.SetFloat("_PulseSpacing", 5f);
@@ -53,7 +55,7 @@ public static class HoloMaterials
     public static Material FloorGlow()
     {
         Material m = LoadOrCreate("FloorGlow", "HomeGym/HoloProjectorGlow");
-        m.color = new Color(HoloRoomBuilder.Cyan.r, HoloRoomBuilder.Cyan.g, HoloRoomBuilder.Cyan.b, 0.5f);
+        m.color = new Color(Cyan.r, Cyan.g, Cyan.b, 0.5f);
         return m;
     }
 
@@ -61,7 +63,7 @@ public static class HoloMaterials
     public static Material Beam()
     {
         Material m = LoadOrCreate("Beam", "HomeGym/HoloBeam");
-        m.color = new Color(HoloRoomBuilder.Cyan.r, HoloRoomBuilder.Cyan.g, HoloRoomBuilder.Cyan.b, 0.5f);
+        m.color = new Color(Cyan.r, Cyan.g, Cyan.b, 0.5f);
         m.SetFloat("_TopFade", 0.25f);
         return m;
     }

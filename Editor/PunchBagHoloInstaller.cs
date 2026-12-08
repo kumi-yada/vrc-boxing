@@ -34,6 +34,8 @@ public static class PunchBagHoloInstaller
     private const float BeamMeshHeight = 0.94f;
 
     private static readonly Color Cyan = new Color(0.2f, 0.85f, 1f, 1f);
+    // ceiling height of the holo room shell (the room's interior height)
+    private const float RoomHeight = 3.05f;
 
     [MenuItem("Tools/Punch Bag/Holo Restyle")]
     public static void InstallMenu() => Install();
@@ -134,7 +136,7 @@ public static class PunchBagHoloInstaller
     {
         Transform tethers = new GameObject("Tethers").transform;
         tethers.SetParent(rig, false);
-        float ceiling = HoloRoomBuilder.Height;
+        float ceiling = RoomHeight;
         Part(PrimitiveType.Cylinder, "Anchor", tethers, new Vector3(0f, ceiling - 0.03f, 0f), new Vector3(0.22f, 0.03f, 0.22f), metal, true);
         Part(PrimitiveType.Cylinder, "AnchorLens", tethers, new Vector3(0f, ceiling - 0.062f, 0f), new Vector3(0.12f, 0.002f, 0.12f), lens, false);
 
