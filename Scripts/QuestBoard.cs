@@ -3,26 +3,21 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// The daily quest board in the world: today's three quests with the local player's progress, the time until the
-// next UTC reset, and the quest streak. Everyone sees the same quests (DailyQuests picks them from the UTC day),
-// each with their own progress. Purely local; it re-reads DailyQuests every refreshSeconds while the local player
-// is within refreshDistance. Built and wired by DailyQuestsInstaller.
+// The daily quests on the quest wall panel: the date and time until the next UTC reset, today's three quests with the
+// local player's progress (QuestRow prefabs) and the quest streak (QuestStreak prefab). Everyone sees the same quests
+// (DailyQuests picks them from the UTC day), each with their own progress. Purely local; it re-reads DailyQuests every
+// refreshSeconds while the local player is within refreshDistance. Built and wired by DailyQuestsInstaller.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class QuestBoard : UdonSharpBehaviour
 {
     public DailyQuests quests;
 
-    [Header("Labels")]
+    [Header("Views")]
     public TextMeshProUGUI dateLabel;
-    public TextMeshProUGUI streakLabel;
-    public TextMeshProUGUI bonusLabel;
-    public TextMeshProUGUI graceLabel;
-    [Tooltip("Per quest slot.")]
-    public TextMeshProUGUI[] categoryLabels;
-    public TextMeshProUGUI[] titleLabels;
-    public TextMeshProUGUI[] valueLabels;
-    [Tooltip("Left-pivoted bar fills, scaled along x by the progress toward each quest's goal.")]
-    public RectTransform[] barFills;
+    public TextMeshProUGUI resetLabel;
+    [Tooltip("One per quest slot.")]
+    public QuestRowView[] rows;
+    public QuestStreakView streak;
 
     [Header("Refresh")]
     public float refreshSeconds = 1f;
@@ -48,37 +43,24 @@ public class QuestBoard : UdonSharpBehaviour
 
     public void Refresh()
     {
-        if (quests == null || !quests.IsReady())
+        bool ready = quests != null && quests.IsReady();
+        if (rows != null)
+        {
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i] != null) rows[i].Show(quests, i);
+        }
+        if (streak != null) streak.Show(quests);
+
+        if (!ready)
         {
             SetText(dateLabel, "LOADING...");
-            SetText(streakLabel, "");
-            SetText(bonusLabel, "");
-            SetText(graceLabel, "");
-            for (int i = 0; i < DailyQuests.SLOT_COUNT; i++) SetRow(i, "", "", "", 0f);
+            SetText(resetLabel, "");
             return;
         }
-
         System.DateTime now = Networking.GetNetworkDateTime();
         string date = (now.Day < 10 ? "0" : "") + now.Day + " " + monthNames[now.Month - 1] + " " + now.Year + " UTC";
-        SetText(dateLabel, date + "   //   " + quests.GetResetText());
-
-        SetText(streakLabel, "STREAK  " + quests.GetStreakText() + (quests.IsStreakDoneToday() ? "" : "  //  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT + " TODAY"));
-        SetText(bonusLabel, quests.GetBonusText());
-        SetText(graceLabel, quests.GetGraceText());
-        for (int i = 0; i < DailyQuests.SLOT_COUNT; i++)
-            SetRow(i, quests.GetCategoryName(i), quests.GetTitle(i).ToUpper(), quests.GetProgressText(i), quests.GetFraction(i));
-    }
-
-    private void SetRow(int slot, string category, string title, string value, float fraction)
-    {
-        if (categoryLabels != null && slot < categoryLabels.Length) SetText(categoryLabels[slot], category);
-        if (titleLabels != null && slot < titleLabels.Length) SetText(titleLabels[slot], title);
-        if (valueLabels != null && slot < valueLabels.Length) SetText(valueLabels[slot], value);
-        if (barFills != null && slot < barFills.Length && barFills[slot] != null)
-        {
-            Vector3 scale = new Vector3(Mathf.Clamp01(fraction), 1f, 1f);
-            if (barFills[slot].localScale != scale) barFills[slot].localScale = scale;
-        }
+        SetText(dateLabel, date + "   //   " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT + " DONE");
+        SetText(resetLabel, quests.GetResetText());
     }
 
     private void SetText(TextMeshProUGUI label, string text)

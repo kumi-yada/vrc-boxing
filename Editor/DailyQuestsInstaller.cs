@@ -8,17 +8,19 @@ using UdonSharpEditor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.UI;
 using static HoloUi;
 
 // Installs the daily quests in the scene:
 //  - a DailyQuests child of the PlayerProgress object (run Tools/Progress/Install Level System first), wired both
 //    ways with PlayerProgress, with its popup sounds. A child, not a second behaviour on PlayerProgress itself: the
 //    stations find PlayerProgress with GetComponent(typeof(UdonBehaviour)), which takes the first one.
-//  - the QuestBoard: a holo board on the south wall beside the spawn, listing today's quests, the local player's
-//    progress, the time to the next UTC reset and the quest streak
-// Rerunnable: the board's content is rebuilt each time, but an existing QuestBoard root keeps its transform, so the
-// board can be moved in the scene and stays where it was put.
+//  - the quest UI on the QuestPanel (a HoloWallPanel instance at the scene root, placed by hand; its grid is the
+//    backdrop): a QuestUI canvas child with the title, date and time to the next UTC reset, today's quests as
+//    QuestRow prefab instances and the streak as a QuestStreak prefab instance (QuestUiPrefabs, shared with the hand
+//    menu), driven by QuestBoard.
+// Rerunnable: the QuestUI child is rebuilt each time and sized to the panel's current scale, so the panel can be
+// moved or resized in the scene and the installer rerun. The standalone QuestBoard root an earlier version of this
+// installer made is removed.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -28,19 +30,24 @@ public static class DailyQuestsInstaller
     private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
     private const string QuestCompleteClipPath = "Assets/Sounds/pickupCoin.wav";
     private const string AllDoneClipPath = "Assets/Sounds/試合終了のゴング.mp3";
-    private const string BoardRootName = "QuestBoard";
-    private const string BoardCanvasName = "Board";
     private const string QuestsName = "DailyQuests";
+    private const string PanelName = "QuestPanel";
+    private const string UiName = "QuestUI";
+    private const string OldBoardRootName = "QuestBoard";
 
-    // South wall (inner face at z = -3.65), left of the spawn (0, 0, -3.02), clear of the punch bags from x = -3.1.
-    private static readonly Vector3 DefaultBoardPosition = new Vector3(-1.7f, 1.55f, -3.58f);
-    private static readonly Vector2 BoardSize = new Vector2(320f, 220f);
+    // Canvas units (hand-menu proportions) on the panel; the canvas is BoardScale m per unit whatever the panel's scale.
+    // 260 x 420 units = 1.17 x 1.89 m, inside the 1.3 x 2.3 m panel.
+    private static readonly Vector2 BoardSize = new Vector2(260f, 420f);
     private const float BoardScale = 0.0045f;
+    // just in front of the panel's grid, toward the room
+    private const float PanelGap = 0.01f;
 
     private static readonly (Type type, string path)[] Programs =
     {
         (typeof(DailyQuests), "Assets/Scripts/DailyQuests.cs"),
         (typeof(QuestBoard), "Assets/Scripts/QuestBoard.cs"),
+        (typeof(QuestRowView), "Assets/Scripts/QuestRowView.cs"),
+        (typeof(QuestStreakView), "Assets/Scripts/QuestStreakView.cs"),
     };
 
     [MenuItem("Tools/Progress/Install Daily Quests")]
@@ -69,7 +76,8 @@ public static class DailyQuestsInstaller
         }
     }
 
-    private static void EnsureProgramAssets()
+    // Also used by HomeGymBuilder, whose hand menu holds the quest prefabs.
+    public static void EnsureProgramAssets()
     {
         bool created = false;
         foreach (var (type, path) in Programs)
@@ -87,15 +95,21 @@ public static class DailyQuestsInstaller
 
     public static void Install()
     {
+        HoloKit kit = LoadKit();
+        QuestUiPrefabs.Build(kit);
+
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         GameObject progressGo = null;
-        GameObject boardGo = null;
+        GameObject panelGo = null;
         foreach (GameObject go in scene.GetRootGameObjects())
         {
             if (go.name == PlayerProgress.ObjectName) progressGo = go;
-            if (go.name == BoardRootName) boardGo = go;
+            if (go.name == PanelName) panelGo = go;
+            // the board an earlier version of this installer put up on its own
+            if (go.name == OldBoardRootName && go.GetComponent<QuestBoard>() != null) UnityEngine.Object.DestroyImmediate(go);
         }
         if (progressGo == null) throw new Exception("No " + PlayerProgress.ObjectName + " in the scene; run Tools/Progress/Install Level System first");
+        if (panelGo == null) throw new Exception("No " + PanelName + " at the scene root; place a HoloWallPanel named " + PanelName + " where the quests should show");
         PlayerProgress progress = progressGo.GetComponent<PlayerProgress>();
         if (progress == null) throw new Exception(PlayerProgress.ObjectName + " has no PlayerProgress");
 
@@ -115,15 +129,7 @@ public static class DailyQuestsInstaller
         progress.quests = quests;
         UdonSharpEditorUtility.CopyProxyToUdon(progress);
 
-        if (boardGo == null)
-        {
-            boardGo = new GameObject(BoardRootName);
-            EditorSceneManager.MoveGameObjectToScene(boardGo, scene);
-            boardGo.transform.position = DefaultBoardPosition;
-            // read from inside the room, looking toward the wall
-            boardGo.transform.rotation = Facing(DefaultBoardPosition, DefaultBoardPosition + Vector3.forward);
-        }
-        BuildBoard(boardGo, quests);
+        BuildPanelUi(kit, panelGo.transform, quests);
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -137,80 +143,49 @@ public static class DailyQuestsInstaller
         return clip;
     }
 
-    // ── The board ──
-    // Canvas units laid out like the station boards (origin at the bottom centre, +y up), scaled by BoardScale:
-    // title, date and reset time, three quest rows (category, title, progress, bar), then the streak.
-    private static void BuildBoard(GameObject root, DailyQuests quests)
+    // ── The quest UI on the panel ──
+    // A canvas child of the panel (the panel's quad and the canvas both show their front toward the panel's -z),
+    // counter-scaled against the panel's non-uniform scale so canvas units stay square. Laid out top to bottom (origin
+    // at the bottom centre, +y up): title, date and reset time, the three quest rows, then the streak card.
+    private static void BuildPanelUi(HoloKit kit, Transform panel, DailyQuests quests)
     {
-        Transform old = root.transform.Find(BoardCanvasName);
+        Transform old = panel.Find(UiName);
         if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
 
-        HoloKit kit = LoadKit();
         Vector2 size = BoardSize;
-        RectTransform board = NewWorldCanvas(BoardCanvasName, root.transform, size, new Vector2(0.5f, 0.5f), BoardScale);
-        AddPanelChrome(kit, board);
+        RectTransform canvas = NewWorldCanvas(UiName, panel, size, new Vector2(0.5f, 0.5f), BoardScale);
+        Vector3 panelScale = panel.lossyScale;
+        canvas.localScale = new Vector3(BoardScale / panelScale.x, BoardScale / panelScale.y, BoardScale / panelScale.z);
+        canvas.localPosition = new Vector3(0f, 0f, -PanelGap / panelScale.z);
 
-        TextMeshProUGUI title = AddLabel(kit, Place(NewUi("Title", board), 0f, size.y - 20f, size.x - 30f, 18f), 15f, AccentTextColor, TextAlignmentOptions.Center);
+        float width = size.x - 24f;
+        TextMeshProUGUI title = AddLabel(kit, Place(NewUi("Title", canvas), 0f, size.y - 24f, width, 22f), 18f, AccentTextColor, TextAlignmentOptions.Center);
         title.fontStyle = FontStyles.Bold;
         title.characterSpacing = 12f;
         title.text = "DAILY QUESTS";
-        AddDivider(kit, board, size.y - 34f, size.x - 24f);
-
-        TextMeshProUGUI date = AddLabel(kit, Place(NewUi("Date", board), 0f, size.y - 46f, size.x - 30f, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
+        AddDivider(kit, canvas, size.y - 42f, width);
+        TextMeshProUGUI date = AddLabel(kit, Place(NewUi("Date", canvas), 0f, size.y - 56f, width, 11f), 8f, TextColor, TextAlignmentOptions.Center);
         date.characterSpacing = 6f;
+        TextMeshProUGUI reset = AddLabel(kit, Place(NewUi("Reset", canvas), 0f, size.y - 69f, width, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
+        reset.characterSpacing = 6f;
 
-        const float rowLeft = -145f;
-        const float rowWidth = 290f;
-        const float rowStep = 36f;
-        int count = DailyQuests.SLOT_COUNT;
-        TextMeshProUGUI[] categories = new TextMeshProUGUI[count];
-        TextMeshProUGUI[] titles = new TextMeshProUGUI[count];
-        TextMeshProUGUI[] values = new TextMeshProUGUI[count];
-        RectTransform[] fills = new RectTransform[count];
-        for (int i = 0; i < count; i++)
-        {
-            float y = size.y - 64f - i * rowStep;
-            categories[i] = AddLabel(kit, Place(NewUi("Category" + i, board), rowLeft + 50f, y, 100f, 9f), 6.5f, DimTextColor, TextAlignmentOptions.Left);
-            categories[i].characterSpacing = 8f;
-            titles[i] = AddLabel(kit, Place(NewUi("Quest" + i, board), rowLeft + 100f, y - 11f, 200f, 13f), 10f, TextColor, TextAlignmentOptions.Left);
-            titles[i].fontStyle = FontStyles.Bold;
-            values[i] = AddLabel(kit, Place(NewUi("Value" + i, board), rowLeft + rowWidth - 40f, y - 11f, 80f, 12f), 9f, AccentTextColor, TextAlignmentOptions.Right);
-            fills[i] = AddBar(kit, board, "Bar" + i, 0f, y - 22f, rowWidth, 3f, GoColor);
-        }
+        // rows drawn a little larger than in the hand menu: the panel is read from a few metres away
+        const float rowScale = 1.15f;
+        const float rowStep = 58f;
+        QuestRowView[] rows = new QuestRowView[DailyQuests.SLOT_COUNT];
+        for (int i = 0; i < rows.Length; i++)
+            rows[i] = QuestUiPrefabs.NewRow(canvas, "Quest" + i, 0f, size.y - 105f - i * rowStep, width, rowScale);
 
-        AddDivider(kit, board, 50f, size.x - 24f);
-        TextMeshProUGUI streak = AddLabel(kit, Place(NewUi("Streak", board), 0f, 38f, size.x - 30f, 13f), 10f, AccentTextColor, TextAlignmentOptions.Center);
-        streak.fontStyle = FontStyles.Bold;
-        streak.characterSpacing = 8f;
-        TextMeshProUGUI bonus = AddLabel(kit, Place(NewUi("Bonus", board), -70f, 22f, 140f, 10f), 7f, TextColor, TextAlignmentOptions.Center);
-        TextMeshProUGUI grace = AddLabel(kit, Place(NewUi("Grace", board), 70f, 22f, 140f, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
-        grace.characterSpacing = 4f;
-        AddPips(kit, board, size);
+        AddDivider(kit, canvas, 166f, width);
+        QuestStreakView streak = QuestUiPrefabs.NewStreak(canvas, "QuestStreak", 0f, 160f - QuestUiPrefabs.StreakSize.y * 0.5f, 1f);
 
-        QuestBoard view = root.GetComponent<QuestBoard>();
-        if (view == null) view = UdonSharpUndo.AddComponent<QuestBoard>(root);
-        view.quests = quests;
-        view.dateLabel = date;
-        view.streakLabel = streak;
-        view.bonusLabel = bonus;
-        view.graceLabel = grace;
-        view.categoryLabels = categories;
-        view.titleLabels = titles;
-        view.valueLabels = values;
-        view.barFills = fills;
-        UdonSharpEditorUtility.CopyProxyToUdon(view);
-    }
-
-    // A thin track with a fill pivoted on its left edge; returns the fill, which QuestBoard scales along x.
-    private static RectTransform AddBar(HoloKit kit, RectTransform parent, string name, float x, float y, float width, float height, Color color)
-    {
-        RectTransform track = Place(AddImage(NewUi(name, parent), kit.Glow, WithAlpha(color, 0.15f)).rectTransform, x, y, width, height);
-        RectTransform fill = NewUi("Fill", track);
-        fill.pivot = new Vector2(0f, 0.5f);
-        Stretch(fill);
-        AddImage(fill, kit.Glow, WithAlpha(color, 0.85f));
-        fill.localScale = new Vector3(0f, 1f, 1f);
-        return fill;
+        QuestBoard board = UdonSharpUndo.AddComponent<QuestBoard>(canvas.gameObject);
+        board.quests = quests;
+        board.dateLabel = date;
+        board.resetLabel = reset;
+        board.rows = rows;
+        board.streak = streak;
+        UdonSharpEditorUtility.CopyProxyToUdon(board);
     }
 }
 #endif

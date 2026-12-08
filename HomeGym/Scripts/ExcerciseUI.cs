@@ -149,18 +149,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Header("Quests Page")]
     [Tooltip("Quest day streak on the left; today's three daily quests (DailyQuests slots) on the right.")]
     [SerializeField] private GameObject questsPage;
-    [SerializeField] private TextMeshProUGUI streakLabel;
-    [SerializeField] private TextMeshProUGUI streakUnitLabel;
-    [SerializeField] private TextMeshProUGUI streakBonusLabel;
-    [SerializeField] private TextMeshProUGUI streakGraceLabel;
+    [Tooltip("QuestStreak prefab instance, shared with the quest wall panel.")]
+    [SerializeField] private QuestStreakView questStreak;
+    [Tooltip("QuestRow prefab instances, one per quest slot, shared with the quest wall panel.")]
+    [SerializeField] private QuestRowView[] questRows;
     [SerializeField] private TextMeshProUGUI questHeaderLabel;
     [SerializeField] private TextMeshProUGUI questResetLabel;
-    [Tooltip("Per quest slot.")]
-    [SerializeField] private TextMeshProUGUI[] questCategoryLabels;
-    [SerializeField] private TextMeshProUGUI[] questTitleLabels;
-    [SerializeField] private TextMeshProUGUI[] questValueLabels;
-    [Tooltip("Left-pivoted bar fills, scaled along x by the progress toward each quest's goal.")]
-    [SerializeField] private RectTransform[] questBarFills;
 
     [Header("Threshold Tuning")]
     [Tooltip("Only supporters get the tuning deck. Falls back to the scene object named 'Supporters'.")]
@@ -1111,37 +1105,20 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (questsPage == null) return;
         bool ready = FindQuests() && quests.IsReady();
+        if (questStreak != null) questStreak.Show(quests);
+        if (questRows != null)
+        {
+            for (int i = 0; i < questRows.Length; i++)
+                if (questRows[i] != null) questRows[i].Show(quests, i);
+        }
         if (!ready)
         {
-            SetText(streakLabel, "-");
-            SetText(streakUnitLabel, "DAY STREAK");
-            SetText(streakBonusLabel, "");
-            SetText(streakGraceLabel, "");
             SetText(questHeaderLabel, "DAILY QUESTS");
             SetText(questResetLabel, quests == null ? "QUESTS UNAVAILABLE" : "LOADING...");
-            for (int i = 0; i < DailyQuests.SLOT_COUNT; i++) SetQuestRow(i, "", "", "", 0f);
             return;
         }
-
-        int streak = quests.GetStreak();
-        SetText(streakLabel, streak.ToString());
-        SetText(streakUnitLabel, streak == 1 ? "DAY STREAK" : "DAYS STREAK");
-        SetText(streakBonusLabel, quests.GetBonusText());
-        SetText(streakGraceLabel, quests.GetGraceText());
         SetText(questHeaderLabel, "DAILY QUESTS  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
         SetText(questResetLabel, quests.GetResetText());
-        for (int i = 0; i < DailyQuests.SLOT_COUNT; i++)
-        {
-            SetQuestRow(i, quests.GetCategoryName(i), quests.GetTitle(i).ToUpper(), quests.GetProgressText(i), quests.GetFraction(i));
-        }
-    }
-
-    private void SetQuestRow(int slot, string category, string title, string value, float fraction)
-    {
-        if (questCategoryLabels != null && slot < questCategoryLabels.Length) SetText(questCategoryLabels[slot], category);
-        if (questTitleLabels != null && slot < questTitleLabels.Length) SetText(questTitleLabels[slot], title);
-        if (questValueLabels != null && slot < questValueLabels.Length) SetText(questValueLabels[slot], value);
-        if (questBarFills != null && slot < questBarFills.Length) SetBar(questBarFills[slot], fraction);
     }
 
     private void SetBar(RectTransform fill, float fraction)
