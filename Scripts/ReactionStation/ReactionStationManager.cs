@@ -61,6 +61,13 @@ public class ReactionStationManager : UdonSharpBehaviour
     [HideInInspector] public string lastGrade = "";
     [HideInInspector] public float lastDuration;
 
+    [Header("Common result (read by PlayerProgress after runCompleteEvent)")]
+    [HideInInspector] public int resultModeId = 0;
+    [HideInInspector] public float resultScorePct;
+    [HideInInspector] public string resultGrade = "";
+    [HideInInspector] public float resultDuration;
+    [HideInInspector] public int resultPunches;
+
     private int state = STATE_IDLE;
     private float readyEndTime;
     private float nextPadAt;
@@ -294,6 +301,10 @@ public class ReactionStationManager : UdonSharpBehaviour
         lastAvgReaction = runHits > 0 ? runReactionSum / runHits : 0f;
         lastFastestReaction = runHits > 0 ? runFastestReaction : 0f;
         lastGrade = GradeFor(lastAvgReaction, runHits);
+        resultScorePct = runHits > 0 ? Mathf.Clamp(100f * runScore / ((float)runHits * maxPoints), 0f, 100f) : 0f;
+        resultGrade = lastGrade;
+        resultDuration = lastDuration;
+        resultPunches = runHits;
         hasResults = true;
         state = STATE_IDLE;   // instantly back to Idle; START can be re-punched
         if (playArea != null)

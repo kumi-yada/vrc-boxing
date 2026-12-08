@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using VRC.SDK3.Persistence;
 using VRC.SDKBase;
+using VRC.Udon;
 using VRC.Udon.Common;
 
 /// <summary>
@@ -186,6 +187,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _isSupporter;
 
     private ExerciseScores scores;
+    private PlayerProgress progress;
     private ExcerciseTracker tracker;
     private ExerciseHud hud;
 
@@ -799,7 +801,22 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             scores.SetExerciseScore(exercise, score);
         }
+        ReportProgress(exercise);
         RefreshPage();
+    }
+
+    // PlayerProgress lives in the TrainingStation prefab, a scene object; absent without the station
+    private void ReportProgress(int exercise)
+    {
+        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        if (progress == null)
+        {
+            GameObject go = GameObject.Find(PlayerProgress.ObjectName);
+            if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
+        }
+        if (progress == null) return;
+        if (tracker.IsHoldExercise(exercise)) progress.ReportExercise(0, tracker.GetHoldTime());
+        else progress.ReportExercise(tracker.GetRepCount(), 0f);
     }
 
     public void _OnSettingPad()

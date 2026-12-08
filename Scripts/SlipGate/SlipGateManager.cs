@@ -96,6 +96,10 @@ public class SlipGateManager : UdonSharpBehaviour
     public Color hitFlash = new Color(1f, 0.15f, 0.15f, 1f);
     public float flashDuration = 0.35f;
 
+    [Header("Run complete (PlayerProgress)")]
+    public UdonSharpBehaviour runCompleteTarget;
+    public string runCompleteEvent = "OnSlipGateRunComplete";
+
     [Header("Progression hook (logged stub while unset)")]
     public UdonSharpBehaviour progressionHook;
     public string beltExpEvent = "OnSlipGateBeltExp";
@@ -112,6 +116,13 @@ public class SlipGateManager : UdonSharpBehaviour
     [HideInInspector] public int lastGoods;
     [HideInInspector] public int lastOks;
     [HideInInspector] public float lastScore;
+
+    [Header("Common result (read by PlayerProgress after runCompleteEvent)")]
+    [HideInInspector] public int resultModeId = 2;
+    [HideInInspector] public float resultScorePct;
+    [HideInInspector] public string resultGrade = "";
+    [HideInInspector] public float resultDuration;
+    [HideInInspector] public int resultPunches;
 
     private int state = STATE_IDLE;
 
@@ -496,6 +507,10 @@ public class SlipGateManager : UdonSharpBehaviour
         lastOks = oks;
         lastScore = gradedAttacks > 0 ? (perfects * pointsPerfect + goods * pointsGood + oks * pointsOk) / gradedAttacks : 0f;
         lastGrade = GradeFor(lastScore);
+        resultScorePct = lastScore;
+        resultGrade = lastGrade;
+        resultDuration = sessionDuration;
+        resultPunches = 0;   // the slip gate has no punches, only dodges
         hasResults = true;
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
@@ -504,6 +519,8 @@ public class SlipGateManager : UdonSharpBehaviour
         UpdateScoreboard();
         FireProgression(beltExpEvent, string.Format("belt exp payout, grade {0}, {1}/{2} dodges, best streak {3}, score {4:0}%",
             lastGrade, lastDodges, total, lastBestStreak, lastScore));
+        if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
+            runCompleteTarget.SendCustomEvent(runCompleteEvent);
     }
 
     private void AbortRun()

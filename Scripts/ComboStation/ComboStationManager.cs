@@ -84,6 +84,13 @@ public class ComboStationManager : UdonSharpBehaviour
     [HideInInspector] public int lastPunches;
     [HideInInspector] public int lastBestStreak;
 
+    [Header("Common result (read by PlayerProgress after runCompleteEvent)")]
+    [HideInInspector] public int resultModeId = 1;
+    [HideInInspector] public float resultScorePct;
+    [HideInInspector] public string resultGrade = "";
+    [HideInInspector] public float resultDuration;
+    [HideInInspector] public int resultPunches;
+
     private int state = STATE_IDLE;
     private float phaseEndsAt;
 
@@ -104,6 +111,7 @@ public class ComboStationManager : UdonSharpBehaviour
     private int step;
     private int runPoints;
     private int runPunches;
+    private float runStartedAt;
     private int streak;
     private int bestStreak;
     private int comboTries;
@@ -325,6 +333,7 @@ public class ComboStationManager : UdonSharpBehaviour
         comboIndex = 0;
         runPoints = 0;
         runPunches = 0;
+        runStartedAt = Time.time;
         streak = 0;
         bestStreak = 0;
         comboTries = 0;
@@ -465,6 +474,10 @@ public class ComboStationManager : UdonSharpBehaviour
         lastBestStreak = bestStreak;
         lastAccuracy = AccuracyPercent(runPoints, runPunches);
         lastGrade = GradeFor(lastAccuracy);
+        resultScorePct = lastAccuracy;
+        resultGrade = lastGrade;
+        resultDuration = Time.time - runStartedAt;
+        resultPunches = lastPunches;
         hasResults = true;
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
