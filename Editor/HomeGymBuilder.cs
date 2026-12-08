@@ -298,11 +298,13 @@ public static class HomeGymBuilder
             TextMeshProUGUI info = AddLabel(kit, Place(NewUi("Info", detailPage), DetailX, ContentTop - 32f, DetailWidth, 9f), 6.5f, DimTextColor, TextAlignmentOptions.Center);
             info.characterSpacing = 8f;
             Place(AddImage(NewUi("Rule", detailPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, DetailX, ContentTop - 40f, DetailWidth, 0.6f);
-            Image ring = AddImage(Place(NewUi("Ring", detailPage), DetailX, 127f, 72f, 72f), kit.Glow, WithAlpha(Cyan, 0.55f));
+            // The ring sprite's inner line sits at 0.74 of its half-size (radius ~32.5 here); the count and unit boxes
+            // keep their corners inside it, so auto-size shrinks a long time like "10:00" before it reaches the ring.
+            Image ring = AddImage(Place(NewUi("Ring", detailPage), DetailX, 127f, 88f, 88f), kit.Glow, WithAlpha(Cyan, 0.55f));
             ring.sprite = kit.Ring;
-            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", detailPage), DetailX, 132f, 60f, 36f), 34f, TextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", detailPage), DetailX, 134f, 46f, 26f), 28f, TextColor, TextAlignmentOptions.Center);
             count.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", detailPage), DetailX, 110f, 50f, 9f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", detailPage), DetailX, 112f, 38f, 8f), 7f, DimTextColor, TextAlignmentOptions.Center);
             unit.characterSpacing = 10f;
             TextMeshProUGUI best = AddLabel(kit, Place(NewUi("Best", detailPage), DetailX, 80f, DetailWidth, 12f), 10f, AccentTextColor, TextAlignmentOptions.Center);
             best.fontStyle = FontStyles.Bold;
