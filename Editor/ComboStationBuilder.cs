@@ -94,6 +94,7 @@ public static class ComboStationBuilder
         title.characterSpacing = 12f;
         HoloUi.AddDivider(kit, board, size.y - 34f, size.x - 24f);
         HoloUi.AddDivider(kit, board, 54f, size.x - 24f);
+        HoloUi.AddPips(kit, board, size);
         TextMeshProUGUI stats = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Stats", board), 0f, 30f, size.x - 30f, 38f), 10f, HoloUi.TextColor, TextAlignmentOptions.Center);
 
         ComboMarquee marquee = UdonSharpUndo.AddComponent<ComboMarquee>(board.gameObject);

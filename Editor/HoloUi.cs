@@ -71,10 +71,13 @@ public static class HoloUi
         };
     }
 
+    public const int PipCount = 5;
+    public static float PipRestAlpha(int i) { return 0.9f - i * 0.17f; }
+
     // A free-standing station display laid out in hand-menu units (the hand menu is 240x220) and scaled up as a whole,
     // so frames, corners and dividers keep the hand menu's proportions at any size.
     public static RectTransform Board(HoloKit kit, Transform parent, string name, Vector3 position, Quaternion rotation,
-        Vector2 size, float metersPerUnit, string title, string footer, float bodySize, out TextMeshProUGUI body)
+        Vector2 size, float metersPerUnit, string title, float bodySize, out TextMeshProUGUI body)
     {
         RectTransform board = NewWorldCanvas(name, parent, size, new Vector2(0.5f, 0.5f), metersPerUnit);
         board.localPosition = position;
@@ -92,20 +95,19 @@ public static class HoloUi
             top = 42f;
         }
 
-        float bottom = 12f;
-        if (!string.IsNullOrEmpty(footer))
-        {
-            TextMeshProUGUI foot = AddLabel(kit, Place(NewUi("Footer", board), -20f, 11f, size.x - 80f, 7f), 6f, DimTextColor, TextAlignmentOptions.Left);
-            foot.characterSpacing = 8f;
-            foot.text = footer;
-            for (int i = 0; i < 5; i++)
-                Place(AddImage(NewUi("Pip" + i, board), kit.Glow, WithAlpha(Cyan, 0.9f - i * 0.17f)).rectTransform, size.x * 0.5f - 40f + i * 7f, 11f, 4f, 4f);
-            bottom = 20f;
-        }
+        AddPips(kit, board, size);
+        float bottom = 20f;
 
         body = AddLabel(kit, Inset(NewUi("Body", board), 12f, bottom, 12f, top), bodySize, TextColor, TextAlignmentOptions.Center);
         body.richText = true;
         return board;
+    }
+
+    // The row of squares in a board's bottom right (children Pip0..); the station selector chases them while calibrating.
+    public static void AddPips(HoloKit kit, RectTransform board, Vector2 size)
+    {
+        for (int i = 0; i < PipCount; i++)
+            Place(AddImage(NewUi("Pip" + i, board), kit.Glow, WithAlpha(Cyan, PipRestAlpha(i))).rectTransform, size.x * 0.5f - 40f + i * 7f, 11f, 4f, 4f);
     }
 
     // Rotation that turns a canvas at `position` to face a player standing at `viewer` (canvases face along -z).

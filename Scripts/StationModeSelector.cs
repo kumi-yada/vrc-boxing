@@ -1,4 +1,5 @@
 using UdonSharp;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -34,6 +35,16 @@ public class StationModeSelector : UdonSharpBehaviour
     [Tooltip("Every mode's dummy renderers, hidden while a pad is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
     public Renderer[] dummyRenderers;
 
+    [Header("Boards")]
+    [Tooltip("Generic BOXING board shown while START or the mode pads are up")]
+    public GameObject startBoard;
+    public TextMeshProUGUI startText;
+    [Tooltip("Every mode's own board canvas, hidden while the generic board is up. Canvases, not GameObjects, so the modes keep updating their text.")]
+    public Canvas[] modeBoards;
+    [Tooltip("The squares in every board's bottom right, 5 per board, chased while the area calibrates")]
+    public Image[] pips;
+    public float pipChaseSpeed = 1.6f;
+
     [Header("Sound")]
     [Tooltip("Dedicated to the punch sound, since the pitch is set on every play")]
     public AudioSource audioSource;
@@ -65,6 +76,8 @@ public class StationModeSelector : UdonSharpBehaviour
     private int stage = -1;
     private float modesShownAt;
     private int startLook = -1;
+    private bool pipsChasing;
+    private const int PIP_COUNT = 5;
 
     void Start()
     {
@@ -74,6 +87,7 @@ public class StationModeSelector : UdonSharpBehaviour
 
     void Update()
     {
+        PaintPips();
         if (!CanSwitch())
         {
             if (stage != STAGE_GAME) SetStage(STAGE_GAME);
@@ -141,12 +155,40 @@ public class StationModeSelector : UdonSharpBehaviour
         if (stage == STAGE_MODES) modesShownAt = Time.time;
         if (startPad != null) startPad.SetActive(stage == STAGE_START);
         if (menu != null) menu.SetActive(stage == STAGE_MODES);
+        bool pad = stage != STAGE_GAME;
+        if (startBoard != null) startBoard.SetActive(pad);
+        if (startText != null) startText.text = stage == STAGE_MODES ? "PUNCH THE MODE" : "PUNCH TO START";
+        if (modeBoards != null)
+            for (int i = 0; i < modeBoards.Length; i++)
+                if (modeBoards[i] != null) modeBoards[i].enabled = !pad;
         bool dummy = stage == STAGE_GAME;
         if (dummyRenderers != null)
             for (int i = 0; i < dummyRenderers.Length; i++)
                 if (dummyRenderers[i] != null) dummyRenderers[i].enabled = dummy;
         startLook = -1;
         if (stage == STAGE_START) PaintStart();
+    }
+
+    // the squares are a static fade, except while calibrating, when a bright spot runs along them like a loader
+    private void PaintPips()
+    {
+        bool calibrating = playArea != null && playArea.GetState() == StationPlayArea.AREA_CALIBRATING;
+        if (!calibrating && !pipsChasing) return;
+        pipsChasing = calibrating;
+        if (pips == null) return;
+        for (int i = 0; i < pips.Length; i++)
+        {
+            if (pips[i] == null) continue;
+            int k = i % PIP_COUNT;
+            float alpha = 0.9f - k * 0.17f;
+            if (calibrating)
+            {
+                float head = Mathf.Repeat(Time.time * pipChaseSpeed, 1f) * (PIP_COUNT + 2f) - 1f;
+                alpha = Mathf.Lerp(0.12f, 1f, Mathf.Clamp01(1f - Mathf.Abs(k - head) / 2f));
+            }
+            Color c = pips[i].color;
+            pips[i].color = new Color(c.r, c.g, c.b, alpha);
+        }
     }
 
     private bool CanSwitch()

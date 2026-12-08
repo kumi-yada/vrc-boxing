@@ -190,9 +190,9 @@ public static class StationLayout
         return mesh;
     }
 
-    public static RectTransform Board(HoloUi.HoloKit kit, Transform parent, string name, string title, string footer, out TextMeshProUGUI body)
+    public static RectTransform Board(HoloUi.HoloKit kit, Transform parent, string name, string title, out TextMeshProUGUI body)
     {
-        return HoloUi.Board(kit, parent, name, BoardPosition, BoardRotation, BoardSize, BoardScale, title, footer, BoardBodySize, out body);
+        return HoloUi.Board(kit, parent, name, BoardPosition, BoardRotation, BoardSize, BoardScale, title, BoardBodySize, out body);
     }
 
     public static GameObject StartPad(HoloUi.HoloKit kit, Transform parent, string name, Color accent, out Image fill, out Image frame)

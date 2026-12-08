@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using TMPro;
 using UdonSharp;
 using UdonSharp.Compiler;
 using UdonSharpEditor;
@@ -32,6 +33,7 @@ public static class TrainingStationBuilder
 
     private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
     // each mode's board, as its builder names it
+    private const string StartBoardName = "StartBoard";
     private static readonly string[] BoardNames = { "HUD", "Marquee", "Scoreboard" };
     private const string SoundDir = "Assets/Sounds";
 
@@ -106,6 +108,18 @@ public static class TrainingStationBuilder
                 SlipGateBuilder.BuildMode(root.transform, kit, area, out dummyLooks[2]),
             };
             DummyHitFx(root.transform, (ReactionStationManager)managers[0], (ComboStationManager)managers[1], dummyLooks);
+
+            // the generic board shown while a pad is up; the mode boards stay hidden until a game is running
+            StationLayout.Board(kit, root.transform, StartBoardName, "BOXING", out TextMeshProUGUI startText);
+            startText.text = "PUNCH TO START";
+            selector.startBoard = startText.canvas.gameObject;
+            selector.startText = startText;
+            selector.modeBoards = managers.Select((m, i) => m.transform.Find(BoardNames[i]).GetComponent<Canvas>()).ToArray();
+            var pips = new List<Image>();
+            foreach (Transform board in new[] { selector.startBoard.transform }.Concat(selector.modeBoards.Select(c => c.transform)))
+                for (int k = 0; k < HoloUi.PipCount; k++)
+                    pips.Add(board.Find("Pip" + k).GetComponent<Image>());
+            selector.pips = pips.ToArray();
 
             GameObject startPad = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out Image startFill, out Image startFrame);
             PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startPad);
@@ -196,6 +210,7 @@ public static class TrainingStationBuilder
             (projector.Find("FloorGlow"), StationPower.STYLE_DISC, 0f, 0.3f),
             (projector.Find("Beam"), StationPower.STYLE_BEAM, 0.08f, 0.45f),
         };
+        parts.Add((root.transform.Find(StartBoardName), StationPower.STYLE_PANEL, 0.3f, 0.8f));
         for (int i = 0; i < managers.Length; i++)
             parts.Add((managers[i].transform.Find(BoardNames[i]), StationPower.STYLE_PANEL, 0.3f, 0.8f));
         const float padsFrom = 0.55f;

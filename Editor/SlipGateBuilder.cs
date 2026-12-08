@@ -60,7 +60,7 @@ public static class SlipGateBuilder
 
         dummyLook = StationLayout.DummyLook(dummy.transform);
 
-        StationLayout.Board(kit, root.transform, "Scoreboard", "SLIP GATE", "MODE 03 // DODGE LINK", out TextMeshProUGUI scoreboard);
+        StationLayout.Board(kit, root.transform, "Scoreboard", "SLIP GATE", out TextMeshProUGUI scoreboard);
 
         manager.dummy = dummy;
         manager.headZone = zoneGo.GetComponent<BoxCollider>();

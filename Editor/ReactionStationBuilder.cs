@@ -73,7 +73,7 @@ public static class ReactionStationBuilder
 
         dummyLook = StationLayout.DummyLook(dummy.transform);
 
-        StationLayout.Board(kit, root.transform, "HUD", "REACTION", "MODE 01 // REFLEX LINK", out TextMeshProUGUI hud);
+        StationLayout.Board(kit, root.transform, "HUD", "REACTION", out TextMeshProUGUI hud);
         hud.text = "PUNCH START";
 
         manager.hud = hud;
