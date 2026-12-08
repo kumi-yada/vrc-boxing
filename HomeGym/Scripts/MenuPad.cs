@@ -23,6 +23,7 @@ public class MenuPad : UdonSharpBehaviour
     [Tooltip("The button lives inside a canvas, so its local units are not metres.")]
     public float localUnitsPerMeter = 1000f;
 
+    [Tooltip("Pressable area in metres. Taken from the RectTransform on Start, so resizing the button is enough.")]
     public Vector2 size = new Vector2(0.1f, 0.03f);
     public float restHeight = 0.012f;
     public float travel = 0.008f;
@@ -49,6 +50,12 @@ public class MenuPad : UdonSharpBehaviour
     private float _flash;
 
     [HideInInspector] public bool pressedByRight;
+
+    void Start()
+    {
+        RectTransform rect = GetComponent<RectTransform>();
+        if (rect != null && localUnitsPerMeter > 0f) size = rect.rect.size / localUnitsPerMeter;
+    }
 
     public void SetLabel(string text)
     {
