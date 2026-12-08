@@ -91,15 +91,19 @@ public class ExerciseHud : UdonSharpBehaviour
         {
             _lastState = state;
             _lastCount = -1;
-            gauge.SetActive(state == ExcerciseTracker.STATE_TRACKING);
         }
 
         if (state == ExcerciseTracker.STATE_CALIBRATING)
         {
+            if (gauge.activeSelf) gauge.SetActive(false);
             SetCount(Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()), "GET READY");
             SetPrompt("STAND TALL", activeColor);
             return;
         }
+
+        // Hand and bounce exercises have no head height gauge, only a prompt.
+        bool headGauge = tracker.UsesHeadGauge(exercise);
+        if (gauge.activeSelf != headGauge) gauge.SetActive(headGauge);
 
         bool hold = tracker.IsHoldExercise(exercise);
         int count = hold ? Mathf.FloorToInt(tracker.GetHoldTime()) : tracker.GetRepCount();
@@ -109,7 +113,12 @@ public class ExerciseHud : UdonSharpBehaviour
         _punch = Mathf.Max(0f, _punch - Time.deltaTime * repPunchDecay);
         countLabel.transform.localScale = Vector3.one * (1f + _punch * repPunchScale);
 
-        UpdateGauge(exercise, hold);
+        if (headGauge) UpdateGauge(exercise, hold);
+        else
+        {
+            string angleHint = GetAngleHint(exercise);
+            SetPrompt(angleHint != "" ? angleHint : tracker.GetExerciseHint(exercise), activeColor);
+        }
     }
 
     public void SetHudEnabled(bool hudEnabled)
