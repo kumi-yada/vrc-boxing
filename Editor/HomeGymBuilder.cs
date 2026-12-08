@@ -239,7 +239,7 @@ public static class HomeGymBuilder
     private const float DailyX = DailyLeft + DailyWidth * 0.5f;
 
     // Tabs across the top strip, in slot order. A tab's index is its pad argument (ExcerciseUI TAB_* constants).
-    private static readonly string[] TabNames = { "TRAIN", "PROGRESS", "SETTINGS" };
+    private static readonly string[] TabNames = { "TRAIN", "PROGRESS", "QUESTS", "SETTINGS" };
 
     private static void BuildMenuPrefab(HoloKit kit)
     {
@@ -369,6 +369,47 @@ public static class HomeGymBuilder
                 activityFills[i] = AddBar(kit, progressPage, "ActivityBar" + i, rowLeft + rowWidth * 0.5f, y - 10f, rowWidth, 3f, GoColor);
             }
 
+            // ── Quests: the quest day streak on the left (same card as the level), today's three quests on the right
+            RectTransform questsPage = Stretch(NewUi("QuestsPage", panel));
+            TextMeshProUGUI streakCaption = AddLabel(kit, Place(NewUi("StreakCaption", questsPage), LevelCardX, progressTop, LevelCardWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            streakCaption.characterSpacing = 10f;
+            streakCaption.text = "QUEST STREAK";
+            Image streakRing = AddImage(Place(NewUi("Ring", questsPage), LevelCardX, progressTop - 42f, 64f, 64f), kit.Glow, WithAlpha(GoColor, 0.55f));
+            streakRing.sprite = kit.Ring;
+            TextMeshProUGUI streak = AddLabel(kit, Place(NewUi("Streak", questsPage), LevelCardX, progressTop - 40f, 56f, 32f), 28f, TextColor, TextAlignmentOptions.Center);
+            streak.fontStyle = FontStyles.Bold;
+            TextMeshProUGUI streakUnit = AddLabel(kit, Place(NewUi("StreakUnit", questsPage), LevelCardX, progressTop - 86f, LevelCardWidth - 10f, 12f), 10f, AccentTextColor, TextAlignmentOptions.Center);
+            streakUnit.fontStyle = FontStyles.Bold;
+            streakUnit.characterSpacing = 8f;
+            TextMeshProUGUI streakBonus = AddLabel(kit, Place(NewUi("StreakBonus", questsPage), LevelCardX, progressTop - 108f, LevelCardWidth - 10f, 11f), 8f, TextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI streakGrace = AddLabel(kit, Place(NewUi("StreakGrace", questsPage), LevelCardX, progressTop - 124f, LevelCardWidth - 10f, 10f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            streakGrace.characterSpacing = 4f;
+            Place(AddImage(NewUi("Rail", questsPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform,
+                DailyLeft - 6f, (ContentTop + ContentBottom) * 0.5f, 0.6f, ContentTop - ContentBottom - 4f);
+
+            TextMeshProUGUI questHeader = AddLabel(kit, Place(NewUi("QuestCaption", questsPage), DailyX, progressTop, DailyWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            questHeader.characterSpacing = 10f;
+            TextMeshProUGUI questReset = AddLabel(kit, Place(NewUi("QuestReset", questsPage), DailyX, progressTop - 12f, DailyWidth - 10f, 9f), 6.5f, DimTextColor, TextAlignmentOptions.Center);
+            questReset.characterSpacing = 6f;
+            int questCount = DailyQuests.SLOT_COUNT;
+            TextMeshProUGUI[] questCategories = new TextMeshProUGUI[questCount];
+            TextMeshProUGUI[] questTitles = new TextMeshProUGUI[questCount];
+            TextMeshProUGUI[] questValues = new TextMeshProUGUI[questCount];
+            RectTransform[] questFills = new RectTransform[questCount];
+            float questRowLeft = DailyLeft + 4f;
+            float questRowWidth = DailyWidth - 8f;
+            float questRowStep = (progressTop - 26f - ContentBottom) / questCount;
+            for (int i = 0; i < questCount; i++)
+            {
+                float y = progressTop - 34f - i * questRowStep;
+                questCategories[i] = AddLabel(kit, Place(NewUi("QuestCategory" + i, questsPage), questRowLeft + 40f, y, 80f, 9f), 6.5f, DimTextColor, TextAlignmentOptions.Left);
+                questCategories[i].characterSpacing = 8f;
+                questTitles[i] = AddLabel(kit, Place(NewUi("Quest" + i, questsPage), questRowLeft + 75f, y - 12f, 150f, 12f), 9f, TextColor, TextAlignmentOptions.Left);
+                questTitles[i].fontStyle = FontStyles.Bold;
+                questValues[i] = AddLabel(kit, Place(NewUi("QuestValue" + i, questsPage), questRowLeft + questRowWidth - 30f, y - 12f, 60f, 11f), 8f, AccentTextColor, TextAlignmentOptions.Right);
+                questFills[i] = AddBar(kit, questsPage, "QuestBar" + i, questRowLeft + questRowWidth * 0.5f, y - 24f, questRowWidth, 3f, GoColor);
+            }
+
             // ── Supporter tuning column, right of the session page
             RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), TuneX, (ContentTop + ContentBottom) * 0.5f, TuneWidth, ContentTop - ContentBottom);
             float tuneHeight = ContentTop - ContentBottom;
@@ -391,6 +432,7 @@ public static class HomeGymBuilder
             // TextMeshPro only initialises on active objects, so pages are hidden after their text exists.
             detailPage.gameObject.SetActive(false);
             progressPage.gameObject.SetActive(false);
+            questsPage.gameObject.SetActive(false);
             settingsPage.gameObject.SetActive(false);
             tuneDeck.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
@@ -432,6 +474,17 @@ public static class HomeGymBuilder
             SetArray(so.FindProperty("activityNameLabels"), activityNames);
             SetArray(so.FindProperty("activityValueLabels"), activityValues);
             SetArray(so.FindProperty("activityBarFills"), activityFills);
+            so.FindProperty("questsPage").objectReferenceValue = questsPage.gameObject;
+            so.FindProperty("streakLabel").objectReferenceValue = streak;
+            so.FindProperty("streakUnitLabel").objectReferenceValue = streakUnit;
+            so.FindProperty("streakBonusLabel").objectReferenceValue = streakBonus;
+            so.FindProperty("streakGraceLabel").objectReferenceValue = streakGrace;
+            so.FindProperty("questHeaderLabel").objectReferenceValue = questHeader;
+            so.FindProperty("questResetLabel").objectReferenceValue = questReset;
+            SetArray(so.FindProperty("questCategoryLabels"), questCategories);
+            SetArray(so.FindProperty("questTitleLabels"), questTitles);
+            SetArray(so.FindProperty("questValueLabels"), questValues);
+            SetArray(so.FindProperty("questBarFills"), questFills);
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             SetArray(so.FindProperty("settingPads"), settingPads);
             SetArray(so.FindProperty("tunePads"), tunePads);

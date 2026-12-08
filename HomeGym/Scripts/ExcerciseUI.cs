@@ -22,7 +22,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 {
     private const int TAB_TRAIN = 0;
     private const int TAB_PROGRESS = 1;
-    private const int TAB_SETTINGS = 2;
+    private const int TAB_QUESTS = 2;
+    private const int TAB_SETTINGS = 3;
 
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
@@ -145,6 +146,22 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("Seconds between re-reads of the progress while the tab is shown (bag hits and station runs land meanwhile).")]
     [SerializeField] private float progressRefreshSeconds = 1f;
 
+    [Header("Quests Page")]
+    [Tooltip("Quest day streak on the left; today's three daily quests (DailyQuests slots) on the right.")]
+    [SerializeField] private GameObject questsPage;
+    [SerializeField] private TextMeshProUGUI streakLabel;
+    [SerializeField] private TextMeshProUGUI streakUnitLabel;
+    [SerializeField] private TextMeshProUGUI streakBonusLabel;
+    [SerializeField] private TextMeshProUGUI streakGraceLabel;
+    [SerializeField] private TextMeshProUGUI questHeaderLabel;
+    [SerializeField] private TextMeshProUGUI questResetLabel;
+    [Tooltip("Per quest slot.")]
+    [SerializeField] private TextMeshProUGUI[] questCategoryLabels;
+    [SerializeField] private TextMeshProUGUI[] questTitleLabels;
+    [SerializeField] private TextMeshProUGUI[] questValueLabels;
+    [Tooltip("Left-pivoted bar fills, scaled along x by the progress toward each quest's goal.")]
+    [SerializeField] private RectTransform[] questBarFills;
+
     [Header("Threshold Tuning")]
     [Tooltip("Only supporters get the tuning deck. Falls back to the scene object named 'Supporters'.")]
     [SerializeField] private Supporters supporters;
@@ -205,6 +222,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private ExerciseScores scores;
     private PlayerProgress progress;
+    private DailyQuests quests;
     private ExcerciseTracker tracker;
     private ExerciseHud hud;
 
@@ -292,13 +310,14 @@ public class ExcerciseUI : UdonSharpBehaviour
             return;
         }
 
-        if (_tab == TAB_PROGRESS)
+        if (_tab == TAB_PROGRESS || _tab == TAB_QUESTS)
         {
             _progressRefreshTimer -= Time.deltaTime;
             if (_progressRefreshTimer <= 0f)
             {
                 _progressRefreshTimer = progressRefreshSeconds;
-                RefreshProgress();
+                if (_tab == TAB_QUESTS) RefreshQuests();
+                else RefreshProgress();
             }
         }
 
@@ -824,8 +843,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
         if (!FindProgress()) return;
-        if (tracker.IsHoldExercise(exercise)) progress.ReportExercise(0, tracker.GetHoldTime());
-        else progress.ReportExercise(tracker.GetRepCount(), 0f);
+        if (tracker.IsHoldExercise(exercise)) progress.ReportExerciseSet(exercise, 0, tracker.GetHoldTime());
+        else progress.ReportExerciseSet(exercise, tracker.GetRepCount(), 0f);
     }
 
     public void _OnSettingPad()
@@ -869,6 +888,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(detailPage, train && !none);
         SetActive(detailEmpty, train && none);
         SetActive(progressPage, _tab == TAB_PROGRESS);
+        SetActive(questsPage, _tab == TAB_QUESTS);
         SetActive(settingsPage, _tab == TAB_SETTINGS);
 
         bool tune = train && !none && IsLocalSupporter();
@@ -894,6 +914,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             _progressRefreshTimer = progressRefreshSeconds;
             RefreshProgress();
+            return;
+        }
+        if (_tab == TAB_QUESTS)
+        {
+            _progressRefreshTimer = progressRefreshSeconds;
+            RefreshQuests();
             return;
         }
         if (!train) return;
@@ -1068,6 +1094,54 @@ public class ExcerciseUI : UdonSharpBehaviour
             case PlayerProgress.ACT_STATION + PlayerProgress.MODE_SLIP_GATE: return "SLIP GATE";
             default: return "ACTIVITY " + activity;
         }
+    }
+
+    // ── Quests ───────────────────────────────────────────────────────
+
+    // DailyQuests lives on the PlayerProgress object.
+    private bool FindQuests()
+    {
+        if (quests != null) return true;
+        if (!FindProgress()) return false;
+        quests = progress.quests;
+        return quests != null;
+    }
+
+    private void RefreshQuests()
+    {
+        if (questsPage == null) return;
+        bool ready = FindQuests() && quests.IsReady();
+        if (!ready)
+        {
+            SetText(streakLabel, "-");
+            SetText(streakUnitLabel, "DAY STREAK");
+            SetText(streakBonusLabel, "");
+            SetText(streakGraceLabel, "");
+            SetText(questHeaderLabel, "DAILY QUESTS");
+            SetText(questResetLabel, quests == null ? "QUESTS UNAVAILABLE" : "LOADING...");
+            for (int i = 0; i < DailyQuests.SLOT_COUNT; i++) SetQuestRow(i, "", "", "", 0f);
+            return;
+        }
+
+        int streak = quests.GetStreak();
+        SetText(streakLabel, streak.ToString());
+        SetText(streakUnitLabel, streak == 1 ? "DAY STREAK" : "DAYS STREAK");
+        SetText(streakBonusLabel, quests.GetBonusText());
+        SetText(streakGraceLabel, quests.GetGraceText());
+        SetText(questHeaderLabel, "DAILY QUESTS  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
+        SetText(questResetLabel, quests.GetResetText());
+        for (int i = 0; i < DailyQuests.SLOT_COUNT; i++)
+        {
+            SetQuestRow(i, quests.GetCategoryName(i), quests.GetTitle(i).ToUpper(), quests.GetProgressText(i), quests.GetFraction(i));
+        }
+    }
+
+    private void SetQuestRow(int slot, string category, string title, string value, float fraction)
+    {
+        if (questCategoryLabels != null && slot < questCategoryLabels.Length) SetText(questCategoryLabels[slot], category);
+        if (questTitleLabels != null && slot < questTitleLabels.Length) SetText(questTitleLabels[slot], title);
+        if (questValueLabels != null && slot < questValueLabels.Length) SetText(questValueLabels[slot], value);
+        if (questBarFills != null && slot < questBarFills.Length) SetBar(questBarFills[slot], fraction);
     }
 
     private void SetBar(RectTransform fill, float fraction)
