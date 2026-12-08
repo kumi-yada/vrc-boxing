@@ -98,15 +98,26 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("The tab strip across the top, in TAB_* order. Each tab's pad argument is its index.")]
     [SerializeField] private MenuPad[] tabPads;
 
-    [Header("Train Pages")]
-    [SerializeField] private GameObject listPage;
+    [Header("Train Sidebar")]
+    [Tooltip("Left column: muscle groups, or the exercises of the chosen group.")]
+    [SerializeField] private GameObject sidebar;
     [SerializeField] private MenuPad[] listPads;
-    [SerializeField] private GameObject sessionPage;
-    [Tooltip("Panel units the session page slides right to sit centred while the tuning column is hidden.")]
-    [SerializeField] private float sessionCenterShift;
+    [Tooltip("Sticky button at the top of the sidebar, back from a group's exercises to the groups.")]
+    [SerializeField] private MenuPad groupBackPad;
+    [Tooltip("Shown in place of the back button while the groups are listed.")]
+    [SerializeField] private TextMeshProUGUI sidebarCaption;
+
+    [Header("Train Details")]
+    [Tooltip("Right side: the selected exercise with its start button and live count.")]
+    [SerializeField] private GameObject detailPage;
+    [Tooltip("Shown on the right while no exercise is selected.")]
+    [SerializeField] private GameObject detailEmpty;
+    [Tooltip("Panel units the details slide right to sit centred while the tuning column is hidden.")]
+    [SerializeField] private float detailCenterShift;
+    [SerializeField] private TextMeshProUGUI nameLabel;
+    [SerializeField] private TextMeshProUGUI infoLabel;
     [SerializeField] private MenuPad startPad;
     [SerializeField] private MenuPad finishPad;
-    [SerializeField] private MenuPad backPad;
     [SerializeField] private TextMeshProUGUI countLabel;
     [SerializeField] private TextMeshProUGUI unitLabel;
     [SerializeField] private TextMeshProUGUI bestLabel;
@@ -195,7 +206,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
         _pads[n++] = startPad;
         _pads[n++] = finishPad;
-        _pads[n++] = backPad;
+        _pads[n++] = groupBackPad;
         for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
         for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
@@ -727,6 +738,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         _snapNextFrame = true;
         _lastTrackerState = -1;
         _lastExercise = -2;
+        // Reopen on the group of the exercise still selected, so the sidebar shows it.
+        int selected = tracker.GetSelectedExercise();
+        if (_selectedGroup == "" && selected != ExcerciseTracker.EXERCISE_NONE) _selectedGroup = tracker.GetExerciseGroup(selected);
         RefreshPage();
         if (clickSound != null && openClip != null) clickSound.PlayOneShot(openClip);
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
@@ -752,14 +766,18 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             if (_padArg < _exerciseGroups.Length) _selectedGroup = _exerciseGroups[_padArg];
         }
-        else if (_padArg == 0)
+        else
         {
-            _selectedGroup = "";
+            int exercise = _slotExercise[_padArg];
+            // Pressing the exercise already shown keeps a running session going.
+            if (exercise >= 0 && exercise != tracker.GetSelectedExercise()) tracker.SelectExercise(exercise);
         }
-        else if (_slotExercise[_padArg] >= 0)
-        {
-            tracker.SelectExercise(_slotExercise[_padArg]);
-        }
+        RefreshPage();
+    }
+
+    public void _OnGroupBack()
+    {
+        _selectedGroup = "";
         RefreshPage();
     }
 
@@ -781,12 +799,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             scores.SetExerciseScore(exercise, score);
         }
-        RefreshPage();
-    }
-
-    public void _OnBack()
-    {
-        tracker.ResetExercise();
         RefreshPage();
     }
 
@@ -828,17 +840,18 @@ public class ExcerciseUI : UdonSharpBehaviour
         bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
 
         for (int i = 0; i < tabPads.Length; i++) SetLatched(tabPads[i], i == _tab);
-        SetActive(listPage, train && none);
-        SetActive(sessionPage, train && !none);
+        SetActive(sidebar, train);
+        SetActive(detailPage, train && !none);
+        SetActive(detailEmpty, train && none);
         SetActive(settingsPage, _tab == TAB_SETTINGS);
 
         bool tune = train && !none && IsLocalSupporter();
         if (tuneDeck != null) SetActive(tuneDeck.gameObject, tune);
-        if (sessionPage != null)
+        if (detailPage != null)
         {
-            Vector3 p = sessionPage.transform.localPosition;
-            p.x = tune ? 0f : sessionCenterShift;
-            sessionPage.transform.localPosition = p;
+            Vector3 p = detailPage.transform.localPosition;
+            p.x = tune ? 0f : detailCenterShift;
+            detailPage.transform.localPosition = p;
         }
         if (tune && exercise != _lastTuneExercise)
         {
@@ -852,42 +865,48 @@ public class ExcerciseUI : UdonSharpBehaviour
             return;
         }
         if (!train) return;
-        if (none)
-        {
-            RefreshListPads();
-            return;
-        }
+        RefreshListPads(exercise);
+        if (none) return;
 
+        SetText(nameLabel, tracker.GetExerciseName(exercise).ToUpper());
+        SetText(infoLabel, tracker.GetExerciseGroup(exercise).ToUpper() + "  //  " + (tracker.IsHoldExercise(exercise) ? "HOLD" : "REPS"));
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
-        SetActive(backPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
         UpdateSessionText();
     }
 
-    private void RefreshListPads()
+    // The sidebar lists the muscle groups, or the chosen group's exercises under the sticky back button.
+    private void RefreshListPads(int selectedExercise)
     {
         for (int i = 0; i < listPads.Length; i++) _slotExercise[i] = ExcerciseTracker.EXERCISE_NONE;
+        bool inGroup = _selectedGroup != "";
+        if (groupBackPad != null)
+        {
+            SetActive(groupBackPad.gameObject, inGroup);
+            if (inGroup) groupBackPad.SetLabel("< " + _selectedGroup.ToUpper());
+        }
+        if (sidebarCaption != null) SetActive(sidebarCaption.gameObject, !inGroup);
 
-        if (_selectedGroup == "")
+        if (!inGroup)
         {
             for (int i = 0; i < listPads.Length; i++)
             {
                 bool used = i < _exerciseGroups.Length;
                 SetActive(listPads[i].gameObject, used);
+                SetLatched(listPads[i], false);
                 if (used) listPads[i].SetLabel(_exerciseGroups[i]);
             }
             return;
         }
 
-        listPads[0].SetLabel("< BACK");
-        SetActive(listPads[0].gameObject, true);
-        int slot = 1;
+        int slot = 0;
         for (int e = 0; e < ExcerciseTracker.EXERCISE_COUNT && slot < listPads.Length; e++)
         {
             if (tracker.GetExerciseGroup(e) != _selectedGroup) continue;
             _slotExercise[slot] = e;
             listPads[slot].SetLabel(tracker.GetExerciseName(e));
             SetActive(listPads[slot].gameObject, true);
+            SetLatched(listPads[slot], e == selectedExercise);
             slot++;
         }
         for (; slot < listPads.Length; slot++) SetActive(listPads[slot].gameObject, false);

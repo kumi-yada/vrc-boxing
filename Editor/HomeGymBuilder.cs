@@ -212,11 +212,18 @@ public static class HomeGymBuilder
     // Content area: y from ContentBottom up to ContentTop (just under the tab strip), x across ContentWidth.
     private const float ContentTop = TabY - TabHeight * 0.5f - 12f;
     private const float ContentBottom = 18f;
-    // The supporter tuning column takes the right side of the content area; the session page sits left of it
-    // and slides over by -SessionX to the centre when the column is hidden.
-    private const float TuneWidth = 140f;
+    // Train tab: the sidebar takes the left of the content area, the details the larger rest. The supporter tuning
+    // column sits at the right edge; the details column sits between it and the sidebar and slides over by
+    // DetailShift to the centre of the details area when the column is hidden.
+    private const float SidebarWidth = 110f;
+    private const float SidebarX = -ContentWidth * 0.5f + SidebarWidth * 0.5f;
+    private const float DetailLeft = -ContentWidth * 0.5f + SidebarWidth + 12f;
+    private const float DetailAreaX = (DetailLeft + ContentWidth * 0.5f) * 0.5f;
+    private const float TuneWidth = 130f;
     private const float TuneX = PanelWidth * 0.5f - PanelMargin - TuneWidth * 0.5f;
-    private const float SessionX = (-ContentWidth * 0.5f + (TuneX - TuneWidth * 0.5f - 18f)) * 0.5f;
+    private const float DetailWidth = TuneX - TuneWidth * 0.5f - 12f - DetailLeft;
+    private const float DetailX = DetailLeft + DetailWidth * 0.5f;
+    private const float DetailShift = DetailAreaX - DetailX;
     private const float ContentButtonScale = 0.85f;
     private const float MenuScale = 2f * Mm;
     private const float PadRestHeight = 0.01f;
@@ -256,37 +263,47 @@ public static class HomeGymBuilder
                     x, TabY, tabWidth, TabHeight, Cyan, TabNames[i], 10f, "_OnTab", i);
             }
 
-            // ── Train: exercise list, a 3 x 3 grid
-            RectTransform listPage = Stretch(NewUi("ListPage", panel));
-            const int listColumns = 3, listRows = 3;
-            const float listGap = 6f, listHeight = 36f;
-            float listWidth = (ContentWidth - (listColumns - 1) * listGap) / listColumns;
-            MenuPad[] listPads = new MenuPad[listColumns * listRows];
+            // ── Train sidebar: caption or sticky group back button, then the groups or the group's exercises
+            RectTransform sidebar = Stretch(NewUi("Sidebar", panel));
+            float sidebarTop = ContentTop - 12f;
+            TextMeshProUGUI caption = AddLabel(kit, Place(NewUi("Caption", sidebar), SidebarX, sidebarTop, SidebarWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            caption.characterSpacing = 10f;
+            caption.text = "MUSCLE GROUP";
+            MenuPad groupBack = NewContentPad(button, sidebar, "GroupBack", SidebarX, sidebarTop, SidebarWidth, 26f, Cyan, "< BACK", 11f, "_OnGroupBack", 0);
+            MenuPad[] listPads = new MenuPad[6];
             for (int i = 0; i < listPads.Length; i++)
             {
-                float x = -ContentWidth * 0.5f + listWidth * 0.5f + (i % listColumns) * (listWidth + listGap);
-                float y = ContentTop - 6f - listHeight * 0.5f - (i / listColumns) * (listHeight + listGap);
-                listPads[i] = NewContentPad(button, listPage, "Slot" + i, x, y, listWidth, listHeight, Cyan, "", 12f, "_OnListPad", i);
+                float y = sidebarTop - 32f - i * 27f;
+                listPads[i] = NewContentPad(button, sidebar, "Slot" + i, SidebarX, y, SidebarWidth, 28f, Cyan, "", 11f, "_OnListPad", i);
             }
+            Place(AddImage(NewUi("Rail", sidebar), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform,
+                DetailLeft - 6f, (ContentTop + ContentBottom) * 0.5f, 0.6f, ContentTop - ContentBottom - 4f);
 
-            // ── Train: running session, left of the tuning column
-            RectTransform sessionPage = Stretch(NewUi("SessionPage", panel));
-            float ringX = SessionX - 55f, infoX = SessionX + 55f;
-            Image ring = AddImage(Place(NewUi("Ring", sessionPage), ringX, 144f, 78f, 78f), kit.Glow, WithAlpha(Cyan, 0.55f));
+            // ── Train details: the selected exercise, its best, the live count and START / FINISH
+            TextMeshProUGUI empty = AddLabel(kit, Place(NewUi("DetailEmpty", panel), DetailAreaX, (ContentTop + ContentBottom) * 0.5f, 200f, 14f), 9f, DimTextColor, TextAlignmentOptions.Center);
+            empty.characterSpacing = 10f;
+            empty.text = "SELECT AN EXERCISE";
+
+            RectTransform detailPage = Stretch(NewUi("DetailPage", panel));
+            TextMeshProUGUI exerciseName = AddLabel(kit, Place(NewUi("Name", detailPage), DetailX, ContentTop - 16f, DetailWidth, 20f), 15f, AccentTextColor, TextAlignmentOptions.Center);
+            exerciseName.fontStyle = FontStyles.Bold;
+            exerciseName.characterSpacing = 8f;
+            TextMeshProUGUI info = AddLabel(kit, Place(NewUi("Info", detailPage), DetailX, ContentTop - 32f, DetailWidth, 9f), 6.5f, DimTextColor, TextAlignmentOptions.Center);
+            info.characterSpacing = 8f;
+            Place(AddImage(NewUi("Rule", detailPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, DetailX, ContentTop - 40f, DetailWidth, 0.6f);
+            Image ring = AddImage(Place(NewUi("Ring", detailPage), DetailX, 127f, 72f, 72f), kit.Glow, WithAlpha(Cyan, 0.55f));
             ring.sprite = kit.Ring;
-            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", sessionPage), ringX, 149f, 64f, 40f), 40f, TextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI count = AddLabel(kit, Place(NewUi("Count", detailPage), DetailX, 132f, 60f, 36f), 34f, TextColor, TextAlignmentOptions.Center);
             count.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", sessionPage), ringX, 125f, 50f, 9f), 7f, DimTextColor, TextAlignmentOptions.Center);
+            TextMeshProUGUI unit = AddLabel(kit, Place(NewUi("Unit", detailPage), DetailX, 110f, 50f, 9f), 7f, DimTextColor, TextAlignmentOptions.Center);
             unit.characterSpacing = 10f;
-            TextMeshProUGUI best = AddLabel(kit, Place(NewUi("Best", sessionPage), infoX, 166f, 104f, 14f), 11f, AccentTextColor, TextAlignmentOptions.Left);
+            TextMeshProUGUI best = AddLabel(kit, Place(NewUi("Best", detailPage), DetailX, 80f, DetailWidth, 12f), 10f, AccentTextColor, TextAlignmentOptions.Center);
             best.fontStyle = FontStyles.Bold;
             best.characterSpacing = 6f;
-            Place(AddImage(NewUi("BestRule", sessionPage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, infoX, 156f, 104f, 0.6f);
-            TextMeshProUGUI status = AddLabel(kit, Place(NewUi("Status", sessionPage), infoX, 132f, 104f, 36f), 8f, TextColor, TextAlignmentOptions.TopLeft);
+            TextMeshProUGUI status = AddLabel(kit, Place(NewUi("Status", detailPage), DetailX, 62f, DetailWidth, 20f), 8f, TextColor, TextAlignmentOptions.Center);
             status.enableWordWrapping = true;
-            MenuPad start = NewContentPad(button, sessionPage, "Start", ringX, 60f, 104f, 34f, GoColor, "START", 14f, "_OnStart", 0);
-            MenuPad back = NewContentPad(button, sessionPage, "Back", infoX, 60f, 104f, 34f, Cyan, "< BACK", 12f, "_OnBack", 0);
-            MenuPad finish = NewContentPad(button, sessionPage, "Finish", SessionX, 60f, 150f, 34f, StopColor, "FINISH", 14f, "_OnFinish", 0);
+            MenuPad start = NewContentPad(button, detailPage, "Start", DetailX, 34f, DetailWidth, 34f, GoColor, "START", 14f, "_OnStart", 0);
+            MenuPad finish = NewContentPad(button, detailPage, "Finish", DetailX, 34f, DetailWidth, 34f, StopColor, "FINISH", 14f, "_OnFinish", 0);
 
             // ── Settings: label + toggle pairs in two columns, filled row by row
             RectTransform settingsPage = Stretch(NewUi("SettingsPage", panel));
@@ -305,7 +322,7 @@ public static class HomeGymBuilder
             // ── Supporter tuning column, right of the session page
             RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), TuneX, (ContentTop + ContentBottom) * 0.5f, TuneWidth, ContentTop - ContentBottom);
             float tuneHeight = ContentTop - ContentBottom;
-            Place(AddImage(NewUi("Rail", tuneDeck), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, -TuneWidth * 0.5f - 8f, tuneHeight * 0.5f, 0.6f, tuneHeight - 8f);
+            Place(AddImage(NewUi("Rail", tuneDeck), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, -TuneWidth * 0.5f - 6f, tuneHeight * 0.5f, 0.6f, tuneHeight - 8f);
             TextMeshProUGUI tuneTitle = AddLabel(kit, Place(NewUi("Title", tuneDeck), 0f, tuneHeight - 10f, TuneWidth - 10f, 12f), 9f, AccentTextColor, TextAlignmentOptions.Center);
             tuneTitle.fontStyle = FontStyles.Bold;
             tuneTitle.characterSpacing = 10f;
@@ -316,13 +333,13 @@ public static class HomeGymBuilder
             for (int i = 0; i < tuneLabels.Length; i++)
             {
                 float y = tuneHeight - 38f - i * 25f;
-                tuneLabels[i] = AddLabel(kit, Place(NewUi("Value" + i, tuneDeck), -26f, y, 80f, 14f), 9f, TextColor, TextAlignmentOptions.Left);
-                tunePads[i * 2] = NewContentPad(button, tuneDeck, "Minus" + i, 30f, y, 24f, 20f, Cyan, "-", 16f, "_OnTunePad", i * 2);
-                tunePads[i * 2 + 1] = NewContentPad(button, tuneDeck, "Plus" + i, 56f, y, 24f, 20f, Cyan, "+", 16f, "_OnTunePad", i * 2 + 1);
+                tuneLabels[i] = AddLabel(kit, Place(NewUi("Value" + i, tuneDeck), -23f, y, 76f, 14f), 9f, TextColor, TextAlignmentOptions.Left);
+                tunePads[i * 2] = NewContentPad(button, tuneDeck, "Minus" + i, 28f, y, 24f, 20f, Cyan, "-", 16f, "_OnTunePad", i * 2);
+                tunePads[i * 2 + 1] = NewContentPad(button, tuneDeck, "Plus" + i, 52f, y, 24f, 20f, Cyan, "+", 16f, "_OnTunePad", i * 2 + 1);
             }
 
             // TextMeshPro only initialises on active objects, so pages are hidden after their text exists.
-            sessionPage.gameObject.SetActive(false);
+            detailPage.gameObject.SetActive(false);
             settingsPage.gameObject.SetActive(false);
             tuneDeck.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
@@ -338,13 +355,17 @@ public static class HomeGymBuilder
             so.FindProperty("closeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/データ表示2.mp3");
             so.FindProperty("repSound").objectReferenceValue = repSound;
             SetArray(so.FindProperty("tabPads"), tabPads);
-            so.FindProperty("listPage").objectReferenceValue = listPage.gameObject;
+            so.FindProperty("sidebar").objectReferenceValue = sidebar.gameObject;
             SetArray(so.FindProperty("listPads"), listPads);
-            so.FindProperty("sessionPage").objectReferenceValue = sessionPage.gameObject;
-            so.FindProperty("sessionCenterShift").floatValue = -SessionX;
+            so.FindProperty("groupBackPad").objectReferenceValue = groupBack;
+            so.FindProperty("sidebarCaption").objectReferenceValue = caption;
+            so.FindProperty("detailPage").objectReferenceValue = detailPage.gameObject;
+            so.FindProperty("detailEmpty").objectReferenceValue = empty.gameObject;
+            so.FindProperty("detailCenterShift").floatValue = DetailShift;
+            so.FindProperty("nameLabel").objectReferenceValue = exerciseName;
+            so.FindProperty("infoLabel").objectReferenceValue = info;
             so.FindProperty("startPad").objectReferenceValue = start;
             so.FindProperty("finishPad").objectReferenceValue = finish;
-            so.FindProperty("backPad").objectReferenceValue = back;
             so.FindProperty("countLabel").objectReferenceValue = count;
             so.FindProperty("unitLabel").objectReferenceValue = unit;
             so.FindProperty("bestLabel").objectReferenceValue = best;
