@@ -12,7 +12,7 @@ using VRC.SDKBase;
 //
 // Progress comes from PlayerProgress, which forwards every report (exercise sets, station runs, paid-out bag
 // punches) here, so quests move with the same counters as XP. Rep, run and punch quests sum over the day; a hold
-// quest ("60 s plank") needs one hold that long, so it keeps the longest hold of the day.
+// quest ("30 s plank") needs one hold that long, so it keeps the longest hold of the day.
 //
 // Completing a quest pays questXp (uncapped). Completing all three advances the quest streak and pays
 // streakBonusXp per streak day (up to streakBonusMaxDays). One missed day is forgiven: a gap of a single day keeps
@@ -128,31 +128,31 @@ public class DailyQuests : UdonSharpBehaviour
 
         // Ids are positions in this whole list: add new quests at the very end (any category) and don't reorder or
         // remove, or every pick after the change moves (mid-day progress on a moved quest is dropped, never misattributed).
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SQUAT, 0, 50, "Do 50 squats");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 0, 30, "Do 30 push-ups");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 0, 30, "Do 30 sit-ups");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_LUNGE, 0, 40, "Do 40 lunges");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 0, 60, "Do 60 jumping jacks");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_BURPEES, 0, 15, "Do 15 burpees");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 0, 50, "Do 50 calf raises");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, 0, 40, "Do 40 Russian twists");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 0, 80, "Do 80 high knees");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_PLANK, 0, 60, "Hold a 60 s plank");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_SQUAT_HOLD, 0, 45, "Hold a 45 s squat");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SQUAT, 0, 30, "Do 30 squats");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 0, 15, "Do 15 push-ups");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 0, 20, "Do 20 sit-ups");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_LUNGE, 0, 24, "Do 24 lunges");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 0, 40, "Do 40 jumping jacks");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_BURPEES, 0, 8, "Do 8 burpees");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 0, 30, "Do 30 calf raises");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, 0, 24, "Do 24 Russian twists");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 0, 50, "Do 50 high knees");
+        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_PLANK, 0, 30, "Hold a 30 s plank");
+        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_SQUAT_HOLD, 0, 20, "Hold a 20 s squat");
 
-        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_COMBO, GRADE_A, 1, "Get an A grade in Combo Cutter");
-        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_REACTION, GRADE_A, 1, "Get an A grade in Reaction");
-        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_SLIP_GATE, GRADE_A, 1, "Get an A grade in Slip Gate");
-        AddQuest(CAT_STATION, Q_GRADE, ANY, GRADE_S, 1, "Get an S grade at any station");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 0, 3, "Finish 3 Combo Cutter runs");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 0, 3, "Finish 3 Reaction runs");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 0, 3, "Finish 3 Slip Gate runs");
-        AddQuest(CAT_STATION, Q_RUNS, ANY, 0, 5, "Finish 5 station runs");
+        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_COMBO, GRADE_B, 1, "Get a B grade in Combo Cutter");
+        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_REACTION, GRADE_B, 1, "Get a B grade in Reaction");
+        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_SLIP_GATE, GRADE_B, 1, "Get a B grade in Slip Gate");
+        AddQuest(CAT_STATION, Q_GRADE, ANY, GRADE_A, 1, "Get an A grade at any station");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 0, 2, "Finish 2 Combo Cutter runs");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 0, 2, "Finish 2 Reaction runs");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 0, 2, "Finish 2 Slip Gate runs");
+        AddQuest(CAT_STATION, Q_RUNS, ANY, 0, 3, "Finish 3 station runs");
 
+        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 0, 100, "Land 100 punches");
         AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 0, 200, "Land 200 punches");
-        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 0, 400, "Land 400 punches");
-        AddQuest(CAT_OTHER, Q_REPS, ANY, 0, 100, "Do 100 reps of any exercise");
-        AddQuest(CAT_OTHER, Q_HOLD_TOTAL, ANY, 0, 120, "Hold for 120 s in total");
+        AddQuest(CAT_OTHER, Q_REPS, ANY, 0, 60, "Do 60 reps of any exercise");
+        AddQuest(CAT_OTHER, Q_HOLD_TOTAL, ANY, 0, 60, "Hold for 60 s in total");
     }
 
     private void AddQuest(int category, int type, int target, int param, int goal, string title)
