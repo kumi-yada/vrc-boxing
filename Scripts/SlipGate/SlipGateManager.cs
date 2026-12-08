@@ -73,7 +73,7 @@ public class SlipGateManager : UdonSharpBehaviour
     [Tooltip("Telegraph window (s) for every attack; never below WINDOW_FLOOR.")]
     public float telegraphWindow = 1.2f;
     [Tooltip("Pause (s) after each attack lands before the next one.")]
-    public float attackGap = 0.8f;
+    public float attackGap = 1f;
 
     [Header("Chains (straight -> hook from the other hand)")]
     [Tooltip("Chance 0..1 that an attack is a straight -> hook chain.")]
