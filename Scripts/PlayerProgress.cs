@@ -21,8 +21,8 @@ using VRC.SDKBase;
 // XP and levels: every activity converts its result into XP (see the XP table in the inspector), capped per activity
 // per local day so grinding one activity pays no more than a mix. The level is derived from Progress.Xp, never
 // stored: XpForLevel(n) = 100 * n^1.5 is the XP from level n to n+1, levels start at 1, and every 10 levels
-// earns a title (TitleForLevel). On a level-up the owner gets a popup and sound, and the level is pushed to their
-// PlayerLevelTag (a PlayerObject), which syncs it to everyone and plays the burst.
+// earns a title (TitleForLevel). On a level-up the local player gets a popup with a sound and a burst at their
+// feet. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
 //
 // Writes made before OnPlayerRestored are queued (same idea as ExerciseScores) and flushed on restore:
 // counters queue as summed deltas, bests as the highest score seen, the active day as the latest day.
@@ -80,9 +80,11 @@ public class PlayerProgress : UdonSharpBehaviour
     [Tooltip("Most XP one activity (exercises, the bags, each station mode) pays per local calendar day.")]
     public int dailyXpCap = 400;
 
-    [Header("Level-up feedback (owner only; the burst is on the PlayerLevelTag)")]
+    [Header("Level-up feedback (local)")]
     public Notification notification;
     public AudioClip levelUpClip;
+    [Tooltip("World-space burst, not playing on awake; moved to the player and played on a level-up.")]
+    public ParticleSystem levelUpBurst;
 
     private const long TICKS_PER_DAY = 864000000000L;
 
@@ -95,8 +97,6 @@ public class PlayerProgress : UdonSharpBehaviour
 
     private int bagPunches;          // bag hits not yet paid out
     private int bagFlushToken;       // invalidates older delayed flushes
-    private PlayerLevelTag levelTag;
-    private int tagRetries;
 
     // ---- reporting ----
 
@@ -294,35 +294,11 @@ public class PlayerProgress : UdonSharpBehaviour
             else message += "  " + title.ToUpper();
             notification.Notify(message, levelUpClip);
         }
-        PublishLevel();
-    }
-
-    // Pushes the current level to the local player's PlayerLevelTag, which syncs it to everyone.
-    public void PublishLevel()
-    {
-        if (!restored) return;
-        if (levelTag == null) levelTag = FindLevelTag();
-        if (levelTag == null)
+        if (levelUpBurst != null && Utilities.IsValid(Networking.LocalPlayer))
         {
-            // the PlayerObjects may not be spawned yet; give them a little while
-            if (tagRetries++ < 10) SendCustomEventDelayedSeconds(nameof(PublishLevel), 2f);
-            return;
+            levelUpBurst.transform.position = Networking.LocalPlayer.GetPosition();
+            levelUpBurst.Play();
         }
-        levelTag.SetLevel(GetLevel());
-    }
-
-    private PlayerLevelTag FindLevelTag()
-    {
-        VRCPlayerApi local = Networking.LocalPlayer;
-        if (!Utilities.IsValid(local)) return null;
-        GameObject[] objects = Networking.GetPlayerObjects(local);
-        for (int i = 0; i < objects.Length; i++)
-        {
-            if (!Utilities.IsValid(objects[i])) continue;
-            PlayerLevelTag found = objects[i].GetComponentInChildren<PlayerLevelTag>();
-            if (Utilities.IsValid(found)) return found;
-        }
-        return null;
     }
 
     // ---- queued writers ----
@@ -418,8 +394,6 @@ public class PlayerProgress : UdonSharpBehaviour
             GrantXp(activity, pendingXp[activity].Int);
         }
         pendingXp.Clear();
-
-        PublishLevel();
     }
 
     // Bring older layouts up to VERSION; add a step per bump.

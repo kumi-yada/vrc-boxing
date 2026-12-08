@@ -15,8 +15,8 @@ using VRC.Udon;
 using static HoloUi;
 
 // Builds the home gym prefabs:
-//  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD, the
-//    exercise menu and the level tag (LevelSystemInstaller). ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
+//  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD and the
+//    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
 //  - WorkoutArea.prefab: trigger volume marking a workout spot (the menu itself opens anywhere).
 //  - ExerciseHud.prefab: head-locked, always-on-top holo gauge showing head height against the thresholds.
 //  - ExerciseMenu.prefab: the holographic menu opened in front of the player, pressed by either fingertip or the UI pointer.
@@ -96,7 +96,6 @@ public static class HomeGymBuilder
             created = true;
         }
         if (created) AssetDatabase.Refresh();
-        LevelSystemInstaller.EnsureProgramAssets();
     }
 
     // Prefabs copied from the home-gym project reference compiled programs that were never
@@ -160,8 +159,6 @@ public static class HomeGymBuilder
             GameObject scoresGo = new GameObject("ExerciseScores");
             scoresGo.transform.SetParent(root.transform, false);
             UdonSharpUndo.AddComponent<ExerciseScores>(scoresGo);
-
-            LevelSystemInstaller.AddLevelTag(root.transform);
 
             GameObject trackerGo = new GameObject("ExerciseTracker");
             trackerGo.transform.SetParent(root.transform, false);

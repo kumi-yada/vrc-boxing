@@ -1,7 +1,6 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
-using TMPro;
 using UdonSharp;
 using UdonSharp.Compiler;
 using UdonSharpEditor;
@@ -10,11 +9,9 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Installs the XP/level feedback. Rerunnable: existing objects are reconfigured, not duplicated.
-//  - HomeGymPlayerObjects.prefab gets a LevelTag child (PlayerLevelTag): the synced level label above each
-//    player's head plus the level-up burst. HomeGymBuilder adds it too when it rebuilds that prefab.
-//  - The scene's PlayerProgress object (created at the scene root if missing) gets a LevelUpNotification child,
-//    an instance of the shared Notification popup, and the level-up sound.
+// Installs the level-up feedback on the scene's PlayerProgress object (created at the scene root if missing):
+// a LevelUpNotification child (an instance of the shared Notification popup), the level-up sound, and a
+// LevelUpBurst particle child. Rerunnable: existing objects are reconfigured, not duplicated.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -22,11 +19,10 @@ using UnityEngine.Rendering;
 public static class LevelSystemInstaller
 {
     private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
-    private const string PlayerObjectsPath = "Assets/HomeGym/HomeGymPlayerObjects.prefab";
     private const string NotificationPrefabPath = "Assets/Shared/Notification/Notification.prefab";
     private const string LevelUpClipPath = "Assets/Sounds/試合開始のゴング.mp3";
     private const string MaterialDir = "Assets/Materials/LevelUp";
-    private const string TagName = "LevelTag";
+    private const string BurstName = "LevelUpBurst";
     private const string NotificationName = "LevelUpNotification";
 
     private static readonly Color Gold = new Color(1f, 0.85f, 0.3f, 1f);
@@ -34,7 +30,6 @@ public static class LevelSystemInstaller
     private static readonly (Type type, string path)[] Programs =
     {
         (typeof(PlayerProgress), "Assets/Scripts/PlayerProgress.cs"),
-        (typeof(PlayerLevelTag), "Assets/Scripts/PlayerLevelTag.cs"),
         (typeof(Notification), "Assets/Shared/Notification/Notification.cs"),
     };
 
@@ -64,7 +59,7 @@ public static class LevelSystemInstaller
         }
     }
 
-    public static void EnsureProgramAssets()
+    private static void EnsureProgramAssets()
     {
         bool created = false;
         foreach (var (type, path) in Programs)
@@ -82,72 +77,14 @@ public static class LevelSystemInstaller
 
     public static void Install()
     {
-        GameObject root = PrefabUtility.LoadPrefabContents(PlayerObjectsPath);
-        try
-        {
-            AddLevelTag(root.transform);
-            PrefabUtility.SaveAsPrefabAsset(root, PlayerObjectsPath);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(root);
-        }
         WireScene();
         AssetDatabase.SaveAssets();
     }
 
-    // ── Level tag (on the VRCPlayerObject) ──────────────────────────
-
-    public static PlayerLevelTag AddLevelTag(Transform playerObjects)
-    {
-        Transform tagT = Child(playerObjects, TagName);
-        PlayerLevelTag tag = tagT.GetComponent<PlayerLevelTag>();
-        if (tag == null) tag = UdonSharpUndo.AddComponent<PlayerLevelTag>(tagT.gameObject);
-
-        // the label: a world-space TextMeshPro, scaled down so font size 1 is ~1 cm
-        Transform displayT = Child(tagT, "Display");
-        displayT.localScale = Vector3.one * 0.1f;
-        TextMeshPro text = displayT.GetComponent<TextMeshPro>();
-        if (text == null) text = displayT.gameObject.AddComponent<TextMeshPro>();
-        text.font = HoloUi.LoadKit().Font;
-        text.fontSize = 2.4f;
-        text.fontStyle = FontStyles.Bold;
-        text.alignment = TextAlignmentOptions.Center;
-        text.enableWordWrapping = false;
-        text.color = Gold;
-        text.rectTransform.sizeDelta = new Vector2(20f, 6f);
-        text.text = "LV 1\n<size=60%>ROOKIE</size>";
-        MeshRenderer textRenderer = text.GetComponent<MeshRenderer>();
-        textRenderer.shadowCastingMode = ShadowCastingMode.Off;
-        textRenderer.receiveShadows = false;
-        displayT.gameObject.SetActive(false);
-
-        ParticleSystem burst = Burst(tagT);
-        AudioSource audio = burst.GetComponent<AudioSource>();
-        if (audio == null) audio = burst.gameObject.AddComponent<AudioSource>();
-        audio.playOnAwake = false;
-        audio.loop = false;
-        audio.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(LevelUpClipPath);
-        audio.volume = 0.6f;
-        audio.spatialBlend = 1f;
-        audio.dopplerLevel = 0f;
-        audio.minDistance = 2f;
-        audio.maxDistance = 25f;
-        audio.rolloffMode = AudioRolloffMode.Logarithmic;
-        if (audio.clip == null) throw new Exception("Missing level-up clip " + LevelUpClipPath);
-
-        tag.display = displayT.gameObject;
-        tag.label = text;
-        tag.burst = burst;
-        tag.burstAudio = audio;
-        UdonSharpEditorUtility.CopyProxyToUdon(tag);
-        return tag;
-    }
-
-    // A gold fountain of sparks and a rising ring of light around the player.
+    // A gold fountain of sparks at the player's feet.
     private static ParticleSystem Burst(Transform parent)
     {
-        Transform t = Child(parent, "Burst");
+        Transform t = Child(parent, BurstName);
         ParticleSystem ps = t.GetComponent<ParticleSystem>();
         if (ps == null) ps = t.gameObject.AddComponent<ParticleSystem>();
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -218,7 +155,7 @@ public static class LevelSystemInstaller
         return mat;
     }
 
-    // ── Scene: popup + sound on the PlayerProgress object ───────────
+    // ── Scene: popup, sound and burst on the PlayerProgress object ──
 
     private static void WireScene()
     {
@@ -250,6 +187,8 @@ public static class LevelSystemInstaller
 
         progress.notification = notification;
         progress.levelUpClip = AssetDatabase.LoadAssetAtPath<AudioClip>(LevelUpClipPath);
+        if (progress.levelUpClip == null) throw new Exception("Missing level-up clip " + LevelUpClipPath);
+        progress.levelUpBurst = Burst(progressGo.transform);
         UdonSharpEditorUtility.CopyProxyToUdon(progress);
 
         EditorSceneManager.MarkSceneDirty(scene);
