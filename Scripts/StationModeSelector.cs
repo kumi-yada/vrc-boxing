@@ -135,11 +135,6 @@ public class StationModeSelector : UdonSharpBehaviour
         if (punchSound == null) return;
         punchSound.Play(pad.transform.position, Mathf.InverseLerp(softSpeed, hardSpeed, pad.LastPunchSpeed));
     }
-        if (audioPool == null) return;
-        float power = Mathf.InverseLerp(softSpeed, hardSpeed, pad.LastPunchSpeed);
-        float pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
-        audioPool.PlayLocalShaped(punchClip, pad.transform.position, Mathf.Lerp(minVolume, maxVolume, power), pitch);
-    }
 
     private void Activate(int mode)
     {
