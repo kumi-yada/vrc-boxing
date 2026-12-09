@@ -76,7 +76,6 @@ public class DailyQuests : UdonSharpBehaviour
 
     [Header("Feedback (local)")]
     public AudioClip questCompleteClip;
-    public AudioClip allDoneClip;
     [Tooltip("Seconds between checks for the UTC day rolling over while the world is open.")]
     public float dayCheckSeconds = 15f;
 
@@ -380,7 +379,7 @@ public class DailyQuests : UdonSharpBehaviour
 
         int bonus = StreakBonus(streak);
         string message = "ALL DAILY QUESTS DONE!\nSTREAK " + streak + (streak == 1 ? " DAY" : " DAYS") + "  +" + bonus + " XP";
-        Announce(message, allDoneClip);
+        Announce(message, null);
         if (progress != null) progress.AddXp(bonus);
     }
 
