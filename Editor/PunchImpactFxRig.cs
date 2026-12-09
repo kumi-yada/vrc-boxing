@@ -14,7 +14,7 @@ public static class PunchImpactFxRig
 {
     private const string MaterialDir = "Assets/Materials/PunchBagFx";
     private const string StreakPath = MaterialDir + "/Streak.png";
-    private const string SmallPunchPath = "Assets/Sounds/小パンチ.mp3";
+    private const string PunchPath = "Assets/Sounds/punch.mp3";
     private static readonly string[] Retired = { "Dust", "Sparks", "Ring" };
 
     // withSound adds the speed-scaled hit sound; the punch bags leave it off because PunchBagFx plays theirs
@@ -49,7 +49,7 @@ public static class PunchImpactFxRig
             audio.maxDistance = 15f;
             audio.rolloffMode = AudioRolloffMode.Logarithmic;
             fx.source = audio;
-            fx.hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SmallPunchPath);
+            fx.hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>(PunchPath);
         }
         UdonSharpEditorUtility.CopyProxyToUdon(fx);
         return fx;

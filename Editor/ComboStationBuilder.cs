@@ -128,7 +128,7 @@ public static class ComboStationBuilder
 
     private static void WireCues(ComboCuePlayer cues, AudioSource audio)
     {
-        AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/小パンチ.mp3");
+        AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/punch.mp3");
         AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         cues.source = audio;
         cues.clips = new AudioClip[ComboCuePlayer.CUE_COUNT];

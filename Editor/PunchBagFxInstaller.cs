@@ -99,7 +99,7 @@ public static class PunchBagFxInstaller
             fx.fxRoot = fxT;
             fx.source = audio;
             // one clip for every power level; PunchBagFx varies its pitch and volume with the punch speed
-            AudioClip punch = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/小パンチ.mp3");
+            AudioClip punch = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/punch.mp3");
             fx.impactClips = new[] { punch, punch, punch };
             if (punch == null) throw new Exception("Missing bag impact clip in " + SoundDir);
             UdonSharpEditorUtility.CopyProxyToUdon(fx);

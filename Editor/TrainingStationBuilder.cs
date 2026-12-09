@@ -160,7 +160,7 @@ public static class TrainingStationBuilder
             Transform hitFx = root.transform.Find("DummyHitFx");
             if (hitFx == null) throw new Exception("DummyHitFx must exist before the mode selector is wired");
             selector.audioSource = hitFx.GetComponent<AudioSource>();
-            selector.punchClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/小パンチ.mp3");
+            selector.punchClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/punch.mp3");
 
             selector.menu = menu;
             selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();
