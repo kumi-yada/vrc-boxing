@@ -16,7 +16,7 @@ using static HoloUi;
 
 // Builds the home gym prefabs:
 //  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD and the
-//    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
+//    exercise menu. ExcerciseUI locates these via Networking.GetPlayerObjects.
 //  - ExerciseHud.prefab: head-locked, always-on-top holo gauge showing head height against the thresholds.
 //  - ExerciseMenu.prefab: the holographic menu opened in front of the player, pressed by either fingertip or the UI pointer.
 //  - MenuButton.prefab: the pad button every button on the exercise menu is an instance of.
@@ -96,7 +96,7 @@ public static class HomeGymBuilder
         Type[] types =
         {
             typeof(ExcerciseTracker), typeof(ExcerciseUI), typeof(ExerciseScores), typeof(MenuPad),
-            typeof(HudFollower), typeof(WorkoutArea), typeof(ExerciseHud),
+            typeof(HudFollower), typeof(ExerciseHud),
         };
         bool created = false;
         foreach (Type t in types)

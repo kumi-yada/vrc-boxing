@@ -441,17 +441,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         return 1f + c3 * t * t * t + c1 * t * t;
     }
 
-    // ── Workout Area (called by WorkoutArea triggers) ────────────────
-    // The menu opens anywhere now; these stay so existing WorkoutArea volumes keep compiling and working.
-
-    public void EnterWorkoutArea()
-    {
-    }
-
-    public void ExitWorkoutArea()
-    {
-    }
-
     // ── Menu stick hold (hold right stick down) ─────────────────────────
 
     public override void InputLookVertical(float value, UdonInputEventArgs args)
