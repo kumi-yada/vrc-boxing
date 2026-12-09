@@ -60,6 +60,12 @@ public class AudioPool : UdonSharpBehaviour
         PlayOnPool(clip, position, volume, pitch);
     }
 
+    // Plays on this client only, addressed by index into Clips, with its own volume and pitch.
+    public void PlayLocalIndexShaped(int clipIndex, Vector3 position, float volume, float pitch)
+    {
+        PlayOnPool(GetClip(clipIndex), position, volume, pitch);
+    }
+
     // Plays on this client only, addressed by index into Clips.
     public void PlayLocalIndex(int clipIndex, Vector3 position)
     {

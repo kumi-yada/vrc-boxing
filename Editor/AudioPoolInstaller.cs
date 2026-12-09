@@ -15,12 +15,15 @@ public static class AudioPoolInstaller
 {
     private const string ScenePath = "Assets/VRCDefaultWorldScene.unity";
     private const string ScriptPath = "Assets/Scripts/AudioPool.cs";
+    private const string PunchSoundScriptPath = "Assets/Scripts/PunchSound.cs";
+    private const string PunchClipPath = "Assets/Sounds/punch.mp3";
     private const int SourceCount = 8;
 
     [MenuItem("Tools/Audio/Install Audio Pool")]
     public static void Install()
     {
-        EnsureProgramAsset();
+        EnsureProgramAsset(typeof(AudioPool), ScriptPath);
+        EnsureProgramAsset(typeof(PunchSound), PunchSoundScriptPath);
         // a program asset made just now has no compiled program yet, and adding its component would fail
         UdonSharpCompilerV1.CompileSync();
 
@@ -31,7 +34,20 @@ public static class AudioPoolInstaller
         }
 
         GameObject root = new GameObject(AudioPool.ObjectName);
-        UdonSharpUndo.AddComponent<AudioPool>(root);
+        AudioPool pool = UdonSharpUndo.AddComponent<AudioPool>(root);
+        // slot 0 is the punch hit sound, the only place its clip is assigned
+        AudioClip punch = AssetDatabase.LoadAssetAtPath<AudioClip>(PunchClipPath);
+        if (punch == null) throw new Exception("Missing " + PunchClipPath);
+        var poolSo = new SerializedObject(pool);
+        SerializedProperty clips = poolSo.FindProperty("clips");
+        clips.arraySize = 1;
+        clips.GetArrayElementAtIndex(0).objectReferenceValue = punch;
+        poolSo.ApplyModifiedProperties();
+        UdonSharpEditorUtility.CopyProxyToUdon(pool);
+        PunchSound punchSound = UdonSharpUndo.AddComponent<PunchSound>(root);
+        punchSound.pool = pool;
+        punchSound.clipIndex = 0;
+        UdonSharpEditorUtility.CopyProxyToUdon(punchSound);
         for (int i = 0; i < SourceCount; i++)
         {
             GameObject child = new GameObject("Source" + i);
@@ -49,14 +65,14 @@ public static class AudioPoolInstaller
         EditorSceneManager.SaveScene(scene);
     }
 
-    private static void EnsureProgramAsset()
+    private static void EnsureProgramAsset(Type type, string scriptPath)
     {
-        if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(typeof(AudioPool)) != null) return;
-        MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(ScriptPath);
-        if (script == null) throw new Exception("Missing script " + ScriptPath);
+        if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(type) != null) return;
+        MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath);
+        if (script == null) throw new Exception("Missing script " + scriptPath);
         UdonSharpProgramAsset asset = ScriptableObject.CreateInstance<UdonSharpProgramAsset>();
         asset.sourceCsScript = script;
-        AssetDatabase.CreateAsset(asset, Path.ChangeExtension(ScriptPath, ".asset"));
+        AssetDatabase.CreateAsset(asset, Path.ChangeExtension(scriptPath, ".asset"));
         AssetDatabase.Refresh();
     }
 }

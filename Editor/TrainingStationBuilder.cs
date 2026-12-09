@@ -156,7 +156,6 @@ public static class TrainingStationBuilder
             startPad.transform.SetParent(pads.transform, false);
             menu.transform.SetParent(pads.transform, false);
             Power(root, area, pads, managers, startPad, selector.modeButtons);
-            selector.punchClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/punch.mp3");
 
             selector.menu = menu;
             selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();

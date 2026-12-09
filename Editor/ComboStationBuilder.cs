@@ -122,12 +122,10 @@ public static class ComboStationBuilder
 
     private static void WireCues(ComboCuePlayer cues)
     {
-        AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/punch.mp3");
         AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         cues.clips = new AudioClip[ComboCuePlayer.CUE_COUNT];
         cues.pitches = new float[ComboCuePlayer.CUE_COUNT];
         cues.volumes = new float[ComboCuePlayer.CUE_COUNT];
-        SetCue(cues, ComboCuePlayer.CUE_CALIBRATE_RETRY, hit, 0.7f, 0.5f);
         // only miss and combo-landed make a sound here. The start/end gongs and the calibration loop belong to StationPlayArea,
         // and the hit sound comes from the punch itself, so the other cues keep just their event hook
         SetCue(cues, ComboCuePlayer.CUE_MISS, AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/ビープ音3.mp3"), 1f, 0.7f);

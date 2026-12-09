@@ -17,13 +17,7 @@ public class PunchBagFx : UdonSharpBehaviour
     public float hardSpeed = 7f;
 
     [Header("SFX")]
-    private AudioPool audioPool;
-    public AudioClip[] impactClips;   // ordered light -> heavy
-    public float minVolume = 0.3f;
-    public float maxVolume = 1f;
-    public float softPitch = 1.12f;
-    public float hardPitch = 0.92f;
-    public float pitchJitter = 0.04f;
+    private PunchSound punchSound;
 
     [Header("Holo shell")]
     public Renderer bagRenderer;      // drawn with HomeGym/HoloBag, which ripples out from the hit
@@ -71,18 +65,12 @@ public class PunchBagFx : UdonSharpBehaviour
 
     private void PlaySound(float power)
     {
-        if (impactClips == null || impactClips.Length == 0) return;
-        if (audioPool == null)
+        if (punchSound == null)
         {
-            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
-            if (poolObject != null) audioPool = poolObject.GetComponent<AudioPool>();
+            GameObject poolObject = GameObject.Find(PunchSound.ObjectName);
+            if (poolObject != null) punchSound = poolObject.GetComponent<PunchSound>();
         }
-        if (audioPool == null) return;
-        int last = impactClips.Length - 1;
-        int idx = Mathf.Clamp(Mathf.RoundToInt(power * last + Random.Range(-0.3f, 0.3f)), 0, last);
-        AudioClip clip = impactClips[idx];
-        if (clip == null) return;
-        float pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
-        audioPool.PlayLocalShaped(clip, fxRoot.position, Mathf.Lerp(minVolume, maxVolume, power), pitch);
+        if (punchSound == null) return;
+        punchSound.Play(fxRoot.position, power);
     }
 }
