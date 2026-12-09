@@ -17,7 +17,6 @@ using static HoloUi;
 // Builds the home gym prefabs:
 //  - HomeGymPlayerObjects.prefab: VRCPlayerObject holding the tracker, scores, exercise HUD and the
 //    exercise menu. ExcerciseUI/WorkoutArea locate these via Networking.GetPlayerObjects.
-//  - WorkoutArea.prefab: trigger volume marking a workout spot (the menu itself opens anywhere).
 //  - ExerciseHud.prefab: head-locked, always-on-top holo gauge showing head height against the thresholds.
 //  - ExerciseMenu.prefab: the holographic menu opened in front of the player, pressed by either fingertip or the UI pointer.
 //  - MenuButton.prefab: the pad button every button on the exercise menu is an instance of.
@@ -31,12 +30,9 @@ public static class HomeGymBuilder
     private const string PrefabPath = Root + "/HomeGymPlayerObjects.prefab";
     private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
     private const string ButtonPrefabPath = Root + "/MenuButton.prefab";
-    private const string WorkoutAreaPrefabPath = Root + "/WorkoutArea.prefab";
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
     private const string RepSoundPath = "Assets/Sounds/pickupCoin.wav";
     private const string ClickSoundPath = "Assets/Sounds/決定ボタンを押す6.mp3";
-
-    private static readonly Vector3 StandaloneAreaSize = new Vector3(4f, 3f, 4f);
 
     [MenuItem("Tools/Home Gym/Build Prefabs")]
     public static void BuildMenu()
@@ -70,7 +66,6 @@ public static class HomeGymBuilder
     {
         HoloKit kit = LoadKit();
         HoloKit overlayKit = OverlayKit(kit);
-        BuildWorkoutAreaPrefab();
         // the Quests tab is made of the quest prefabs the quest wall panel uses too
         QuestUiPrefabs.Build(kit);
         BuildMenuPrefab(kit);
@@ -141,29 +136,6 @@ public static class HomeGymBuilder
             if (changed) PrefabUtility.SaveAsPrefabAsset(contents, path);
             PrefabUtility.UnloadPrefabContents(contents);
         }
-    }
-
-    private static void BuildWorkoutAreaPrefab()
-    {
-        GameObject area = new GameObject("WorkoutArea");
-        try
-        {
-            AddWorkoutArea(area, StandaloneAreaSize);
-            PrefabUtility.SaveAsPrefabAsset(area, WorkoutAreaPrefabPath);
-        }
-        finally
-        {
-            UnityEngine.Object.DestroyImmediate(area);
-        }
-    }
-
-    private static void AddWorkoutArea(GameObject go, Vector3 size)
-    {
-        BoxCollider box = go.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.size = size;
-        box.center = new Vector3(0f, size.y * 0.5f, 0f);
-        UdonSharpUndo.AddComponent<WorkoutArea>(go);
     }
 
     private static void BuildPlayerObjects(HoloKit overlayKit)
