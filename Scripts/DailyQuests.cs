@@ -378,8 +378,6 @@ public class DailyQuests : UdonSharpBehaviour
         PlayerData.SetInt(KEY_STREAK_DAY, dayKey);
 
         int bonus = StreakBonus(streak);
-        string message = "ALL DAILY QUESTS DONE!\nSTREAK " + streak + (streak == 1 ? " DAY" : " DAYS") + "  +" + bonus + " XP";
-        Announce(message, null);
         if (progress != null) progress.AddXp(bonus);
     }
 
