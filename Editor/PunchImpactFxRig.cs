@@ -7,22 +7,19 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Builds the punch impact VFX rig (PunchImpactFx with a flash ring and a streak-line burst) under a parent, for
-// the punch bags (PunchBagFxInstaller) and the training station's dummy targets (TrainingStationBuilder).
-// Rerunnable: existing children are reconfigured, and the old dust/spark dot emitters are removed.
+// Builds the punch impact VFX rig (PunchImpactFx with a streak-line burst) under a parent, for the punch bags
+// (PunchBagFxInstaller) and the training station's dummy targets (TrainingStationBuilder).
+// Rerunnable: existing children are reconfigured, and retired emitters (old dust/spark dots, the flash ring) are removed.
 public static class PunchImpactFxRig
 {
     private const string MaterialDir = "Assets/Materials/PunchBagFx";
     private const string StreakPath = MaterialDir + "/Streak.png";
-    private const string RingTexturePath = "Assets/HomeGym/Materials/HoloRing.png";
     private const string SmallPunchPath = "Assets/Sounds/小パンチ.mp3";
-    private static readonly string[] Retired = { "Dust", "Sparks" };
+    private static readonly string[] Retired = { "Dust", "Sparks", "Ring" };
 
     // withSound adds the speed-scaled hit sound; the punch bags leave it off because PunchBagFx plays theirs
     public static PunchImpactFx Build(Transform fxT, PunchTarget[] targets, Renderer[] gates, bool withSound = false)
     {
-        Material ringMat = ParticleMaterial("ImpactRing",
-            AssetDatabase.LoadAssetAtPath<Texture2D>(RingTexturePath), new Color(0.35f, 0.9f, 1f, 0.5f));
         Material streakMat = ParticleMaterial("ImpactStreak", StreakTexture(), new Color(0.45f, 0.92f, 1f, 0.5f));
 
         foreach (string name in Retired)
@@ -31,8 +28,6 @@ public static class PunchImpactFxRig
             if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
         }
 
-        ParticleSystem ring = ChildParticles(fxT, "Ring");
-        SetupRing(ring, ringMat);
         ParticleSystem streaks = ChildParticles(fxT, "Streaks");
         SetupStreaks(streaks, streakMat);
 
@@ -41,7 +36,6 @@ public static class PunchImpactFxRig
         fx.targets = targets;
         fx.gates = gates;
         fx.fxRoot = fxT;
-        fx.ring = ring;
         fx.streaks = streaks;
         if (withSound)
         {
@@ -166,34 +160,6 @@ public static class PunchImpactFxRig
             new[] { new GradientColorKey(c, 0f), new GradientColorKey(c, 1f) },
             new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, holdUntil), new GradientAlphaKey(0f, 1f) });
         return g;
-    }
-
-    private static void SetupRing(ParticleSystem ps, Material mat)
-    {
-        ParticleSystem.MainModule main = ps.main;
-        main.startLifetime = 0.2f;
-        main.startSpeed = 0f;
-        main.startSize = 0.3f;
-        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.startColor = new Color(0.8f, 0.97f, 1f, 0.9f);
-        main.gravityModifier = 0f;
-        main.maxParticles = 16;
-
-        ParticleSystem.ShapeModule shape = ps.shape;
-        shape.enabled = false;
-
-        ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
-        size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-            new Keyframe(0f, 0.25f, 0f, 3f), new Keyframe(1f, 1f, 0f, 0f)));
-
-        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
-        col.enabled = true;
-        col.color = Fade(Color.white, 0.15f);
-
-        ParticleSystemRenderer r = ps.GetComponent<ParticleSystemRenderer>();
-        r.renderMode = ParticleSystemRenderMode.Billboard;
-        r.sharedMaterial = mat;
     }
 
     // Speed lines: fast, short-lived stretched billboards fanning out of the contact point back toward the

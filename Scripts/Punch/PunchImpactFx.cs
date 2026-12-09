@@ -1,8 +1,8 @@
 using UdonSharp;
 using UnityEngine;
 
-// Impact VFX for punch targets: a flash ring and a burst of streak lines flying off the contact point, both scaled
-// by how fast the punch landed. One instance can serve several targets (a station's dummy hit spots); it polls each
+// Impact VFX for punch targets: a burst of streak lines flying off the contact point, scaled by how fast the punch
+// landed. One instance can serve several targets (a station's dummy hit spots); it polls each
 // target's HitCount so it never takes the hit hook from the script that owns it. A target whose gate renderer is
 // hidden (the station dummy while the pads stand in for it) plays nothing. Look only, fully local.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
@@ -24,11 +24,6 @@ public class PunchImpactFx : UdonSharpBehaviour
     public float softPitch = 1.12f;
     public float hardPitch = 0.92f;
     public float pitchJitter = 0.04f;
-
-    [Header("Ring")]
-    public ParticleSystem ring;
-    public float minRingSize = 0.12f;
-    public float maxRingSize = 0.55f;
 
     [Header("Streaks")]
     public ParticleSystem streaks;
@@ -78,13 +73,6 @@ public class PunchImpactFx : UdonSharpBehaviour
 
         PlaySound(power);
 
-        if (ring != null)
-        {
-            ParticleSystem.MainModule main = ring.main;
-            main.startSizeMultiplier = Mathf.Lerp(minRingSize, maxRingSize, power);
-            main.startLifetimeMultiplier = Mathf.Lerp(0.14f, 0.3f, power);
-            ring.Emit(1);
-        }
         if (streaks != null)
         {
             ParticleSystem.MainModule main = streaks.main;
