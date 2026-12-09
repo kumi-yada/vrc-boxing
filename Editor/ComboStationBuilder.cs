@@ -23,13 +23,7 @@ public static class ComboStationBuilder
         root.transform.SetParent(station, false);
         ComboStationManager manager = UdonSharpUndo.AddComponent<ComboStationManager>(root);
         ComboCuePlayer cues = UdonSharpUndo.AddComponent<ComboCuePlayer>(root);
-        AudioSource audio = root.AddComponent<AudioSource>();
-        audio.playOnAwake = false;
-        audio.spatialBlend = 1f;
-        audio.minDistance = 1.5f;
-        audio.maxDistance = 10f;
-        audio.rolloffMode = AudioRolloffMode.Linear;
-        WireCues(cues, audio);
+        WireCues(cues);
 
         // the coach faces -z, toward the player standing on the mat at the origin
         DummyModel.StationPlacement(out float scale, out Quaternion yaw, out Vector3 rootPos);
@@ -126,11 +120,10 @@ public static class ComboStationBuilder
         return target;
     }
 
-    private static void WireCues(ComboCuePlayer cues, AudioSource audio)
+    private static void WireCues(ComboCuePlayer cues)
     {
         AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/punch.mp3");
         AudioClip startGong = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
-        cues.source = audio;
         cues.clips = new AudioClip[ComboCuePlayer.CUE_COUNT];
         cues.pitches = new float[ComboCuePlayer.CUE_COUNT];
         cues.volumes = new float[ComboCuePlayer.CUE_COUNT];

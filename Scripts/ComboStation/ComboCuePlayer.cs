@@ -24,7 +24,7 @@ public class ComboCuePlayer : UdonSharpBehaviour
     public const int CUE_VR_ONLY = 12;
     public const int CUE_COUNT = 13;
 
-    public AudioSource source;
+    private AudioPool audioPool;
 
     [Header("Per-cue clips (index = cue id, see CueName)")]
     public AudioClip[] clips = new AudioClip[CUE_COUNT];
@@ -40,10 +40,14 @@ public class ComboCuePlayer : UdonSharpBehaviour
     {
         if (cue < 0 || cue >= CUE_COUNT) return;
         LastCue = cue;
-        if (source != null && clips != null && cue < clips.Length && clips[cue] != null)
+        if (clips != null && cue < clips.Length && clips[cue] != null)
         {
-            source.pitch = PitchFor(cue);
-            source.PlayOneShot(clips[cue], VolumeFor(cue));
+            if (audioPool == null)
+            {
+                GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+                if (poolObject != null) audioPool = poolObject.GetComponent<AudioPool>();
+            }
+            if (audioPool != null) audioPool.PlayLocalShaped(clips[cue], transform.position, VolumeFor(cue), PitchFor(cue));
         }
         if (cueReceiver != null && !string.IsNullOrEmpty(cueEventPrefix))
             cueReceiver.SendCustomEvent(cueEventPrefix + CueName(cue));

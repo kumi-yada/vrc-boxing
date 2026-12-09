@@ -46,10 +46,9 @@ public class StationModeSelector : UdonSharpBehaviour
     public float pipChaseSpeed = 1.6f;
 
     [Header("Sound")]
-    [Tooltip("Dedicated to the punch sound, since the pitch is set on every play")]
-    public AudioSource audioSource;
     [Tooltip("Played when START or a mode pad takes a punch; faster punches play louder and lower")]
     public AudioClip punchClip;
+    private AudioPool audioPool;
     public float softSpeed = 1.5f;
     public float hardSpeed = 7f;
     public float minVolume = 0.3f;
@@ -134,10 +133,16 @@ public class StationModeSelector : UdonSharpBehaviour
 
     private void PlayPunch(PunchTarget pad)
     {
-        if (audioSource == null || punchClip == null || pad == null) return;
+        if (punchClip == null || pad == null) return;
+        if (audioPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) audioPool = poolObject.GetComponent<AudioPool>();
+        }
+        if (audioPool == null) return;
         float power = Mathf.InverseLerp(softSpeed, hardSpeed, pad.LastPunchSpeed);
-        audioSource.pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
-        audioSource.PlayOneShot(punchClip, Mathf.Lerp(minVolume, maxVolume, power));
+        float pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
+        audioPool.PlayLocalShaped(punchClip, pad.transform.position, Mathf.Lerp(minVolume, maxVolume, power), pitch);
     }
 
     private void Activate(int mode)

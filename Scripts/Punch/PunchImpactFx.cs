@@ -17,7 +17,7 @@ public class PunchImpactFx : UdonSharpBehaviour
     public float hardSpeed = 7f;
 
     [Header("SFX (optional: leave source empty where another script owns the hit sound, e.g. the punch bags)")]
-    public AudioSource source;
+    private AudioPool audioPool;
     public AudioClip hitClip;         // one clip; faster punches play louder and lower
     public float minVolume = 0.3f;
     public float maxVolume = 1f;
@@ -84,8 +84,14 @@ public class PunchImpactFx : UdonSharpBehaviour
 
     private void PlaySound(float power)
     {
-        if (source == null || hitClip == null) return;
-        source.pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
-        source.PlayOneShot(hitClip, Mathf.Lerp(minVolume, maxVolume, power));
+        if (hitClip == null) return;
+        if (audioPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) audioPool = poolObject.GetComponent<AudioPool>();
+        }
+        if (audioPool == null) return;
+        float pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
+        audioPool.PlayLocalShaped(hitClip, fxRoot.position, Mathf.Lerp(minVolume, maxVolume, power), pitch);
     }
 }

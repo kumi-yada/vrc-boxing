@@ -39,16 +39,6 @@ public static class PunchImpactFxRig
         fx.streaks = streaks;
         if (withSound)
         {
-            AudioSource audio = fxT.GetComponent<AudioSource>();
-            if (audio == null) audio = fxT.gameObject.AddComponent<AudioSource>();
-            audio.playOnAwake = false;
-            audio.loop = false;
-            audio.spatialBlend = 1f;
-            audio.dopplerLevel = 0f;
-            audio.minDistance = 1f;
-            audio.maxDistance = 15f;
-            audio.rolloffMode = AudioRolloffMode.Logarithmic;
-            fx.source = audio;
             fx.hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>(PunchPath);
         }
         UdonSharpEditorUtility.CopyProxyToUdon(fx);

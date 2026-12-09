@@ -17,7 +17,7 @@ public class PunchBagFx : UdonSharpBehaviour
     public float hardSpeed = 7f;
 
     [Header("SFX")]
-    public AudioSource source;
+    private AudioPool audioPool;
     public AudioClip[] impactClips;   // ordered light -> heavy
     public float minVolume = 0.3f;
     public float maxVolume = 1f;
@@ -71,12 +71,18 @@ public class PunchBagFx : UdonSharpBehaviour
 
     private void PlaySound(float power)
     {
-        if (source == null || impactClips == null || impactClips.Length == 0) return;
+        if (impactClips == null || impactClips.Length == 0) return;
+        if (audioPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) audioPool = poolObject.GetComponent<AudioPool>();
+        }
+        if (audioPool == null) return;
         int last = impactClips.Length - 1;
         int idx = Mathf.Clamp(Mathf.RoundToInt(power * last + Random.Range(-0.3f, 0.3f)), 0, last);
         AudioClip clip = impactClips[idx];
         if (clip == null) return;
-        source.pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
-        source.PlayOneShot(clip, Mathf.Lerp(minVolume, maxVolume, power));
+        float pitch = Mathf.Lerp(softPitch, hardPitch, power) + Random.Range(-pitchJitter, pitchJitter);
+        audioPool.PlayLocalShaped(clip, fxRoot.position, Mathf.Lerp(minVolume, maxVolume, power), pitch);
     }
 }

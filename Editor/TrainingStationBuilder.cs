@@ -156,10 +156,6 @@ public static class TrainingStationBuilder
             startPad.transform.SetParent(pads.transform, false);
             menu.transform.SetParent(pads.transform, false);
             Power(root, area, pads, managers, startPad, selector.modeButtons);
-            // the pads share the dummy hit sound's audio source (DummyHitFx is built before the prefab is saved)
-            Transform hitFx = root.transform.Find("DummyHitFx");
-            if (hitFx == null) throw new Exception("DummyHitFx must exist before the mode selector is wired");
-            selector.audioSource = hitFx.GetComponent<AudioSource>();
             selector.punchClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/punch.mp3");
 
             selector.menu = menu;

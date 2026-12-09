@@ -81,23 +81,12 @@ public static class PunchBagFxInstaller
             fxT.localPosition = new Vector3(0f, 1.2f, 0f);
             fxT.localRotation = Quaternion.identity;
 
-            AudioSource audio = fxT.GetComponent<AudioSource>();
-            if (audio == null) audio = fxT.gameObject.AddComponent<AudioSource>();
-            audio.playOnAwake = false;
-            audio.loop = false;
-            audio.spatialBlend = 1f;
-            audio.dopplerLevel = 0f;
-            audio.minDistance = 1f;
-            audio.maxDistance = 15f;
-            audio.rolloffMode = AudioRolloffMode.Logarithmic;
-
             PunchImpactFxRig.Build(fxT, new[] { target }, null);
 
             PunchBagFx fx = fxT.GetComponent<PunchBagFx>();
             if (fx == null) fx = UdonSharpUndo.AddComponent<PunchBagFx>(fxT.gameObject);
             fx.punchTarget = target;
             fx.fxRoot = fxT;
-            fx.source = audio;
             // one clip for every power level; PunchBagFx varies its pitch and volume with the punch speed
             AudioClip punch = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/punch.mp3");
             fx.impactClips = new[] { punch, punch, punch };
