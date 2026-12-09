@@ -18,7 +18,7 @@ using VRC.Udon.Common.Interfaces;
 // client resolves it against its own copy of that list. The position travels
 // with the network call so the sound is spatialised the same way everywhere.
 //
-// The scene holds one object named AudioPool (see AudioPoolInstaller). Callers
+// The scene holds one object named AudioPool. Callers
 // look it up at runtime with GameObject.Find(AudioPool.ObjectName), so prefabs need no scene reference.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class AudioPool : UdonSharpBehaviour
