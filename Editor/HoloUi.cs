@@ -125,7 +125,7 @@ public static class HoloUi
     // The canvas shared by the wall panels (QuestPanel, LevelPanel): a world canvas child of the HoloWallPanel `panel`
     // (the panel's quad and the canvas both show their front toward the panel's -z), counter-scaled against the panel's
     // non-uniform scale so canvas units stay square and `scale` metres each, and set just in front of the panel by
-    // `gap` metres. Replaces a previous child of the same name, then adds the bold title and the divider below it.
+    // `gap` metres. Replaces a previous child of the same name, then adds the bold title, the divider below it and the corner brackets.
     // Content is laid out from the bottom centre with +y up; the title takes the top 42 units.
     public static RectTransform NewWallBoard(HoloKit kit, Transform panel, string name, Vector2 size, float scale, float gap, string title)
     {
@@ -143,6 +143,7 @@ public static class HoloUi
         header.characterSpacing = 12f;
         header.text = title;
         AddDivider(kit, canvas, size.y - 42f, width);
+        AddCorners(kit, canvas);
         return canvas;
     }
 
@@ -188,23 +189,45 @@ public static class HoloUi
         grid.pixelsPerUnitMultiplier = 2f;
         AddSliced(Stretch(NewUi("Frame", area)), kit.Glow, kit.Frame, WithAlpha(Cyan, 0.7f), PanelSliceScale);
 
-        const float length = 16f, thickness = 1.2f, gap = 3f;
+        AddCorners(kit, area);
+    }
+
+    public const float CornerLength = 16f, CornerThickness = 1.2f, CornerGap = 3f;
+
+    // The four corner brackets of `area`, instances of the shared HoloCorner prefab (Corner0..3: bottom left, bottom
+    // right, top left, top right) set just outside the edges. Used by the panel chrome and the wall panel canvases.
+    public static void AddCorners(HoloKit kit, RectTransform area)
+    {
+        float[] angles = { 0f, 90f, 270f, 180f };
         for (int i = 0; i < 4; i++)
         {
             Vector2 corner = new Vector2(i % 2, i / 2);
-            Vector2 outward = new Vector2(corner.x * 2f - 1f, corner.y * 2f - 1f) * gap;
-            AddCornerBar(kit, area, "Corner" + i + "H", corner, outward, new Vector2(length, thickness));
-            AddCornerBar(kit, area, "Corner" + i + "V", corner, outward, new Vector2(thickness, length));
+            RectTransform bracket = InstantiateKitPrefab(kit, "HoloCorner", area, root => Place(root, 0f, 0f, CornerLength, CornerLength), BuildCorner);
+            bracket.name = "Corner" + i;
+            bracket.anchorMin = corner;
+            bracket.anchorMax = corner;
+            bracket.pivot = Vector2.zero;
+            bracket.anchoredPosition = new Vector2(corner.x * 2f - 1f, corner.y * 2f - 1f) * CornerGap;
+            bracket.localRotation = Quaternion.Euler(0f, 0f, angles[i]);
         }
     }
 
-    private static void AddCornerBar(HoloKit kit, RectTransform area, string name, Vector2 corner, Vector2 offset, Vector2 size)
+    // One bracket in its bottom left form, its two bars running right and up from the root's pivot (the root's
+    // bottom left); the instances turn it by multiples of 90° for the other corners.
+    private static void BuildCorner(HoloKit kit, RectTransform root)
     {
-        RectTransform bar = NewUi(name, area);
-        bar.anchorMin = corner;
-        bar.anchorMax = corner;
-        bar.pivot = corner;
-        bar.anchoredPosition = offset;
+        root.pivot = Vector2.zero;
+        AddCornerBar(kit, root, "H", new Vector2(CornerLength, CornerThickness));
+        AddCornerBar(kit, root, "V", new Vector2(CornerThickness, CornerLength));
+    }
+
+    private static void AddCornerBar(HoloKit kit, RectTransform root, string name, Vector2 size)
+    {
+        RectTransform bar = NewUi(name, root);
+        bar.anchorMin = Vector2.zero;
+        bar.anchorMax = Vector2.zero;
+        bar.pivot = Vector2.zero;
+        bar.anchoredPosition = Vector2.zero;
         bar.sizeDelta = size;
         AddImage(bar, kit.Glow, Cyan);
     }
