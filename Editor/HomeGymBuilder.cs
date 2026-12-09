@@ -80,7 +80,24 @@ public static class HomeGymBuilder
 
     private static void EnsureProgramAssets()
     {
-        DailyQuestsInstaller.EnsureProgramAssets();
+        // The quest programs live in Assets/Scripts rather than under Root.
+        (Type type, string path)[] questPrograms =
+        {
+            (typeof(DailyQuests), "Assets/Scripts/DailyQuests.cs"),
+            (typeof(QuestBoard), "Assets/Scripts/QuestBoard.cs"),
+            (typeof(QuestRowView), "Assets/Scripts/QuestRowView.cs"),
+            (typeof(QuestStreakView), "Assets/Scripts/QuestStreakView.cs"),
+        };
+        foreach (var (type, path) in questPrograms)
+        {
+            if (UdonSharpEditorUtility.GetUdonSharpProgramAsset(type) != null) continue;
+            MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
+            if (script == null) throw new Exception("Missing script " + path);
+            UdonSharpProgramAsset asset = ScriptableObject.CreateInstance<UdonSharpProgramAsset>();
+            asset.sourceCsScript = script;
+            AssetDatabase.CreateAsset(asset, Path.ChangeExtension(path, ".asset"));
+            AssetDatabase.Refresh();
+        }
         Type[] types =
         {
             typeof(ExcerciseTracker), typeof(ExcerciseUI), typeof(ExerciseScores), typeof(MenuPad),
