@@ -6,7 +6,7 @@ using VRC.SDKBase;
 // The daily quests on the quest wall panel: the date and time until the next UTC reset, today's three quests with the
 // local player's progress (QuestRow prefabs) and the quest streak (QuestStreak prefab). Everyone sees the same quests
 // (DailyQuests picks them from the UTC day), each with their own progress. Purely local; it re-reads DailyQuests every
-// refreshSeconds while the local player is within refreshDistance. Built and wired by DailyQuestsInstaller.
+// refreshSeconds while the local player is within refreshDistance. Wired by hand in the scene.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class QuestBoard : UdonSharpBehaviour
 {

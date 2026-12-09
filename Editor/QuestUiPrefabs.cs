@@ -8,7 +8,7 @@ using UnityEngine.UI;
 using static HoloUi;
 
 // The two pieces of daily quest UI shared by the hand menu's Quests tab (HomeGymBuilder) and the quest wall panel
-// (DailyQuestsInstaller), saved as prefabs so both show the quests the same way:
+// (placed by hand), saved as prefabs so both show the quests the same way:
 //  - QuestRow.prefab (QuestRowView): category, title, progress text and bar of one quest. Width-flexible: the labels
 //    and bar are anchored to the row's edges, so an instance sets its width with sizeDelta.
 //  - QuestStreak.prefab (QuestStreakView): "QUEST STREAK" caption, the streak in a ring, its unit and bonus.

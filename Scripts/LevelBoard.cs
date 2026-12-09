@@ -9,7 +9,7 @@ using VRC.Udon;
 // The level leaderboard on its wall panel: the players in the instance ranked by level, with title and XP. Reads each
 // player's Progress.Xp from their PlayerData (PlayerProgress owns the key; nothing extra is synced) and turns it into a
 // level and title with PlayerProgress.LevelForXp / TitleForLevel. A player is listed only once their data has loaded
-// (OnPlayerRestored). Refreshes on join, leave and OnPlayerDataUpdated; purely local. Built and wired by LevelBoardInstaller.
+// (OnPlayerRestored). Refreshes on join, leave and OnPlayerDataUpdated; purely local. Wired by hand in the scene.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class LevelBoard : UdonSharpBehaviour
 {

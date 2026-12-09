@@ -29,7 +29,7 @@ using VRC.SDKBase;
 // Reports made before OnPlayerRestored are kept in memory and merged into the saved progress on restore;
 // completion is only judged after that, so nothing is paid twice.
 //
-// Lives on a child of the PlayerProgress object, wired into PlayerProgress.quests (DailyQuestsInstaller); the quest
+// Lives on a child of the PlayerProgress object, wired into PlayerProgress.quests; the quest
 // board and the hand menu read it.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class DailyQuests : UdonSharpBehaviour
