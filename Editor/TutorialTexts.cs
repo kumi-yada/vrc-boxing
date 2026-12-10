@@ -1,7 +1,8 @@
 #if UNITY_EDITOR
-// The tutorial's pages and every string on the panel, as { key, English, Japanese }. TutorialInstaller writes them into
-// the Localization prefab; tables for other languages stay empty and fall back to English until they are translated.
-// Cue colours are rich text, the same as on the stations: cyan slip, orange duck, magenta lean back.
+// Every tutorial string, as { key, English, Japanese }: one card per place (TutorialGuide PLACE_*, keys from
+// TutorialGuide.TitleKey / BodyKey), the card's own labels and the hand menu hint. TutorialInstaller writes them into the
+// Localization prefab; tables for other languages stay empty and fall back to English until they are translated.
+// Cue colours are rich text, the same as on the stations: red left / blue right, cyan slip, orange duck, magenta lean back.
 public static class TutorialTexts
 {
     public const string CyanTag = "<color=#4DE6FF>";
@@ -11,93 +12,80 @@ public static class TutorialTexts
     public const string BlueTag = "<color=#4D8CFF>";
     public const string EndTag = "</color>";
 
-    // Page order matters. Audience: 0 = everyone, 1 = VR only, 2 = desktop only.
-    // VR: menu, flow, modes, training. Desktop: menu (desktop version), training.
-    public static readonly string[] PageIds = { "menu", "menudesktop", "flow", "modes", "training" };
-    public static readonly int[] PageAudience = { 1, 2, 1, 1, 0 };
+    public const string CardCaptionKey = "tutorial.panel.title";
+    public const string CloseKey = "tutorial.button.close";
+    public const string HintVrKey = "tutorial.hint.vr";
+    public const string HintVrSubKey = "tutorial.hint.vrsub";
+    public const string HintDesktopKey = "tutorial.hint.desktop";
 
-    public static string TitleKey(string page) { return "tutorial." + page + ".title"; }
-    public static string BodyKey(string page) { return "tutorial." + page + ".body"; }
+    private static string Title(int place) { return TutorialGuide.TitleKey(place); }
+    private static string Body(int place) { return TutorialGuide.BodyKey(place, true); }
 
     public static readonly string[][] Entries =
     {
-        // ── Panel chrome
-        new[] { "tutorial.panel.title", "TUTORIAL", "チュートリアル" },
-        new[] { "tutorial.button.back", "BACK", "戻る" },
-        new[] { "tutorial.button.next", "NEXT", "次へ" },
-        new[] { "tutorial.button.close", "CLOSE", "閉じる" },
+        // ── Card and hint
+        new[] { CardCaptionKey, "TUTORIAL", "チュートリアル" },
+        new[] { CloseKey, "CLOSE", "閉じる" },
+        new[] { HintVrKey, "OPEN MENU", "メニューを開く" },
+        new[] { HintVrSubKey, "hold the stick down", "スティックを下に長押し" },
+        new[] { HintDesktopKey, "PRESS B FOR MENU", "Bキーでメニュー" },
 
-        // ── Hand menu (VR)
-        new[] { TitleKey("menu"), "THE HAND MENU", "ハンドメニュー" },
-        new[] { BodyKey("menu"),
+        // ── Punching bags
+        new[] { Title(TutorialGuide.PLACE_BAGS), "PUNCHING BAGS", "サンドバッグ" },
+        new[] { Body(TutorialGuide.PLACE_BAGS),
+            "Punch freely on these bags to warm up or practice.\n\nEvery hit gives you a small amount of XP.",
+            "ウォームアップや練習に、自由にサンドバッグを打ちましょう。\n\nヒットするたびに少しだけXPがもらえます。" },
+
+        // ── Station modes
+        new[] { Title(TutorialGuide.PLACE_REACTION), "REACTION", "リアクション" },
+        new[] { Body(TutorialGuide.PLACE_REACTION),
+            "Hit the target as fast as possible once it shows up.",
+            "的が現れたら、できるだけ速く打ちましょう。" },
+
+        new[] { Title(TutorialGuide.PLACE_COMBO), "COMBO", "コンボ" },
+        new[] { Body(TutorialGuide.PLACE_COMBO),
+            "Hit the combos that show up.\n\n" + RedTag + "Red" + EndTag + " = left hand\n" + BlueTag + "Blue" + EndTag + " = right hand",
+            "表示されるコンボを打ちましょう。\n\n" + RedTag + "赤" + EndTag + "＝左手\n" + BlueTag + "青" + EndTag + "＝右手" },
+
+        new[] { Title(TutorialGuide.PLACE_DODGE), "DODGE", "ドッジ" },
+        new[] { Body(TutorialGuide.PLACE_DODGE),
+            "Dodge the attacks:\n\n" +
+            "• Jabs: " + CyanTag + "slip to the side" + EndTag + "\n" +
+            "• Hooks: " + OrangeTag + "duck" + EndTag + "\n" +
+            "• Uppercuts: " + MagentaTag + "lean back" + EndTag,
+            "攻撃をよけましょう：\n\n" +
+            "• ジャブ：" + CyanTag + "横によける" + EndTag + "\n" +
+            "• フック：" + OrangeTag + "しゃがむ" + EndTag + "\n" +
+            "• アッパー：" + MagentaTag + "のけぞる" + EndTag },
+
+        // ── Boxing ring
+        new[] { Title(TutorialGuide.PLACE_RING), "BOXING RING", "ボクシングリング" },
+        new[] { Body(TutorialGuide.PLACE_RING),
+            "Fight in a virtual environment against various enemies.",
+            "バーチャル空間で、さまざまな敵と戦いましょう。" },
+
+        // ── Hand menu
+        new[] { Title(TutorialGuide.PLACE_MENU), "HAND MENU", "ハンドメニュー" },
+        new[] { Body(TutorialGuide.PLACE_MENU),
             "<b>Open it anywhere:</b> hold the right stick down for half a second.\n" +
             "<b>Navigate:</b> push a button with either index finger.\n" +
             "<b>Close it:</b> hold the stick down again, or walk away.\n\n" +
-            "Replay this tutorial any time from Settings > Tutorial.",
+            "Train exercises, check your level and daily quests, change settings, and read these tutorials again here.",
             "<b>どこでも開けます：</b>右スティックを下に0.5秒間押し続けます。\n" +
             "<b>操作：</b>どちらかの人差し指でボタンを押します。\n" +
             "<b>閉じる：</b>もう一度スティックを下に押し続けるか、離れます。\n\n" +
-            "このチュートリアルは設定 > チュートリアルからいつでも見直せます。" },
-
-        // ── Hand menu and what desktop can do
-        new[] { TitleKey("menudesktop"), "ON DESKTOP", "デスクトップでは" },
-        new[] { BodyKey("menudesktop"),
-            "<b>The hand menu:</b> press B to open and close it, click buttons with the mouse. Replay this tutorial from Settings > Tutorial.\n\n" +
-            "<b>The training stations are VR only.</b> They track your hands and head, which a desktop avatar can't do.\n\n" +
-            "<b>You can still:</b>\n" +
-            "\u2022 check your level, XP and daily quests in the hand menu\n" +
-            "\u2022 read the leaderboards and quest boards on the walls\n" +
-            "\u2022 change settings and your language\n" +
-            "\u2022 explore the gym and watch other players train",
-            "<b>ハンドメニュー：</b>Bキーで開閉し、マウスでボタンをクリックします。このチュートリアルは設定 > チュートリアルから見直せます。\n\n" +
-            "<b>トレーニングステーションはVR専用です。</b>手と頭の動きを追跡するため、デスクトップのアバターでは使えません。\n\n" +
-            "<b>デスクトップでもできること：</b>\n" +
-            "\u2022 ハンドメニューでレベル、XP、デイリークエストを確認\n" +
-            "\u2022 壁のランキングやクエストボードを見る\n" +
-            "\u2022 設定や言語の変更\n" +
-            "\u2022 ジムを見て回り、他のプレイヤーのトレーニングを見る" },
-
-        // ── Station flow
-        new[] { TitleKey("flow"), "STATION FLOW", "ステーションの流れ" },
-        new[] { BodyKey("flow"),
-            "<b>1.</b> Step onto the square in front of the station.\n" +
-            "<b>2.</b> Punch the START pad.\n" +
-            "<b>3.</b> Pick a mode.\n" +
-            "<b>4.</b> Hold your guard still while it calibrates.\n" +
-            "<b>5.</b> Play. Step out of the square to pause; step back in and punch START to continue.\n\n" +
-            "When a run ends, punch START to go again.",
-            "<b>1.</b> ステーション前の四角いエリアに入ります。\n" +
-            "<b>2.</b> STARTパッドをパンチします。\n" +
-            "<b>3.</b> モードを選びます。\n" +
-            "<b>4.</b> キャリブレーション中はガードの構えで静止します。\n" +
-            "<b>5.</b> プレイ開始。エリアから出ると一時停止し、戻ってSTARTをパンチすると再開します。\n\n" +
-            "終了したら、STARTをパンチでもう一度。" },
-
-        // ── Modes
-        new[] { TitleKey("modes"), "THE THREE MODES", "3つのモード" },
-        new[] { BodyKey("modes"),
-            "<b>Reaction:</b> punch each lit spot, then bring your hands back to your guard.\n\n" +
-            "<b>Combo:</b> " + RedTag + "red" + EndTag + " = left hand, " + BlueTag + "blue" + EndTag + " = right hand. " +
-            "J = jab, H = hook, U = uppercut. Throw the sequence in order.\n\n" +
-            "<b>Slip Gate:</b> dodge by colour: " + CyanTag + "cyan" + EndTag + " = slip, " +
-            OrangeTag + "orange" + EndTag + " = duck, " + MagentaTag + "magenta" + EndTag + " = lean back.",
-            "<b>リアクション：</b>光った的をパンチし、手をガードの位置へ戻します。\n\n" +
-            "<b>コンボ：</b>" + RedTag + "赤" + EndTag + "＝左手、" + BlueTag + "青" + EndTag + "＝右手。" +
-            "J＝ジャブ、H＝フック、U＝アッパー。順番どおりに打ちます。\n\n" +
-            "<b>スリップゲート：</b>色に合わせてよけます：" + CyanTag + "シアン" + EndTag + "＝スリップ、" +
-            OrangeTag + "オレンジ" + EndTag + "＝ダック、" + MagentaTag + "マゼンタ" + EndTag + "＝のけぞる。" },
-
-        // ── Training and progression
-        new[] { TitleKey("training"), "TRAINING AND PROGRESS", "トレーニングと成長" },
-        new[] { BodyKey("training"),
-            "<b>Train:</b> pick an exercise in the Train tab (group, exercise, START) and calibrate standing. " +
-            "A rep counts when you complete the movement and return to the start. HUD, rep sound and haptics can be switched in Settings.\n\n" +
-            "<b>Progress:</b> exercises, bag hits and station runs earn XP (daily cap per activity). XP raises your level. " +
-            "Three daily quests; stay active on consecutive days to grow your streak.",
-            "<b>トレーニング：</b>トレーニングタブで種目を選び（部位、種目、START）、立った姿勢でキャリブレーションします。" +
-            "動作をやり切って開始位置に戻ると1回とカウントされます。HUD、レップ音、触覚は設定で切り替えられます。\n\n" +
-            "<b>成長：</b>トレーニング、サンドバッグ、ステーションのプレイでXPがもらえます（種目ごとに1日の上限あり）。" +
-            "XPでレベルが上がります。デイリークエストは3つ。連続した日に活動するとストリークが伸びます。" },
+            "トレーニング、レベルやデイリークエストの確認、設定の変更、このチュートリアルの見直しができます。" },
+        new[] { TutorialGuide.BodyKey(TutorialGuide.PLACE_MENU, false),
+            "<b>Open it anywhere:</b> press B.\n" +
+            "<b>Navigate:</b> click the buttons with the mouse.\n" +
+            "<b>Close it:</b> press B again, or walk away.\n\n" +
+            "Check your level and daily quests, change settings, and read these tutorials again here. " +
+            "The training stations are VR only: they track your hands and head.",
+            "<b>どこでも開けます：</b>Bキーを押します。\n" +
+            "<b>操作：</b>マウスでボタンをクリックします。\n" +
+            "<b>閉じる：</b>もう一度Bキーを押すか、離れます。\n\n" +
+            "レベルやデイリークエストの確認、設定の変更、このチュートリアルの見直しができます。" +
+            "トレーニングステーションは手と頭の動きを追跡するため、VR専用です。" },
     };
 }
 #endif
