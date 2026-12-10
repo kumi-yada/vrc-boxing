@@ -116,9 +116,11 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("The tab strip across the top, in TAB_* order. Each tab's pad argument is its index.")]
     [SerializeField] private MenuPad[] tabPads;
 
+    [Header("Train Page")]
+    [Tooltip("Parent of the sidebar and the details; shown only on the Train tab.")]
+    [SerializeField] private GameObject trainPage;
+
     [Header("Train Sidebar")]
-    [Tooltip("Left column: muscle groups, or the exercises of the chosen group.")]
-    [SerializeField] private GameObject sidebar;
     [SerializeField] private MenuPad[] listPads;
     [Tooltip("Sticky button at the top of the sidebar, back from a group's exercises to the groups.")]
     [SerializeField] private MenuPad groupBackPad;
@@ -739,7 +741,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
 
         for (int i = 0; i < tabPads.Length; i++) SetLatched(tabPads[i], i == _tab);
-        SetActive(sidebar, train);
+        SetActive(trainPage, train);
         SetActive(detailPage, train && !none);
         SetActive(detailEmpty, train && none);
         SetActive(progressPage, _tab == TAB_PROGRESS);
