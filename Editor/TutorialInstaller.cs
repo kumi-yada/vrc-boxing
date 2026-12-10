@@ -15,7 +15,7 @@ using static HoloUi;
 
 // Installs the per-place tutorials: a "TutorialGuide" at the scene root with
 //  - the TutorialGuide script and its card (caption, title, body text and a CLOSE pad), shown at one place at a time,
-//  - Zones: one floor box around each punching bag (the "Bags" root's PunchBag children) and one around the holo ring,
+//  - Zones: one floor box around all the punching bags (the "Bags" root's PunchBag children) and one around the holo ring,
 //  - MenuHint: the "open menu" label for the right controller, the edge-of-view arrow and the desktop "press B" label,
 // and writes every tutorial string into the Localization prefab's tables (see TutorialTexts), dropping tutorial keys that
 // are no longer used. Removes the old single-panel "TutorialPanel".
@@ -50,9 +50,9 @@ public static class TutorialInstaller
     private const float PadRestHeight = 0.01f;
     private const float PadTravel = 0.008f;
 
-    // Floor zones: a square this wide around each bag (the player stands about an arm's length off it), and the ring's
-    // square plus this margin on each side.
-    private const float BagZoneSize = 1.6f;
+    // Floor zones: the box spanning every bag plus a margin on each side (the player stands about an arm's length off a
+    // bag; kept small so the zone stays clear of the spawn and the ring), and the ring's square plus a margin.
+    private const float BagZoneMargin = 0.5f;
     private const float RingZoneMargin = 0.25f;
 
     // Hint canvases are in millimetres.
@@ -298,14 +298,13 @@ public static class TutorialInstaller
 
         GameObject bags = scene.GetRootGameObjects().FirstOrDefault(go => go.name == BagsRootName);
         if (bags == null) throw new Exception("No '" + BagsRootName + "' root in the scene");
-        foreach (Transform bag in bags.transform)
-        {
-            if (!bag.name.StartsWith(BagPrefix)) continue;
-            Vector3 p = bag.position;
-            boxList.Add(NewZone(zones, "Bag" + boxList.Count, new Vector3(p.x, 0f, p.z), Quaternion.identity, new Vector2(BagZoneSize, BagZoneSize)));
-            placeList.Add(TutorialGuide.PLACE_BAGS);
-        }
-        if (boxList.Count == 0) throw new Exception("No punching bags under '" + BagsRootName + "'");
+        Vector3[] bagPositions = bags.transform.Cast<Transform>().Where(t => t.name.StartsWith(BagPrefix)).Select(t => t.position).ToArray();
+        if (bagPositions.Length == 0) throw new Exception("No punching bags under '" + BagsRootName + "'");
+        float minX = bagPositions.Min(p => p.x) - BagZoneMargin, maxX = bagPositions.Max(p => p.x) + BagZoneMargin;
+        float minZ = bagPositions.Min(p => p.z) - BagZoneMargin, maxZ = bagPositions.Max(p => p.z) + BagZoneMargin;
+        boxList.Add(NewZone(zones, "Bags", new Vector3((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f), Quaternion.identity,
+            new Vector2(maxX - minX, maxZ - minZ)));
+        placeList.Add(TutorialGuide.PLACE_BAGS);
 
         Transform ring = scene.GetRootGameObjects()
             .SelectMany(go => go.GetComponentsInChildren<Transform>(true))
