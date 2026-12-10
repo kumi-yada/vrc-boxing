@@ -146,7 +146,7 @@ public class DailyQuests : UdonSharpBehaviour
         // Ids are positions in this whole list: add new quests at the very end (any category) and don't reorder or
         // remove, or every pick after the change moves (mid-day progress on a moved quest is dropped, never misattributed).
         // AddQuest(category, type, target, start goal, step per levelsPerStep levels, cap, title)
-        AddQuest(CAT_WORKOUT, Q_REPS, ANY, 10, 5, 40, "Do {n} total reps");
+        AddQuest(CAT_WORKOUT, Q_REPS, ANY, 10, 5, 40, "Do {n} reps in total");
         AddQuest(CAT_WORKOUT, Q_HOLD_TOTAL, ANY, 10, 5, 40, "Hold for {n} s in total");
         AddQuest(CAT_WORKOUT, Q_VARIETY, ANY, 2, 1, 4, "Finish {n} different exercises");
         AddQuest(CAT_WORKOUT, Q_EXERCISE_REPS, ANY, 10, 2, 20, "Do {n} reps in a single exercise");
