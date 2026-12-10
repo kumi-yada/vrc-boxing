@@ -49,6 +49,8 @@ public class StationModeSelector : UdonSharpBehaviour
     public float softSpeed = 1.5f;
     public float hardSpeed = 7f;
     private PunchSound punchSound;
+    private TutorialGuide guide;
+    private bool guideLookedUp;
 
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
@@ -121,7 +123,20 @@ public class StationModeSelector : UdonSharpBehaviour
             Activate(mode);
         }
         // the area tells the now-live manager when calibration is done, resuming it if it was the paused one
-        if (playArea.RequestStart()) SetStage(STAGE_GAME);
+        if (!playArea.RequestStart()) return;
+        SetStage(STAGE_GAME);
+        // the first time a mode is picked, its tutorial card shows up beside the dummy
+        if (FindGuide()) guide.ShowStationMode(mode, playArea, transform);
+    }
+
+    private bool FindGuide()
+    {
+        if (guide != null) return true;
+        if (guideLookedUp) return false;
+        guideLookedUp = true;
+        GameObject found = GameObject.Find(TutorialGuide.ObjectName);
+        if (found != null) guide = found.GetComponent<TutorialGuide>();
+        return guide != null;
     }
 
     private void PlayPunch(PunchTarget pad)
