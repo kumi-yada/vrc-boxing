@@ -1,9 +1,10 @@
 using UdonSharp;
 using UnityEngine;
+using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 
-// Points new players at the hand menu until they have opened it once (TutorialGuide PLACE_MENU, which ExcerciseUI marks
-// on the first open).
+// Points new players at the hand menu until they have opened it once (PlayerData ExcerciseUI.KEY_MENU_OPENED; ExcerciseUI
+// writes it and calls MarkOpened on the first open, which also shows the menu's Guide tab).
 //  - VR: "OPEN MENU" with an arrow pointing down at the right controller, floating just above it and turned to the head.
 //    While the controller is outside the middle of the view, an arrow at the edge of the view points towards it.
 //  - Desktop: "PRESS B FOR MENU" in the bottom right of the view.
@@ -12,7 +13,8 @@ using VRC.SDKBase;
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class MenuHint : UdonSharpBehaviour
 {
-    [SerializeField] private TutorialGuide guide;
+    public const string ObjectName = "MenuHint";
+
     [Tooltip("Seconds after the player's data is loaded before the hint shows up, so it doesn't land on a loading screen.")]
     [SerializeField] private float startDelay = 3f;
 
@@ -34,6 +36,8 @@ public class MenuHint : UdonSharpBehaviour
     [SerializeField] private Vector3 desktopOffset = new Vector3(0.3f, -0.2f, 0.5f);
 
     private float _readyAt = -1f;
+    private bool _restored;
+    private bool _opened;
 
     void Start()
     {
@@ -42,24 +46,32 @@ public class MenuHint : UdonSharpBehaviour
         SetVisible(desktopHint, false);
     }
 
+    public override void OnPlayerRestored(VRCPlayerApi player)
+    {
+        if (!player.isLocal) return;
+        bool opened;
+        if (PlayerData.TryGetBool(player, ExcerciseUI.KEY_MENU_OPENED, out opened) && opened) _opened = true;
+        _restored = true;
+        _readyAt = Time.time + startDelay;
+    }
+
+    public void MarkOpened()
+    {
+        _opened = true;
+    }
+
     public override void PostLateUpdate()
     {
         VRCPlayerApi player = Networking.LocalPlayer;
-        if (!Utilities.IsValid(player) || guide == null) return;
+        if (!Utilities.IsValid(player)) return;
 
-        bool wanted = false;
-        if (guide.IsRestored() && !guide.IsSeen(TutorialGuide.PLACE_MENU))
-        {
-            if (_readyAt < 0f) _readyAt = Time.time + startDelay;
-            wanted = Time.time >= _readyAt;
-        }
-        if (!wanted)
+        if (_opened || !_restored || Time.time < _readyAt)
         {
             SetVisible(controllerHint, false);
             SetVisible(edgeArrow, false);
             SetVisible(desktopHint, false);
             // Once opened, the hint is done for good.
-            if (guide.IsRestored() && guide.IsSeen(TutorialGuide.PLACE_MENU)) enabled = false;
+            if (_opened) enabled = false;
             return;
         }
 
