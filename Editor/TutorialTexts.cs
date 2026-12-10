@@ -31,6 +31,7 @@ public static class TutorialTexts
 
         // ── Settings page
         new[] { "settings.language", "LANGUAGE", "言語" },
+        new[] { "settings.sfx", "SFX VOLUME", "効果音の音量" },
 
         // ── Page 1: what there is to do here
         new[] { ExcerciseUI.GuidePageKey(0), "WHAT YOU CAN DO HERE", "ここでできること" },

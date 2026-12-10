@@ -32,6 +32,11 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private const int TUNE_COUNT = 6;
 
+    private const int SFX_COUNT = 4;
+    private const int SFX_DEFAULT = 3;
+    private readonly float[] SfxLevels = { 0f, 0.25f, 0.6f, 1f };
+    private readonly string[] SfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
+
     // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
     // Texts are localization keys (written by TutorialInstaller from TutorialTexts).
     public const int GUIDE_PAGE_COUNT = 2;
@@ -145,6 +150,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("One toggle per language (LocalizationManager table order); pads beyond the language count stay hidden.")]
     [SerializeField] private MenuPad[] languagePads;
     [SerializeField] private TextMeshProUGUI languageCaptionLabel;
+    [Tooltip("SFX volume toggles in order Off, Low, Medium, High.")]
+    [SerializeField] private MenuPad[] sfxPads;
+    [SerializeField] private TextMeshProUGUI sfxCaptionLabel;
 
     [Header("Progress Page")]
     [Tooltip("Level, title and XP bar on the left; today's XP per activity (PlayerProgress ACT_* order) on the right.")]
@@ -222,6 +230,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _hudOn = true;
     private bool _repSoundOn = true;
     private bool _hapticsOn = true;
+    private int _sfxLevel = SFX_DEFAULT;
+    private AudioPool audioPool;
     private bool _restored;
 
     private float _progressRefreshTimer;
@@ -254,7 +264,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = tabPads.Length + 5 + listPads.Length + settingPads.Length + languagePads.Length + tunePads.Length;
+        int count = tabPads.Length + 5 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
@@ -266,6 +276,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
         for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
         for (int i = 0; i < languagePads.Length; i++) _pads[n++] = languagePads[i];
+        for (int i = 0; i < sfxPads.Length; i++) _pads[n++] = sfxPads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
     }
 
@@ -688,6 +699,14 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshPage();
     }
 
+    public void _OnSfxPad()
+    {
+        _sfxLevel = Mathf.Clamp(_padArg, 0, SFX_COUNT - 1);
+        ApplySettings();
+        SaveSettings();
+        RefreshPage();
+    }
+
     public void _OnGuideBack()
     {
         if (_guidePage > 0) _guidePage--;
@@ -821,6 +840,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
+
+        SetText(sfxCaptionLabel, Translate("settings.sfx"));
+        for (int i = 0; i < sfxPads.Length && i < SFX_COUNT; i++)
+        {
+            sfxPads[i].SetLabel(SfxNames[i]);
+            SetLatched(sfxPads[i], i == _sfxLevel);
+        }
 
         FindLocalization();
         int languages = localization != null ? localization.LanguageCount : 0;
@@ -1102,6 +1128,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (hud != null) hud.SetHudEnabled(_hudOn);
         if (repSound != null) repSound.mute = !_repSoundOn;
+        if (audioPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) audioPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+        }
+        if (audioPool != null) audioPool.SetSfxVolume(SfxLevels[_sfxLevel]);
     }
 
     private void SaveSettings()
@@ -1111,6 +1143,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         PlayerData.SetBool("HandMenu.Hud", _hudOn);
         PlayerData.SetBool("HandMenu.RepSound", _repSoundOn);
         PlayerData.SetBool("HandMenu.Haptics", _hapticsOn);
+        PlayerData.SetInt("HandMenu.SfxLevel", _sfxLevel);
     }
 
     public override void OnPlayerRestored(VRCPlayerApi player)
@@ -1121,6 +1154,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
+        int level;
+        if (PlayerData.TryGetInt(player, "HandMenu.SfxLevel", out level)) _sfxLevel = Mathf.Clamp(level, 0, SFX_COUNT - 1);
         if (PlayerData.TryGetBool(player, KEY_MENU_OPENED, out value) && value) _menuOpenedBefore = true;
         // Opened before the data arrived: remember it now.
         else if (_menuOpenedBefore) PlayerData.SetBool(KEY_MENU_OPENED, true);

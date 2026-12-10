@@ -34,6 +34,14 @@ public class AudioPool : UdonSharpBehaviour
     [Tooltip("Clips a network play may reference by index. Every clip passed to a networked method must also be listed here, or the remote clients cannot resolve it and stay silent.")]
     [SerializeField] private AudioClip[] clips;
 
+    // Master scale for every sound played through the pool (the player's SFX volume setting), 0..1.
+    private float sfxVolume = 1f;
+
+    public void SetSfxVolume(float volume)
+    {
+        sfxVolume = Mathf.Clamp01(volume);
+    }
+
     // Rotates through sources so consecutive sounds land on different ones.
     private int nextSource;
 
@@ -171,7 +179,7 @@ public class AudioPool : UdonSharpBehaviour
             if (source == null) continue;
             source.transform.position = position;
             source.pitch = pitch;
-            source.PlayOneShot(clip, volume);
+            source.PlayOneShot(clip, volume * sfxVolume);
             Debug.Log("[AudioPool] played '" + clip.name + "' on '" + source.name + "' at " + position);
             return;
         }

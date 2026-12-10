@@ -337,6 +337,19 @@ public static class HomeGymBuilder
                 languagePads[i] = NewContentPad(button, settingsPage, "Language" + i, x, languageY, languagePadWidth, 24f, Cyan, "", 9f, "_OnLanguagePad", i);
             }
 
+            // SFX volume: Off / Low / Medium / High toggles (the active one latched) on a row under the language.
+            const int sfxPadCount = 4;
+            float sfxY = languageY - 32f;
+            Place(AddImage(NewUi("Rule" + 98, settingsPage), kit.Glow, WithAlpha(Cyan, 0.12f)).rectTransform, 0f, sfxY + 16f, ContentWidth, 0.5f);
+            TextMeshProUGUI sfxCaption = AddLabel(kit, Place(NewUi("SfxLabel", settingsPage), -ContentWidth * 0.5f + 70f, sfxY, 120f, 14f), 10f, TextColor, TextAlignmentOptions.Left);
+            sfxCaption.text = "SFX VOLUME";
+            MenuPad[] sfxPads = new MenuPad[sfxPadCount];
+            for (int i = 0; i < sfxPadCount; i++)
+            {
+                float x = ContentWidth * 0.5f - languagePadWidth * 0.5f - 4f - (sfxPadCount - 1 - i) * (languagePadWidth + 4f);
+                sfxPads[i] = NewContentPad(button, settingsPage, "Sfx" + i, x, sfxY, languagePadWidth, 24f, Cyan, "", 9f, "_OnSfxPad", i);
+            }
+
             // ── Progress: level, title and XP bar on the left, today's XP against each activity's daily cap on the right
             RectTransform progressPage = Stretch(NewUi("ProgressPage", panel));
             float progressTop = ContentTop - 12f;
@@ -525,6 +538,8 @@ public static class HomeGymBuilder
             SetArray(so.FindProperty("settingPads"), settingPads);
             SetArray(so.FindProperty("languagePads"), languagePads);
             so.FindProperty("languageCaptionLabel").objectReferenceValue = languageCaption;
+            SetArray(so.FindProperty("sfxPads"), sfxPads);
+            so.FindProperty("sfxCaptionLabel").objectReferenceValue = sfxCaption;
             so.FindProperty("guidePage").objectReferenceValue = guidePage.gameObject;
             SetArray(so.FindProperty("guidePages"), guidePages);
             SetArray(so.FindProperty("guidePageLabels"), guidePageLabels);
