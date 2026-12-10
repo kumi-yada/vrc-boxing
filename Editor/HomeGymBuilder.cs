@@ -75,13 +75,16 @@ public static class HomeGymBuilder
 
     private static void EnsureProgramAssets()
     {
-        // The quest programs live in Assets/Scripts rather than under Root.
+        // The quest and tutorial programs live in Assets/Scripts rather than under Root.
         (Type type, string path)[] questPrograms =
         {
             (typeof(DailyQuests), "Assets/Scripts/DailyQuests.cs"),
             (typeof(QuestBoard), "Assets/Scripts/QuestBoard.cs"),
             (typeof(QuestRowView), "Assets/Scripts/QuestRowView.cs"),
             (typeof(QuestStreakView), "Assets/Scripts/QuestStreakView.cs"),
+            // the menu's Guide tab reads the place texts from TutorialGuide
+            (typeof(TutorialGuide), "Assets/Scripts/Tutorial/TutorialGuide.cs"),
+            (typeof(MenuHint), "Assets/Scripts/Tutorial/MenuHint.cs"),
         };
         foreach (var (type, path) in questPrograms)
         {
@@ -231,7 +234,7 @@ public static class HomeGymBuilder
     private const float DailyX = DailyLeft + DailyWidth * 0.5f;
 
     // Tabs across the top strip, in slot order. A tab's index is its pad argument (ExcerciseUI TAB_* constants).
-    private static readonly string[] TabNames = { "TRAIN", "PROGRESS", "QUESTS", "SETTINGS" };
+    private static readonly string[] TabNames = { "TRAIN", "PROGRESS", "QUESTS", "SETTINGS", "GUIDE" };
 
     private static void BuildMenuPrefab(HoloKit kit)
     {
@@ -308,7 +311,7 @@ public static class HomeGymBuilder
 
             // ── Settings: label + toggle pairs in two columns, filled row by row
             RectTransform settingsPage = Stretch(NewUi("SettingsPage", panel));
-            string[] settingNames = { "Exercise HUD", "Rep sound", "Haptics", "Tutorial" };
+            string[] settingNames = { "Exercise HUD", "Rep sound", "Haptics" };
             MenuPad[] settingPads = new MenuPad[settingNames.Length];
             float columnWidth = (ContentWidth - 8f) * 0.5f;
             for (int i = 0; i < settingNames.Length; i++)
@@ -381,6 +384,31 @@ public static class HomeGymBuilder
                 questRows[i] = QuestUiPrefabs.NewRow(questsPage, "Quest" + i, DailyX, y, DailyWidth - 8f, 1f);
             }
 
+            // ── Guide: every place's tutorial again, places on the left like the Train sidebar, the chosen one's text on
+            // the right. Labels start as localization keys; ExcerciseUI swaps in the translations.
+            RectTransform guidePage = Stretch(NewUi("GuidePage", panel));
+            TextMeshProUGUI guideCaption = AddLabel(kit, Place(NewUi("Caption", guidePage), SidebarX, sidebarTop, SidebarWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            guideCaption.characterSpacing = 10f;
+            guideCaption.text = "PLACES";
+            MenuPad[] guidePads = new MenuPad[TutorialGuide.PLACE_COUNT];
+            for (int i = 0; i < guidePads.Length; i++)
+            {
+                float y = sidebarTop - 22f - i * 27f;
+                guidePads[i] = NewContentPad(button, guidePage, "Place" + i, SidebarX, y, SidebarWidth, 28f, Cyan, TutorialGuide.TitleKey(i), 10f, "_OnGuidePad", i);
+            }
+            Place(AddImage(NewUi("Rail", guidePage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform,
+                DetailLeft - 6f, (ContentTop + ContentBottom) * 0.5f, 0.6f, ContentTop - ContentBottom - 4f);
+            float guideWidth = ContentWidth * 0.5f - DetailLeft - 12f;
+            TextMeshProUGUI guideTitle = AddLabel(kit, Place(NewUi("Title", guidePage), DetailAreaX, ContentTop - 16f, guideWidth, 20f), 15f, AccentTextColor, TextAlignmentOptions.Center);
+            guideTitle.fontStyle = FontStyles.Bold;
+            guideTitle.characterSpacing = 8f;
+            Place(AddImage(NewUi("Rule", guidePage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, DetailAreaX, ContentTop - 32f, guideWidth, 0.6f);
+            float guideBodyTop = ContentTop - 42f;
+            float guideBodyBottom = ContentBottom + 4f;
+            TextMeshProUGUI guideBody = AddLabel(kit, Place(NewUi("Body", guidePage), DetailAreaX, (guideBodyTop + guideBodyBottom) * 0.5f, guideWidth, guideBodyTop - guideBodyBottom), 10f, TextColor, TextAlignmentOptions.TopLeft);
+            guideBody.richText = true;
+            guideBody.enableWordWrapping = true;
+
             // ── Supporter tuning column, right of the session page
             RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), TuneX, (ContentTop + ContentBottom) * 0.5f, TuneWidth, ContentTop - ContentBottom);
             float tuneHeight = ContentTop - ContentBottom;
@@ -405,6 +433,7 @@ public static class HomeGymBuilder
             progressPage.gameObject.SetActive(false);
             questsPage.gameObject.SetActive(false);
             settingsPage.gameObject.SetActive(false);
+            guidePage.gameObject.SetActive(false);
             tuneDeck.gameObject.SetActive(false);
             deck.gameObject.SetActive(false);
             SetLayerRecursive(deck, PointerLayer);
@@ -452,6 +481,10 @@ public static class HomeGymBuilder
             so.FindProperty("questResetLabel").objectReferenceValue = questReset;
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             SetArray(so.FindProperty("settingPads"), settingPads);
+            so.FindProperty("guidePage").objectReferenceValue = guidePage.gameObject;
+            SetArray(so.FindProperty("guidePads"), guidePads);
+            so.FindProperty("guideTitleLabel").objectReferenceValue = guideTitle;
+            so.FindProperty("guideBodyLabel").objectReferenceValue = guideBody;
             SetArray(so.FindProperty("tunePads"), tunePads);
             SetArray(so.FindProperty("tuneLabels"), tuneLabels);
             so.ApplyModifiedPropertiesWithoutUndo();

@@ -23,12 +23,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     private const int TAB_PROGRESS = 1;
     private const int TAB_QUESTS = 2;
     private const int TAB_SETTINGS = 3;
+    private const int TAB_GUIDE = 4;
 
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
     private const int SETTING_HAPTICS = 2;
-    private const int SETTING_TUTORIAL = 3;
-    private const int SETTING_COUNT = 4;
+    private const int SETTING_COUNT = 3;
 
     private const int TUNE_COUNT = 6;
 
@@ -136,6 +136,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI questHeaderLabel;
     [SerializeField] private TextMeshProUGUI questResetLabel;
 
+    [Header("Guide Page")]
+    [Tooltip("Each place's tutorial again: the places on the left (TutorialGuide PLACE_* order, pad argument = place), its text on the right.")]
+    [SerializeField] private GameObject guidePage;
+    [SerializeField] private MenuPad[] guidePads;
+    [SerializeField] private TextMeshProUGUI guideTitleLabel;
+    [SerializeField] private TextMeshProUGUI guideBodyLabel;
+
     [Header("Threshold Tuning")]
     [Tooltip("Only supporters get the tuning deck. Falls back to the scene object named 'Supporters'.")]
     [SerializeField] private Supporters supporters;
@@ -178,8 +185,11 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _supporterResolved;
     private bool _isSupporter;
 
-    // The scene's TutorialPanel, looked up by name on first use (this object lives in a player-object prefab).
-    private TutorialPanel tutorial;
+    // Scene objects, looked up by name on first use (this object lives in a player-object prefab).
+    private TutorialGuide guide;
+    private LocalizationManager localization;
+    private int _guidePlace = TutorialGuide.PLACE_BAGS;
+    private int _guideLanguage = -1;
 
     private ExerciseScores scores;
     private PlayerProgress progress;
@@ -198,7 +208,9 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = tabPads.Length + 3 + listPads.Length + settingPads.Length + tunePads.Length;
+        // A menu prefab built before the Guide tab existed has no guide pads.
+        if (guidePads == null) guidePads = new MenuPad[0];
+        int count = tabPads.Length + 3 + listPads.Length + settingPads.Length + tunePads.Length + guidePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
@@ -208,6 +220,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
         for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
+        for (int i = 0; i < guidePads.Length; i++) _pads[n++] = guidePads[i];
     }
 
     // Deferred until first open: the tracker is a sibling player object whose Start
@@ -530,6 +543,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         int selected = tracker.GetSelectedExercise();
         if (_selectedGroup == "" && selected != ExcerciseTracker.EXERCISE_NONE) _selectedGroup = tracker.GetExerciseGroup(selected);
         RefreshPage();
+        // The menu hint is done once the menu has been opened.
+        if (FindGuide()) guide.MarkSeen(TutorialGuide.PLACE_MENU);
         if (clickSound != null && openClip != null) clickSound.PlayOneShot(openClip);
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
     }
@@ -606,13 +621,16 @@ public class ExcerciseUI : UdonSharpBehaviour
             case SETTING_HUD: _hudOn = !_hudOn; break;
             case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
             case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
-            case SETTING_TUTORIAL:
-                OpenTutorial();
-                return;
         }
         ApplySettings();
         SaveSettings();
         RefreshPage();
+    }
+
+    public void _OnGuidePad()
+    {
+        _guidePlace = _padArg;
+        RefreshGuide(true);
     }
 
     public void _OnTunePad()
@@ -645,6 +663,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(progressPage, _tab == TAB_PROGRESS);
         SetActive(questsPage, _tab == TAB_QUESTS);
         SetActive(settingsPage, _tab == TAB_SETTINGS);
+        SetActive(guidePage, _tab == TAB_GUIDE);
 
         bool tune = train && !none && IsLocalSupporter();
         if (tuneDeck != null) SetActive(tuneDeck.gameObject, tune);
@@ -663,6 +682,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (_tab == TAB_SETTINGS)
         {
             RefreshSettingPads();
+            return;
+        }
+        if (_tab == TAB_GUIDE)
+        {
+            RefreshGuide(false);
             return;
         }
         if (_tab == TAB_PROGRESS)
@@ -730,22 +754,51 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
-        // The fourth slot (the removed look-away tuck) is the tutorial button: it opens the panel, it isn't a toggle.
-        settingPads[SETTING_TUTORIAL].SetLabel("SHOW");
-        SetActive(settingPads[SETTING_TUTORIAL].gameObject, true);
     }
 
-    // Closes the hand menu and shows the tutorial panel in front of the player.
-    private void OpenTutorial()
+    // ── Guide ────────────────────────────────────────────────────────
+
+    // The place pads and the chosen place's text, in the current language. Texts are looked up here rather than through
+    // LocalizedText, so every player's copy of the menu doesn't register its own listeners.
+    private void RefreshGuide(bool force)
     {
-        if (tutorial == null)
+        if (guidePads == null) return;
+        for (int i = 0; i < guidePads.Length; i++)
         {
-            GameObject found = GameObject.Find("TutorialPanel");
-            if (found != null) tutorial = found.GetComponent<TutorialPanel>();
+            if (guidePads[i] == null) continue;
+            SetLatched(guidePads[i], guidePads[i].argument == _guidePlace);
         }
-        if (tutorial == null) return;
-        CloseMenu();
-        tutorial.Open();
+        FindLocalization();
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (!force && language == _guideLanguage) return;
+        _guideLanguage = language;
+        for (int i = 0; i < guidePads.Length; i++)
+        {
+            if (guidePads[i] != null) guidePads[i].SetLabel(Translate(TutorialGuide.TitleKey(guidePads[i].argument)));
+        }
+        bool vr = Networking.LocalPlayer.IsUserInVR();
+        SetText(guideTitleLabel, Translate(TutorialGuide.TitleKey(_guidePlace)));
+        SetText(guideBodyLabel, Translate(TutorialGuide.BodyKey(_guidePlace, vr)));
+    }
+
+    private string Translate(string key)
+    {
+        return localization != null ? localization.GetText(key) : key;
+    }
+
+    private void FindLocalization()
+    {
+        if (localization != null) return;
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
+    }
+
+    private bool FindGuide()
+    {
+        if (guide != null) return true;
+        GameObject found = GameObject.Find(TutorialGuide.ObjectName);
+        if (found != null) guide = found.GetComponent<TutorialGuide>();
+        return guide != null;
     }
 
     private void UpdateSessionText()
