@@ -1,4 +1,5 @@
 using UdonSharp;
+using VRC.Udon;
 using UnityEngine;
 
 // Powers the training station's holograms up while the local player stands in the play area and down when they
@@ -68,6 +69,21 @@ public class StationPower : UdonSharpBehaviour
         Apply();
     }
 
+    private AudioPool _sfxPool;
+
+    // Plays through the shared pool's SFX volume; unscaled when the pool isn't found.
+    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
+    {
+        if (source == null || clip == null) return;
+        if (_sfxPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+        }
+        if (_sfxPool != null) _sfxPool.PlayOnSource(source, clip, volume);
+        else source.PlayOneShot(clip, volume);
+    }
+
     void Update()
     {
         bool want = playArea == null || playArea.IsInside();
@@ -75,7 +91,7 @@ public class StationPower : UdonSharpBehaviour
         {
             on = want;
             AudioClip clip = on ? powerUpClip : powerDownClip;
-            if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+            PlaySfx(audioSource, clip, 1f);
         }
         float target = on ? 1f : 0f;
         if (level == target && shownLevel == level) return;

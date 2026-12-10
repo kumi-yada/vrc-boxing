@@ -492,7 +492,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void OnPadPressed(MenuPad pad, bool byFinger, bool rightHand)
     {
-        if (clickSound != null) clickSound.Play();
+        if (clickSound != null) PlaySfx(clickSound, clickSound.clip, 1f);
         if (_hapticsOn && byFinger)
         {
             Networking.LocalPlayer.PlayHapticEventInHand(
@@ -609,13 +609,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         if (FindMenuHint()) menuHint.MarkOpened();
         RefreshPage();
-        if (clickSound != null && openClip != null) clickSound.PlayOneShot(openClip);
+        PlaySfx(clickSound, openClip, 1f);
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
     }
 
     private void CloseMenu()
     {
-        if (_menuOpen && clickSound != null && closeClip != null) clickSound.PlayOneShot(closeClip);
+        if (_menuOpen) PlaySfx(clickSound, closeClip, 1f);
         _menuOpen = false;
     }
 
@@ -1128,12 +1128,28 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (hud != null) hud.SetHudEnabled(_hudOn);
         if (repSound != null) repSound.mute = !_repSoundOn;
-        if (audioPool == null)
-        {
-            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
-            if (poolObject != null) audioPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
-        }
+        ApplySfxVolume();
+    }
+
+    private void FindAudioPool()
+    {
+        if (audioPool != null) return;
+        GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+        if (poolObject != null) audioPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+    }
+
+    private void ApplySfxVolume()
+    {
+        FindAudioPool();
         if (audioPool != null) audioPool.SetSfxVolume(SfxLevels[_sfxLevel]);
+    }
+
+    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
+    {
+        if (source == null || clip == null) return;
+        FindAudioPool();
+        if (audioPool != null) audioPool.PlayOnSource(source, clip, volume);
+        else source.PlayOneShot(clip, volume);
     }
 
     private void SaveSettings()
@@ -1159,6 +1175,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, KEY_MENU_OPENED, out value) && value) _menuOpenedBefore = true;
         // Opened before the data arrived: remember it now.
         else if (_menuOpenedBefore) PlayerData.SetBool(KEY_MENU_OPENED, true);
+        ApplySfxVolume();
         if (_initialized) ApplySettings();
         if (_menuOpen) RefreshPage();
     }

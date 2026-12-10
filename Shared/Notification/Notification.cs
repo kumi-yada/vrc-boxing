@@ -63,8 +63,7 @@ public class Notification : UdonSharpBehaviour
         canvasGroup.alpha = 0f;
         _state = StateFadingIn;
 
-        if (audioSource != null && clip != null)
-            audioSource.PlayOneShot(clip);
+        PlaySfx(audioSource, clip, 1f);
 
         SendCustomEventDelayedSeconds(nameof(FadeInStep), _fadeInStepDelay);
     }

@@ -1,4 +1,5 @@
 using UdonSharp;
+using VRC.Udon;
 using UnityEngine;
 
 // The sparring dummy: plays the punch clips from dummy_target.fbx so each clip's
@@ -123,6 +124,21 @@ public class SlipGateDummy : UdonSharpBehaviour
         }
     }
 
+    private AudioPool _sfxPool;
+
+    // Plays through the shared pool's SFX volume; unscaled when the pool isn't found.
+    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
+    {
+        if (source == null || clip == null) return;
+        if (_sfxPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+        }
+        if (_sfxPool != null) _sfxPool.PlayOnSource(source, clip, volume);
+        else source.PlayOneShot(clip, volume);
+    }
+
     void Update()
     {
         float now = Time.time;
@@ -137,7 +153,7 @@ public class SlipGateDummy : UdonSharpBehaviour
                 int type = slotType[i];
                 if (telegraphColors != null && type < telegraphColors.Length) SetGlove(slotRear[i], telegraphColors[type]);
                 if (cueSource != null && cueClips != null && type < cueClips.Length && cueClips[type] != null)
-                    cueSource.PlayOneShot(cueClips[type], cueVolume);
+                    PlaySfx(cueSource, cueClips[type], cueVolume);
             }
             if (p == PHASE_TELEGRAPHED && now >= swingAt[i])
             {

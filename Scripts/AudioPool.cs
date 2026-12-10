@@ -42,6 +42,18 @@ public class AudioPool : UdonSharpBehaviour
         sfxVolume = Mathf.Clamp01(volume);
     }
 
+    // One-shot on a caller's own source (UI clicks, notifications, ...), scaled by the SFX volume.
+    public void PlayOnSource(AudioSource source, AudioClip clip, float volume)
+    {
+        if (source == null || clip == null) return;
+        source.PlayOneShot(clip, volume * sfxVolume);
+    }
+
+    public float GetSfxVolume()
+    {
+        return sfxVolume;
+    }
+
     // Rotates through sources so consecutive sounds land on different ones.
     private int nextSource;
 

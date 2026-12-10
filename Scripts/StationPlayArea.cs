@@ -1,4 +1,5 @@
 using UdonSharp;
+using VRC.Udon;
 using UnityEngine;
 using VRC.SDKBase;
 
@@ -345,6 +346,13 @@ public class StationPlayArea : UdonSharpBehaviour
         audioSource.Stop();
         audioSource.clip = calibrateLoopClip;
         audioSource.loop = true;
+        if (_sfxPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+        }
+        if (!_loopVolumeKnown) { _loopBaseVolume = audioSource.volume; _loopVolumeKnown = true; }
+        audioSource.volume = _loopBaseVolume * (_sfxPool != null ? _sfxPool.GetSfxVolume() : 1f);
         audioSource.Play();
     }
 
@@ -354,11 +362,29 @@ public class StationPlayArea : UdonSharpBehaviour
         audioSource.Stop();
         audioSource.loop = false;
         audioSource.clip = null;
+        if (_loopVolumeKnown) audioSource.volume = _loopBaseVolume;
+    }
+
+    private AudioPool _sfxPool;
+    private float _loopBaseVolume;
+    private bool _loopVolumeKnown;
+
+    // Plays through the shared pool's SFX volume; unscaled when the pool isn't found.
+    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
+    {
+        if (source == null || clip == null) return;
+        if (_sfxPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+        }
+        if (_sfxPool != null) _sfxPool.PlayOnSource(source, clip, volume);
+        else source.PlayOneShot(clip, volume);
     }
 
     private void Play(AudioClip clip)
     {
-        if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+        PlaySfx(audioSource, clip, 1f);
     }
 
     private void UpdateFloor()
