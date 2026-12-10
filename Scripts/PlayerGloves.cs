@@ -3,10 +3,10 @@ using UnityEngine;
 using VRC.SDKBase;
 
 // Per-player glove state (lives on a VRCPlayerObject, so every player owns one).
-// leftGlove/rightGlove are the hand followers (GloveFollow); each follower holds
-// one child mesh per skin. leftSkins[i]/rightSkins[i] are the meshes for skin i —
-// add a new skin by adding a child under both followers and appending it to both
-// arrays, then point a BoxGloves rack at that index.
+// leftGlove/rightGlove are the hand followers (GloveFollow). Every direct child of
+// a follower is one skin, numbered by hierarchy order: child i of GloveL and child i
+// of GloveR together are skin i. To add a skin, add a mesh as the next child under
+// both followers, then point a BoxGloves rack at that index.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class PlayerGloves : UdonSharpBehaviour
 {
@@ -15,16 +15,17 @@ public class PlayerGloves : UdonSharpBehaviour
     public GameObject leftGlove;
     public GameObject rightGlove;
 
-    [Tooltip("Mesh root for each skin under the left follower. Index = skin id.")]
-    public GameObject[] leftSkins;
-    [Tooltip("Mesh root for each skin under the right follower. Index = skin id.")]
-    public GameObject[] rightSkins;
+    private GameObject[] leftSkins;
+    private GameObject[] rightSkins;
 
     [UdonSynced]
     private int equippedSkin = NoSkin;
 
     void Start()
     {
+        leftSkins = CollectSkins(leftGlove);
+        rightSkins = CollectSkins(rightGlove);
+
         if (Networking.LocalPlayer != null && Networking.IsOwner(gameObject))
         {
             Networking.SetOwner(Networking.LocalPlayer, leftGlove);
@@ -75,7 +76,18 @@ public class PlayerGloves : UdonSharpBehaviour
         ApplySkin();
     }
 
-    // With no skin arrays wired, the followers themselves are the single skin 0.
+    private GameObject[] CollectSkins(GameObject follower)
+    {
+        if (follower == null)
+            return new GameObject[0];
+        Transform t = follower.transform;
+        GameObject[] skins = new GameObject[t.childCount];
+        for (int i = 0; i < skins.Length; i++)
+            skins[i] = t.GetChild(i).gameObject;
+        return skins;
+    }
+
+    // A follower with no children is itself the single skin 0.
     private int SkinCount()
     {
         int left = leftSkins == null ? 0 : leftSkins.Length;
