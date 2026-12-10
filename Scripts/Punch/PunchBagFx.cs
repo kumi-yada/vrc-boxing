@@ -2,23 +2,18 @@ using UdonSharp;
 using UnityEngine;
 using VRC.Udon;
 
-// Hit feedback for a punch bag: a thump at the contact point, scaled by how fast the punch landed, and a ripple
-// across the bag's holo shell. Wired as the bag PunchTarget's hitEventReceiver; the streak burst is the
-// scene's shared PunchImpactFx (the bag target's impactFx, without its sound). Local only, since the detector only
-// sees the local player's fists.
+// Bag-only hit feedback: a ripple across the bag's holo shell, scaled by how fast the punch landed. Wired as the bag
+// PunchTarget's hitEventReceiver; the streaks and hit sound come from the scene's shared PunchImpactFx, like on every
+// target. Local only, since the detector only sees the local player's fists.
 // Every hit at least softSpeed also counts as shadow boxing for the scene's PlayerProgress (bag XP).
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class PunchBagFx : UdonSharpBehaviour
 {
     public PunchTarget punchTarget;
-    public Transform fxRoot;
 
     [Header("Speed range (m/s)")]
     public float softSpeed = 1.5f;
     public float hardSpeed = 7f;
-
-    [Header("SFX")]
-    private PunchSound punchSound;
 
     [Header("Holo shell")]
     public Renderer bagRenderer;      // drawn with HomeGym/HoloBag, which ripples out from the hit
@@ -33,10 +28,6 @@ public class PunchBagFx : UdonSharpBehaviour
         Vector3 point = punchTarget.LastHitPoint;
         Collider col = punchTarget.GetHitCollider();
         if (col != null) point = col.ClosestPoint(point);
-        // the sound plays from the contact point
-        if (fxRoot != null) fxRoot.position = point;
-
-        PlaySound(power);
         RippleShell(point, power);
         if (punchTarget.LastPunchSpeed >= softSpeed) ReportToProgress();
     }
@@ -62,16 +53,5 @@ public class PunchBagFx : UdonSharpBehaviour
         hitBlock.SetVector("_HitPoint", point);
         hitBlock.SetFloat("_HitPower", power);
         bagRenderer.SetPropertyBlock(hitBlock);
-    }
-
-    private void PlaySound(float power)
-    {
-        if (punchSound == null)
-        {
-            GameObject poolObject = GameObject.Find(PunchSound.ObjectName);
-            if (poolObject != null) punchSound = poolObject.GetComponent<PunchSound>();
-        }
-        if (punchSound == null) return;
-        punchSound.Play(fxRoot.position, power);
     }
 }

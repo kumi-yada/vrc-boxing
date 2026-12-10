@@ -34,6 +34,8 @@ public class StationModeSelector : UdonSharpBehaviour
     public GameObject menu;
     [Tooltip("Every mode's dummy renderers, hidden while a pad is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
     public Renderer[] dummyRenderers;
+    [Tooltip("Every mode's dummy hit targets, disabled while a pad is up so the hidden dummy takes no punches.")]
+    public PunchTarget[] dummyTargets;
 
     [Header("Boards")]
     [Tooltip("Generic BOXING board shown while START or the mode pads are up")]
@@ -44,11 +46,6 @@ public class StationModeSelector : UdonSharpBehaviour
     [Tooltip("The squares in every board's bottom right, 5 per board, chased while the area calibrates")]
     public Image[] pips;
     public float pipChaseSpeed = 1.6f;
-
-    [Header("Sound")]
-    public float softSpeed = 1.5f;
-    public float hardSpeed = 7f;
-    private PunchSound punchSound;
 
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
@@ -96,7 +93,6 @@ public class StationModeSelector : UdonSharpBehaviour
         if (stage != STAGE_START) return;
         if (startPunch != null && startPunch.LastPunchSpeed < minPunchSpeed) return;
         if (playArea != null && !playArea.CanStart()) return;
-        PlayPunch(startPunch);
         SetStage(STAGE_MODES);
     }
 
@@ -110,7 +106,6 @@ public class StationModeSelector : UdonSharpBehaviour
         if (Time.time - modesShownAt < modeArmDelay) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
         if (playArea == null || !playArea.CanStart()) return;
-        PlayPunch(modeButtons[mode]);
         if (mode != current)
         {
             if (playArea.GetState() == StationPlayArea.AREA_PAUSED)
@@ -122,18 +117,6 @@ public class StationModeSelector : UdonSharpBehaviour
         }
         // the area tells the now-live manager when calibration is done, resuming it if it was the paused one
         if (playArea.RequestStart()) SetStage(STAGE_GAME);
-    }
-
-    private void PlayPunch(PunchTarget pad)
-    {
-        if (pad == null) return;
-        if (punchSound == null)
-        {
-            GameObject poolObject = GameObject.Find(PunchSound.ObjectName);
-            if (poolObject != null) punchSound = poolObject.GetComponent<PunchSound>();
-        }
-        if (punchSound == null) return;
-        punchSound.Play(pad.transform.position, Mathf.InverseLerp(softSpeed, hardSpeed, pad.LastPunchSpeed));
     }
 
     private void Activate(int mode)
@@ -161,6 +144,9 @@ public class StationModeSelector : UdonSharpBehaviour
         if (dummyRenderers != null)
             for (int i = 0; i < dummyRenderers.Length; i++)
                 if (dummyRenderers[i] != null) dummyRenderers[i].enabled = dummy;
+        if (dummyTargets != null)
+            for (int i = 0; i < dummyTargets.Length; i++)
+                if (dummyTargets[i] != null) dummyTargets[i].enabled = dummy;
         startLook = -1;
         if (stage == STAGE_START) PaintStart();
     }

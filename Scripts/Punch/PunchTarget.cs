@@ -7,8 +7,9 @@ using VRC.SDKBase;
 // hit hook and last-punch readout. All fist tracking and hit
 // detection runs once per frame in the scene's single PunchDetector, which
 // calls NotifyPunchHit when a swing connects; LastPunch* is set just before
-// hitEventReceiver / hitEventName fires. With impactFx on, each hit also plays
-// the scene's shared PunchImpactFx streak burst at the contact point.
+// hitEventReceiver / hitEventName fires. Every hit also plays the scene's
+// shared PunchImpactFx (streak burst and hit sound) at the contact point.
+// Disable the component to make the target unpunchable (the detector skips it).
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class PunchTarget : UdonSharpBehaviour
 {
@@ -17,11 +18,6 @@ public class PunchTarget : UdonSharpBehaviour
     [Header("Hit hook")]
     public UdonSharpBehaviour hitEventReceiver;   // optional; receives hitEventName on each hit
     public string hitEventName = "OnPunchTargetHit";
-
-    [Header("Impact FX")]
-    public bool impactFx;                // play the shared PunchImpactFx burst on each hit
-    public Renderer impactGate;          // optional; while this renderer is hidden the burst is skipped
-    public bool impactSound;             // the burst also plays the hit sound (off where the hook owns it)
 
     [HideInInspector] public PunchType LastPunchType = PunchType.None; // set just before the hook fires
     [HideInInspector] public float LastPunchSpeed = 0f;
@@ -49,13 +45,10 @@ public class PunchTarget : UdonSharpBehaviour
             detector.Register(this);
         else
             Debug.LogWarning("[PunchTarget] No PunchDetector in the scene; punches on " + gameObject.name + " are disabled");
-        if (impactFx)
-        {
-            GameObject fxGO = GameObject.Find(PunchImpactFx.ObjectName);
-            if (fxGO != null) sharedImpactFx = fxGO.GetComponent<PunchImpactFx>();
-            if (sharedImpactFx == null)
-                Debug.LogWarning("[PunchTarget] No " + PunchImpactFx.ObjectName + " in the scene; " + gameObject.name + " plays no impact FX");
-        }
+        GameObject fxGO = GameObject.Find(PunchImpactFx.ObjectName);
+        if (fxGO != null) sharedImpactFx = fxGO.GetComponent<PunchImpactFx>();
+        if (sharedImpactFx == null)
+            Debug.LogWarning("[PunchTarget] No active " + PunchImpactFx.ObjectName + " in the scene; hits on " + gameObject.name + " play no impact FX");
     }
 
     void OnDestroy()
@@ -76,9 +69,7 @@ public class PunchTarget : UdonSharpBehaviour
         HitCount++;
         if (hitEventReceiver != null && !string.IsNullOrEmpty(hitEventName))
             hitEventReceiver.SendCustomEvent(hitEventName);
-        // after the hook, so a hook that hides the gate this hit already mutes it
-        if (sharedImpactFx != null && (impactGate == null || impactGate.enabled))
-            sharedImpactFx.Play(this, impactSound);
+        if (sharedImpactFx != null) sharedImpactFx.Play(this);
         player.PlayHapticEventInHand(
             isLeft ? VRC_Pickup.PickupHand.Left : VRC_Pickup.PickupHand.Right,
             0.1f, Mathf.Clamp01(speed / 8f), 0.5f);

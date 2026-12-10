@@ -1,8 +1,8 @@
 using UdonSharp;
 using UnityEngine;
 
-// The one punch impact VFX in the scene: a burst of streak lines flying off the contact point, scaled by how fast the
-// punch landed. Lives on the ImpactFx object; every PunchTarget with impactFx on calls Play when it is hit. The streaks
+// The one punch impact feedback in the scene: a burst of streak lines flying off the contact point and the hit sound,
+// both scaled by how fast the punch landed. Lives on the ImpactFx object; every PunchTarget calls Play when it is hit. The streaks
 // simulate in world space, so moving fxRoot to the next hit leaves earlier bursts where they were and one emitter
 // serves every target. Look only, fully local.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
@@ -32,8 +32,7 @@ public class PunchImpactFx : UdonSharpBehaviour
         if (fxRoot == null) fxRoot = transform;
     }
 
-    // withSound: also play the speed-scaled hit sound (off where another script owns it, e.g. the punch bags)
-    public void Play(PunchTarget t, bool withSound)
+    public void Play(PunchTarget t)
     {
         if (fxRoot == null) fxRoot = transform;
         float power = Mathf.InverseLerp(softSpeed, hardSpeed, t.LastPunchSpeed);
@@ -47,7 +46,7 @@ public class PunchImpactFx : UdonSharpBehaviour
         fxRoot.position = point;
         fxRoot.rotation = Quaternion.LookRotation(-dir.normalized);
 
-        if (withSound) PlaySound(power);
+        PlaySound(power);
 
         if (streaks != null)
         {
