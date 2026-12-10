@@ -323,6 +323,20 @@ public static class HomeGymBuilder
                 settingPads[i] = NewContentPad(button, settingsPage, "Setting" + i, column + columnWidth * 0.5f - 30f, y, 60f, 24f, Cyan, "", 10f, "_OnSettingPad", i);
             }
 
+            // Language: one toggle per language (the active one latched) on a row of its own under the settings.
+            const int languagePadCount = 4;
+            float languageY = ContentTop - 18f - 2 * 32f;
+            Place(AddImage(NewUi("Rule" + 99, settingsPage), kit.Glow, WithAlpha(Cyan, 0.12f)).rectTransform, 0f, languageY + 16f, ContentWidth, 0.5f);
+            TextMeshProUGUI languageCaption = AddLabel(kit, Place(NewUi("LanguageLabel", settingsPage), -ContentWidth * 0.5f + 70f, languageY, 120f, 14f), 10f, TextColor, TextAlignmentOptions.Left);
+            languageCaption.text = "LANGUAGE";
+            MenuPad[] languagePads = new MenuPad[languagePadCount];
+            float languagePadWidth = 64f;
+            for (int i = 0; i < languagePadCount; i++)
+            {
+                float x = ContentWidth * 0.5f - languagePadWidth * 0.5f - 4f - (languagePadCount - 1 - i) * (languagePadWidth + 4f);
+                languagePads[i] = NewContentPad(button, settingsPage, "Language" + i, x, languageY, languagePadWidth, 24f, Cyan, "", 9f, "_OnLanguagePad", i);
+            }
+
             // ── Progress: level, title and XP bar on the left, today's XP against each activity's daily cap on the right
             RectTransform progressPage = Stretch(NewUi("ProgressPage", panel));
             float progressTop = ContentTop - 12f;
@@ -509,6 +523,8 @@ public static class HomeGymBuilder
             so.FindProperty("questResetLabel").objectReferenceValue = questReset;
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             SetArray(so.FindProperty("settingPads"), settingPads);
+            SetArray(so.FindProperty("languagePads"), languagePads);
+            so.FindProperty("languageCaptionLabel").objectReferenceValue = languageCaption;
             so.FindProperty("guidePage").objectReferenceValue = guidePage.gameObject;
             SetArray(so.FindProperty("guidePages"), guidePages);
             SetArray(so.FindProperty("guidePageLabels"), guidePageLabels);

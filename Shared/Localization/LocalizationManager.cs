@@ -89,6 +89,12 @@ public class LocalizationManager : UdonSharpBehaviour
         return string.IsNullOrEmpty(s) ? key : s;
     }
 
+    public string GetLanguageName(int index)
+    {
+        if (tables == null || index < 0 || index >= tables.Length || tables[index] == null) return "";
+        return tables[index].DisplayName;
+    }
+
     public string[] GetAllLanguageCodes()
     {
         if (tables == null) return new string[0];

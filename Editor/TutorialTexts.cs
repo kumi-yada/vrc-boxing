@@ -29,6 +29,9 @@ public static class TutorialTexts
         new[] { HintVrSubKey, "hold the stick down", "スティックを下に長押し" },
         new[] { HintDesktopKey, "PRESS B FOR MENU", "Bキーでメニュー" },
 
+        // ── Settings page
+        new[] { "settings.language", "LANGUAGE", "言語" },
+
         // ── Page 1: what there is to do here
         new[] { ExcerciseUI.GuidePageKey(0), "WHAT YOU CAN DO HERE", "ここでできること" },
         new[] { Title(Bags), "BAGS & EXERCISES", "サンドバッグと筋トレ" },

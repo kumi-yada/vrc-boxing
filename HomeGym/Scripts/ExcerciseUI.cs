@@ -142,6 +142,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Header("Settings Page")]
     [SerializeField] private GameObject settingsPage;
     [SerializeField] private MenuPad[] settingPads;
+    [Tooltip("One toggle per language (LocalizationManager table order); pads beyond the language count stay hidden.")]
+    [SerializeField] private MenuPad[] languagePads;
+    [SerializeField] private TextMeshProUGUI languageCaptionLabel;
 
     [Header("Progress Page")]
     [Tooltip("Level, title and XP bar on the left; today's XP per activity (PlayerProgress ACT_* order) on the right.")]
@@ -251,7 +254,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = tabPads.Length + 5 + listPads.Length + settingPads.Length + tunePads.Length;
+        int count = tabPads.Length + 5 + listPads.Length + settingPads.Length + languagePads.Length + tunePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
@@ -262,6 +265,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         _pads[n++] = guideNextPad;
         for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
         for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
+        for (int i = 0; i < languagePads.Length; i++) _pads[n++] = languagePads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
     }
 
@@ -676,6 +680,14 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshPage();
     }
 
+    public void _OnLanguagePad()
+    {
+        FindLocalization();
+        if (localization == null) return;
+        localization.SetLanguage(_padArg);
+        RefreshPage();
+    }
+
     public void _OnGuideBack()
     {
         if (_guidePage > 0) _guidePage--;
@@ -809,6 +821,19 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
+
+        FindLocalization();
+        int languages = localization != null ? localization.LanguageCount : 0;
+        int current = localization != null ? localization.CurrentLanguage : -1;
+        SetText(languageCaptionLabel, Translate("settings.language"));
+        for (int i = 0; i < languagePads.Length; i++)
+        {
+            bool shown = i < languages;
+            SetActive(languagePads[i].gameObject, shown);
+            if (!shown) continue;
+            languagePads[i].SetLabel(localization.GetLanguageName(i));
+            SetLatched(languagePads[i], i == current);
+        }
     }
 
     // ── Guide ────────────────────────────────────────────────────────
