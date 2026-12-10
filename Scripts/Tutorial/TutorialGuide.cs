@@ -4,11 +4,12 @@ using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 
 // Per-place tutorials: one short hologram card per place, shown the first time the player gets there and never again once
-// it has been closed (PlayerData "Tutorial.Place.<id>"; leaving the place closes it too).
+// the player has closed it with its CLOSE pad (PlayerData "Tutorial.Place.<id>"). Leaving the place only hides the card,
+// so it comes back the next time they get there.
 //  - Punching bags and the boxing ring: entering one of the place's zones (boxes, see zoneBoxes) opens the card in front of
 //    the head; it tags along, re-centring once the player looks away, so it can still be pressed or clicked.
-//  - Station modes: picking a mode for the first time (StationModeSelector calls ShowStationMode) opens that mode's card at
-//    the station, beside the dummy, fixed in place; it closes when the player steps out of the play area.
+//  - Station modes: picking a mode whose card hasn't been closed yet (StationModeSelector calls ShowStationMode) opens it at
+//    the station, beside the dummy, fixed in place; it hides when the player steps out of the play area.
 //  - The hand menu has no card; MenuHint points at the menu until it has been opened once, under PLACE_MENU's key.
 // Every place's text can be read again in the hand menu's Guide tab (ExcerciseUI uses TitleKey / BodyKey).
 // The close pad is pressed by either index fingertip in VR, clicked with the pointer on desktop. Fully local.
@@ -162,10 +163,10 @@ public class TutorialGuide : UdonSharpBehaviour
         deck.SetPositionAndRotation(_anchorPos, _anchorRot);
     }
 
-    public void Close()
+    // Hides the card without counting it as seen.
+    public void Hide()
     {
         if (_shown < 0) return;
-        MarkSeen(_shown);
         _shown = -1;
         _stationArea = null;
         if (deck != null) deck.gameObject.SetActive(false);
@@ -174,14 +175,16 @@ public class TutorialGuide : UdonSharpBehaviour
     public void _OnClose()
     {
         if (clickSound != null) clickSound.Play();
-        Close();
+        // Only closing it by hand counts as seen.
+        MarkSeen(_shown);
+        Hide();
     }
 
     private void Show(int place, bool follow, StationPlayArea area)
     {
         if (deck == null) return;
-        // Only one card at a time; the one it replaces counts as closed.
-        if (_shown >= 0 && _shown != place) Close();
+        // Only one card at a time; the one it replaces isn't counted as seen.
+        if (_shown >= 0 && _shown != place) Hide();
         _shown = place;
         _follow = follow;
         _recentring = false;
@@ -221,11 +224,11 @@ public class TutorialGuide : UdonSharpBehaviour
                 if (now == _inside[p]) continue;
                 _inside[p] = now;
                 if (now && !_seen[p]) ShowFollowing(p, player);
-                else if (!now && _shown == p) Close();
+                else if (!now && _shown == p) Hide();
             }
         }
 
-        if (_shown >= 0 && _stationArea != null && !_stationArea.IsInside()) Close();
+        if (_shown >= 0 && _stationArea != null && !_stationArea.IsInside()) Hide();
     }
 
     private void ShowFollowing(int place, VRCPlayerApi player)
