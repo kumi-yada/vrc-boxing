@@ -35,7 +35,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private readonly string[] SfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
 
     // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
-    // Texts are localization keys (written by TutorialInstaller from TutorialTexts).
+    // Texts are localization keys, set in the Localization prefab's tables.
     public const int GUIDE_PAGE_COUNT = 2;
     public const int GUIDE_COLUMNS = 3;
     // PlayerData flag: the menu has been opened before. The first open shows the Guide; MenuHint shows until it is set.
