@@ -1,5 +1,6 @@
 ﻿
 using UdonSharp;
+using VRC.Udon;
 using UnityEngine;
 using TMPro;
 
@@ -66,6 +67,21 @@ public class Notification : UdonSharpBehaviour
         PlaySfx(audioSource, clip, 1f);
 
         SendCustomEventDelayedSeconds(nameof(FadeInStep), _fadeInStepDelay);
+    }
+
+    private AudioPool _sfxPool;
+
+    // Plays through the shared pool's SFX volume; unscaled when the pool isn't found.
+    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
+    {
+        if (source == null || clip == null) return;
+        if (_sfxPool == null)
+        {
+            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
+        }
+        if (_sfxPool != null) _sfxPool.PlayOnSource(source, clip, volume);
+        else source.PlayOneShot(clip, volume);
     }
 
     public void FadeInStep()
