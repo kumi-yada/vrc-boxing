@@ -20,7 +20,7 @@ using VRC.SDKBase;
 //
 // XP and levels: every activity converts its result into XP (see the XP table in the inspector), capped per activity
 // per local day so grinding one activity pays no more than a mix. The level is derived from Progress.Xp, never
-// stored: XpForLevel(n) = 100 * n^1.5 is the XP from level n to n+1, levels start at 1, and every 10 levels
+// stored: XpForLevel(n) = 100 * n^1.3 is the XP from level n to n+1, levels start at 1, and every 10 levels
 // earns a title (TitleForLevel). On a level-up the local player gets a popup with a sound and a burst at their
 // feet. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
 //
@@ -207,7 +207,7 @@ public class PlayerProgress : UdonSharpBehaviour
     public static int XpForLevel(int n)
     {
         if (n < 1) n = 1;
-        return Mathf.FloorToInt(100f * Mathf.Pow(n, 1.5f));
+        return Mathf.FloorToInt(100f * Mathf.Pow(n, 1.3f));
     }
 
     // Total XP at which level n starts (level 1 starts at 0).
