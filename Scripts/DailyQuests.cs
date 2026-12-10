@@ -54,6 +54,7 @@ public class DailyQuests : UdonSharpBehaviour
     public const int Q_PUNCHES = 5;     // goal punches (bags + stations), summed
     public const int Q_MODE_PUNCHES = 6; // target mode, goal punches / hits in that station, summed
     public const int Q_DODGES = 7;      // goal dodges (Slip Gate), summed
+    public const int Q_SETS = 8;        // goal finished exercise sets (any exercise), summed
 
     public const int ANY = -1;
 
@@ -137,26 +138,17 @@ public class DailyQuests : UdonSharpBehaviour
         // Ids are positions in this whole list: add new quests at the very end (any category) and don't reorder or
         // remove, or every pick after the change moves (mid-day progress on a moved quest is dropped, never misattributed).
         // AddQuest(category, type, target, start goal, step per levelsPerStep levels, cap, title)
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SQUAT, 10, 2, 20, "Do {n} squats");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 5, 2, 15, "Do {n} push-ups");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 8, 2, 20, "Do {n} sit-ups");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_LUNGE, 8, 2, 20, "Do {n} lunges");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 10, 5, 30, "Do {n} jumping jacks");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_BURPEES, 3, 1, 8, "Do {n} burpees");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 10, 2, 20, "Do {n} calf raises");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, 10, 2, 24, "Do {n} Russian twists");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 10, 5, 40, "Do {n} high knees");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_PLANK, 10, 5, 45, "Hold a {n} s plank");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_SQUAT_HOLD, 10, 5, 30, "Hold a {n} s squat");
+        AddQuest(CAT_WORKOUT, Q_REPS, ANY, 10, 5, 40, "Do {n} reps of any exercise");
+        AddQuest(CAT_WORKOUT, Q_HOLD_TOTAL, ANY, 10, 5, 40, "Hold for {n} s in total");
+        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ANY, 10, 5, 30, "Do a {n} s hold");
+        AddQuest(CAT_WORKOUT, Q_SETS, ANY, 1, 1, 3, "Finish {n} exercise set{s}");
 
         AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 10, 5, 40, "Land {n} punches in Combo Cutter");
         AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_REACTION, 10, 2, 30, "Hit {n} targets in Reaction");
         AddQuest(CAT_STATION, Q_DODGES, PlayerProgress.MODE_SLIP_GATE, 10, 2, 30, "Dodge {n} attacks in Slip Gate");
-        AddQuest(CAT_STATION, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}");
 
         AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches");
-        AddQuest(CAT_OTHER, Q_REPS, ANY, 20, 5, 60, "Do {n} reps of any exercise");
-        AddQuest(CAT_OTHER, Q_HOLD_TOTAL, ANY, 20, 5, 60, "Hold for {n} s in total");
+        AddQuest(CAT_OTHER, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}");
     }
 
     private void AddQuest(int category, int type, int target, int goal, int step, int cap, string title)
@@ -330,6 +322,7 @@ public class DailyQuests : UdonSharpBehaviour
             if (!target) continue;
             if (type == Q_REPS && reps > 0) Advance(s, reps);
             else if ((type == Q_HOLD_BEST || type == Q_HOLD_TOTAL) && holdSeconds > 0) Advance(s, holdSeconds);
+            else if (type == Q_SETS && (reps > 0 || holdSeconds > 0)) Advance(s, 1);
         }
     }
 
