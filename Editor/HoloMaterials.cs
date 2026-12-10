@@ -40,17 +40,6 @@ public static class HoloMaterials
         return m;
     }
 
-    // the energy strands: the ring's ropes and the punch bags' ceiling tethers
-    public static Material Rope()
-    {
-        Material m = LoadOrCreate("Rope", "HomeGym/HoloRope");
-        m.SetColor("_Color", new Color(0.55f, 0.92f, 1f, 0.75f));
-        m.SetFloat("_Core", 0.3f);
-        m.SetFloat("_DashCount", 6f);
-        m.SetFloat("_DashSpeed", 0.4f);
-        return m;
-    }
-
     // the soft light pool on the floor: under the dummy projector and the bag emitters, and the ring's emblem
     public static Material FloorGlow()
     {
