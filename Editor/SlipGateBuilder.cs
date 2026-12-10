@@ -66,7 +66,7 @@ public static class SlipGateBuilder
         manager.headZone = zoneGo.GetComponent<BoxCollider>();
         manager.scoreboard = scoreboard;
         manager.textColor = HoloUi.TextColor;
-        manager.feedbackSource = feedback;
+        manager.feedbackSource = UdonSharpUndo.AddComponent<SfxSource>(feedback.gameObject);
         manager.dodgeClip = dodgeClip;
         manager.hitClip = hitClip;
         manager.telegraphColors = new[] { Cyan, Orange, Magenta };
@@ -123,7 +123,7 @@ public static class SlipGateBuilder
         dummy.animator = animator;
         dummy.leadGlove = AddGlove(DummyModel.FindBone(modelGo.transform, DummyModel.LeadHand), gloveMat);
         dummy.rearGlove = AddGlove(DummyModel.FindBone(modelGo.transform, DummyModel.RearHand), gloveMat);
-        dummy.cueSource = AddAudio(go, 0.8f);
+        dummy.cueSource = UdonSharpUndo.AddComponent<SfxSource>(AddAudio(go, 0.8f).gameObject);
         dummy.idleState = "Idle";
         dummy.clipStates = PunchClips.ToArray();
         dummy.contactTimes = contact;

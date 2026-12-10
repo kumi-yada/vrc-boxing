@@ -1,5 +1,4 @@
 using UdonSharp;
-using VRC.Udon;
 using UnityEngine;
 using VRC.SDKBase;
 
@@ -51,7 +50,7 @@ public class StationPlayArea : UdonSharpBehaviour
     public Color insideColor = new Color(0.1f, 0.95f, 1f, 0.3f);
     public Color playingColor = new Color(0.1f, 0.95f, 1f, 0.06f);
     public Color pausedColor = new Color(1f, 0.55f, 0f, 0.3f);
-    public AudioSource audioSource;
+    public SfxSource audioSource;
     [Tooltip("Loops for as long as the calibration runs")]
     public AudioClip calibrateLoopClip;
     [Tooltip("Played whenever a station game starts (not on a resume after a pause)")]
@@ -343,48 +342,18 @@ public class StationPlayArea : UdonSharpBehaviour
     private void StartCalibrationLoop()
     {
         if (audioSource == null || calibrateLoopClip == null) return;
-        audioSource.Stop();
-        audioSource.clip = calibrateLoopClip;
-        audioSource.loop = true;
-        if (_sfxPool == null)
-        {
-            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
-            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
-        }
-        if (!_loopVolumeKnown) { _loopBaseVolume = audioSource.volume; _loopVolumeKnown = true; }
-        audioSource.volume = _loopBaseVolume * (_sfxPool != null ? _sfxPool.GetSfxVolume() : 1f);
-        audioSource.Play();
+        audioSource.PlayLoop(calibrateLoopClip);
     }
 
     private void StopCalibrationLoop()
     {
-        if (audioSource == null || audioSource.clip != calibrateLoopClip) return;
-        audioSource.Stop();
-        audioSource.loop = false;
-        audioSource.clip = null;
-        if (_loopVolumeKnown) audioSource.volume = _loopBaseVolume;
-    }
-
-    private AudioPool _sfxPool;
-    private float _loopBaseVolume;
-    private bool _loopVolumeKnown;
-
-    // Plays through the shared pool's SFX volume; unscaled when the pool isn't found.
-    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
-    {
-        if (source == null || clip == null) return;
-        if (_sfxPool == null)
-        {
-            GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
-            if (poolObject != null) _sfxPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
-        }
-        if (_sfxPool != null) _sfxPool.PlayOnSource(source, clip, volume);
-        else source.PlayOneShot(clip, volume);
+        if (audioSource == null || !audioSource.IsLooping(calibrateLoopClip)) return;
+        audioSource.StopLoop();
     }
 
     private void Play(AudioClip clip)
     {
-        PlaySfx(audioSource, clip, 1f);
+        if (audioSource != null) audioSource.PlayClip(clip);
     }
 
     private void UpdateFloor()

@@ -1,4 +1,5 @@
 using UdonSharp;
+using VRC.Udon;
 using UnityEngine;
 using VRC.SDK3.UdonNetworkCalling;
 using VRC.SDKBase;
@@ -34,24 +35,17 @@ public class AudioPool : UdonSharpBehaviour
     [Tooltip("Clips a network play may reference by index. Every clip passed to a networked method must also be listed here, or the remote clients cannot resolve it and stay silent.")]
     [SerializeField] private AudioClip[] clips;
 
-    // Master scale for every sound played through the pool (the player's SFX volume setting), 0..1.
-    private float sfxVolume = 1f;
+    private GameSettings _settings;
 
-    public void SetSfxVolume(float volume)
+    // The player's SFX volume (GameSettings); full volume until the settings object is found.
+    private float SfxScale()
     {
-        sfxVolume = Mathf.Clamp01(volume);
-    }
-
-    // One-shot on a caller's own source (UI clicks, notifications, ...), scaled by the SFX volume.
-    public void PlayOnSource(AudioSource source, AudioClip clip, float volume)
-    {
-        if (source == null || clip == null) return;
-        source.PlayOneShot(clip, volume * sfxVolume);
-    }
-
-    public float GetSfxVolume()
-    {
-        return sfxVolume;
+        if (_settings == null)
+        {
+            GameObject settingsObject = GameObject.Find(GameSettings.ObjectName);
+            if (settingsObject != null) _settings = (GameSettings)settingsObject.GetComponent(typeof(UdonBehaviour));
+        }
+        return _settings != null ? _settings.GetSfxVolume() : 1f;
     }
 
     // Rotates through sources so consecutive sounds land on different ones.
@@ -191,7 +185,7 @@ public class AudioPool : UdonSharpBehaviour
             if (source == null) continue;
             source.transform.position = position;
             source.pitch = pitch;
-            source.PlayOneShot(clip, volume * sfxVolume);
+            source.PlayOneShot(clip, volume * SfxScale());
             Debug.Log("[AudioPool] played '" + clip.name + "' on '" + source.name + "' at " + position);
             return;
         }

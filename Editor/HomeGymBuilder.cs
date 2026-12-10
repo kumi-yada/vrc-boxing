@@ -166,7 +166,7 @@ public static class HomeGymBuilder
             SerializedObject so = new SerializedObject(tracker);
             so.FindProperty("calibrationDuration").floatValue = 2f;
             so.FindProperty("positionSmoothing").floatValue = 5f;
-            so.FindProperty("repCompleteSFX").objectReferenceValue = repSound.GetComponent<AudioSource>();
+            so.FindProperty("repCompleteSFX").objectReferenceValue = repSound.GetComponent<SfxSource>() ?? UdonSharpUndo.AddComponent<SfxSource>(repSound.gameObject);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             ExerciseHud hudScript = hud.GetComponent<ExerciseHud>();
@@ -498,7 +498,7 @@ public static class HomeGymBuilder
             so.FindProperty("deck").objectReferenceValue = deck;
             so.FindProperty("deckBody").objectReferenceValue = body;
             so.FindProperty("tuneDeck").objectReferenceValue = tuneDeck;
-            so.FindProperty("clickSound").objectReferenceValue = clickSound;
+            so.FindProperty("clickSound").objectReferenceValue = UdonSharpUndo.AddComponent<SfxSource>(clickSound.gameObject);
             so.FindProperty("openClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/メニューを開く1.mp3");
             so.FindProperty("closeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/データ表示2.mp3");
             so.FindProperty("repSound").objectReferenceValue = repSound;

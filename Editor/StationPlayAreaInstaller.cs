@@ -64,7 +64,7 @@ public static class StationPlayAreaInstaller
 
         area.size = AreaSize;
         area.floorMarker = floorRenderer;
-        area.audioSource = audio;
+        area.audioSource = audio.GetComponent<SfxSource>() ?? UdonSharpUndo.AddComponent<SfxSource>(audio.gameObject);
         area.calibrateLoopClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/データ表示1.mp3");
         area.gameStartClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合開始のゴング.mp3");
         area.gameEndClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/試合終了のゴング.mp3");

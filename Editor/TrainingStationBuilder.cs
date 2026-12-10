@@ -232,7 +232,7 @@ public static class TrainingStationBuilder
         audio.minDistance = 1.5f;
         audio.maxDistance = 10f;
         audio.rolloffMode = AudioRolloffMode.Linear;
-        power.audioSource = audio;
+        power.audioSource = UdonSharpUndo.AddComponent<SfxSource>(audio.gameObject);
         power.powerUpClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/メニューを開く4.mp3");
         power.powerDownClip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundDir + "/データ表示2.mp3");
     }

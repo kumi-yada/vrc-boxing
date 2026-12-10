@@ -32,9 +32,6 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private const int TUNE_COUNT = 6;
 
-    private const int SFX_COUNT = 4;
-    private const int SFX_DEFAULT = 3;
-    private readonly float[] SfxLevels = { 0f, 0.25f, 0.6f, 1f };
     private readonly string[] SfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
 
     // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
@@ -110,7 +107,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float fingerTipExtension = 0.018f;
 
     [Header("Audio")]
-    [SerializeField] private AudioSource clickSound;
+    [SerializeField] private SfxSource clickSound;
     [SerializeField] private AudioClip openClip;
     [SerializeField] private AudioClip closeClip;
     [SerializeField] private AudioSource repSound;
@@ -230,8 +227,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _hudOn = true;
     private bool _repSoundOn = true;
     private bool _hapticsOn = true;
-    private int _sfxLevel = SFX_DEFAULT;
-    private AudioPool audioPool;
+    private GameSettings gameSettings;
     private bool _restored;
 
     private float _progressRefreshTimer;
@@ -492,7 +488,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void OnPadPressed(MenuPad pad, bool byFinger, bool rightHand)
     {
-        if (clickSound != null) PlaySfx(clickSound, clickSound.clip, 1f);
+        if (clickSound != null) clickSound.Play();
         if (_hapticsOn && byFinger)
         {
             Networking.LocalPlayer.PlayHapticEventInHand(
@@ -609,13 +605,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         if (FindMenuHint()) menuHint.MarkOpened();
         RefreshPage();
-        PlaySfx(clickSound, openClip, 1f);
+        if (clickSound != null) clickSound.PlayClip(openClip);
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
     }
 
     private void CloseMenu()
     {
-        if (_menuOpen) PlaySfx(clickSound, closeClip, 1f);
+        if (_menuOpen && clickSound != null) clickSound.PlayClip(closeClip);
         _menuOpen = false;
     }
 
@@ -701,9 +697,9 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnSfxPad()
     {
-        _sfxLevel = Mathf.Clamp(_padArg, 0, SFX_COUNT - 1);
-        ApplySettings();
-        SaveSettings();
+        FindGameSettings();
+        if (gameSettings == null) return;
+        gameSettings.SetSfxLevel(_padArg);
         RefreshPage();
     }
 
@@ -842,10 +838,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
 
         SetText(sfxCaptionLabel, Translate("settings.sfx"));
-        for (int i = 0; i < sfxPads.Length && i < SFX_COUNT; i++)
+        FindGameSettings();
+        int sfxLevel = gameSettings != null ? gameSettings.GetSfxLevel() : -1;
+        for (int i = 0; i < sfxPads.Length && i < SfxNames.Length; i++)
         {
             sfxPads[i].SetLabel(SfxNames[i]);
-            SetLatched(sfxPads[i], i == _sfxLevel);
+            SetLatched(sfxPads[i], i == sfxLevel);
         }
 
         FindLocalization();
@@ -1128,28 +1126,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (hud != null) hud.SetHudEnabled(_hudOn);
         if (repSound != null) repSound.mute = !_repSoundOn;
-        ApplySfxVolume();
     }
 
-    private void FindAudioPool()
+    private void FindGameSettings()
     {
-        if (audioPool != null) return;
-        GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
-        if (poolObject != null) audioPool = (AudioPool)poolObject.GetComponent(typeof(UdonBehaviour));
-    }
-
-    private void ApplySfxVolume()
-    {
-        FindAudioPool();
-        if (audioPool != null) audioPool.SetSfxVolume(SfxLevels[_sfxLevel]);
-    }
-
-    private void PlaySfx(AudioSource source, AudioClip clip, float volume)
-    {
-        if (source == null || clip == null) return;
-        FindAudioPool();
-        if (audioPool != null) audioPool.PlayOnSource(source, clip, volume);
-        else source.PlayOneShot(clip, volume);
+        if (gameSettings != null) return;
+        GameObject found = GameObject.Find(GameSettings.ObjectName);
+        if (found != null) gameSettings = (GameSettings)found.GetComponent(typeof(UdonBehaviour));
     }
 
     private void SaveSettings()
@@ -1159,7 +1142,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         PlayerData.SetBool("HandMenu.Hud", _hudOn);
         PlayerData.SetBool("HandMenu.RepSound", _repSoundOn);
         PlayerData.SetBool("HandMenu.Haptics", _hapticsOn);
-        PlayerData.SetInt("HandMenu.SfxLevel", _sfxLevel);
     }
 
     public override void OnPlayerRestored(VRCPlayerApi player)
@@ -1170,12 +1152,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
-        int level;
-        if (PlayerData.TryGetInt(player, "HandMenu.SfxLevel", out level)) _sfxLevel = Mathf.Clamp(level, 0, SFX_COUNT - 1);
         if (PlayerData.TryGetBool(player, KEY_MENU_OPENED, out value) && value) _menuOpenedBefore = true;
         // Opened before the data arrived: remember it now.
         else if (_menuOpenedBefore) PlayerData.SetBool(KEY_MENU_OPENED, true);
-        ApplySfxVolume();
         if (_initialized) ApplySettings();
         if (_menuOpen) RefreshPage();
     }
