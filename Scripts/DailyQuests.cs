@@ -26,6 +26,7 @@ using VRC.SDKBase;
 // Key layout (all local player's PlayerData, owned by this behaviour):
 //   Quests.Day             int   day key (UTC days since 0001-01-01) the slots below belong to
 //   Quests.Level           int   player level the day's goals were scaled for
+//   Quests.Exercises       int   bit mask of the exercises (ExcerciseTracker.EXERCISE_*) done today, for the variety quest
 //   Quests.Id.<slot>       int   quest id in that slot (progress is dropped if the pool changed under it)
 //   Quests.Progress.<slot> int   progress toward the quest goal, clamped to the goal
 //   Quests.Done.<slot>     bool  completed and paid
@@ -54,12 +55,14 @@ public class DailyQuests : UdonSharpBehaviour
     public const int Q_PUNCHES = 5;     // goal punches (bags + stations), summed
     public const int Q_MODE_PUNCHES = 6; // target mode, goal punches / hits in that station, summed
     public const int Q_DODGES = 7;      // goal dodges (Slip Gate), summed
+    public const int Q_VARIETY = 9;     // goal different exercises done (counted once each per day)
     public const int Q_SETS = 8;        // goal finished exercise sets (any exercise), summed
 
     public const int ANY = -1;
 
     public const string KEY_DAY = "Quests.Day";
     public const string KEY_LEVEL = "Quests.Level";
+    public const string KEY_EXERCISES = "Quests.Exercises";
     public const string KEY_ID = "Quests.Id.";
     public const string KEY_PROGRESS = "Quests.Progress.";
     public const string KEY_DONE = "Quests.Done.";
@@ -107,6 +110,7 @@ public class DailyQuests : UdonSharpBehaviour
     private bool restored;
     private int dayKey = -1;
     private int questLevel = 1;
+    private int exerciseMask;
     private int[] slotQuest = new int[SLOT_COUNT];
     private int[] slotGoal = new int[SLOT_COUNT];
     private int[] slotReward = new int[SLOT_COUNT];
@@ -140,7 +144,7 @@ public class DailyQuests : UdonSharpBehaviour
         // AddQuest(category, type, target, start goal, step per levelsPerStep levels, cap, title)
         AddQuest(CAT_WORKOUT, Q_REPS, ANY, 10, 5, 40, "Do {n} reps of any exercise");
         AddQuest(CAT_WORKOUT, Q_HOLD_TOTAL, ANY, 10, 5, 40, "Hold for {n} s in total");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ANY, 10, 5, 30, "Do a {n} s hold");
+        AddQuest(CAT_WORKOUT, Q_VARIETY, ANY, 2, 1, 4, "Finish {n} different exercises");
         AddQuest(CAT_WORKOUT, Q_SETS, ANY, 1, 1, 3, "Finish {n} exercise set{s}");
 
         AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 10, 5, 40, "Land {n} punches in Combo Cutter");
@@ -229,6 +233,7 @@ public class DailyQuests : UdonSharpBehaviour
             slotDone[s] = false;
         }
         questLevel = 1;
+        exerciseMask = 0;
         ApplyScaling();
     }
 
@@ -284,6 +289,14 @@ public class DailyQuests : UdonSharpBehaviour
             slotProgress[s] = MergeProgress(s, saved, slotProgress[s]);
             slotDone[s] = done;
         }
+        // exercises done today: what was saved plus whatever was done before the restore
+        exerciseMask |= sameDay ? GetInt(KEY_EXERCISES) : 0;
+        PlayerData.SetInt(KEY_EXERCISES, exerciseMask);
+        for (int s = 0; s < SLOT_COUNT; s++)
+        {
+            int q = slotQuest[s];
+            if (q >= 0 && qType[q] == Q_VARIETY) slotProgress[s] = Mathf.Min(slotGoal[s], CountBits(exerciseMask));
+        }
         if (!sameDay) PlayerData.SetInt(KEY_DAY, dayKey);
         for (int s = 0; s < SLOT_COUNT; s++)
         {
@@ -310,14 +323,34 @@ public class DailyQuests : UdonSharpBehaviour
 
     // ---- reports (from PlayerProgress) ----
 
+    private static int CountBits(int mask)
+    {
+        int n = 0;
+        for (int i = 0; i < 31; i++) if (((mask >> i) & 1) != 0) n++;
+        return n;
+    }
+
     public void OnExercise(int exercise, int reps, int holdSeconds)
     {
         CheckDay();
+        bool newExercise = false;
+        if (exercise >= 0 && exercise < 31 && (reps > 0 || holdSeconds > 0))
+        {
+            int bit = 1 << exercise;
+            newExercise = (exerciseMask & bit) == 0;
+            exerciseMask |= bit;
+            if (newExercise && restored) PlayerData.SetInt(KEY_EXERCISES, exerciseMask);
+        }
         for (int s = 0; s < SLOT_COUNT; s++)
         {
             int q = slotQuest[s];
             if (q < 0) continue;
             int type = qType[q];
+            if (type == Q_VARIETY)
+            {
+                if (newExercise && restored) Advance(s, 1);   // before the restore the mask is counted on load
+                continue;
+            }
             bool target = qTarget[q] == ANY || qTarget[q] == exercise;
             if (!target) continue;
             if (type == Q_REPS && reps > 0) Advance(s, reps);
