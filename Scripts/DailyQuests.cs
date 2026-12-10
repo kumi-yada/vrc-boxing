@@ -158,7 +158,6 @@ public class DailyQuests : UdonSharpBehaviour
         AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 1, 1, 3, "Play {n} round{s} of Slip Gate");
 
         AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches");
-        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 60, 20, 200, "Land {n} punches");
         AddQuest(CAT_OTHER, Q_REPS, ANY, 20, 5, 60, "Do {n} reps of any exercise");
         AddQuest(CAT_OTHER, Q_HOLD_TOTAL, ANY, 20, 5, 60, "Hold for {n} s in total");
     }
