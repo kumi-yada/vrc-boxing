@@ -14,11 +14,12 @@ using VRC.SDKBase;
 // punches) here, so quests move with the same counters as XP. Rep, run and punch quests sum over the day; a hold
 // quest ("30 s plank") needs one hold that long, so it keeps the longest hold of the day.
 //
-// Quests adapt to the player's level: at the first load of a day the level is snapshotted (Quests.Level) and the
-// goals, the grade needed and the XP reward are scaled from it, so they stay fixed for the rest of the day even if
-// the player levels up meanwhile. Pool goals are the level 1 values; see ScaleFor, GoalFor, ParamFor and RewardFor.
+// Quests adapt to the player's level in steps: a quest starts easy (5 push-ups, 10 squats) and every
+// levelsPerStep levels its goal grows by the quest's own step up to its cap (push-ups 5 +2 per step up to 15). The
+// reward starts at questXp and grows by xpPerStep every time the goal actually grew. At the first load of a day the
+// level is snapshotted (Quests.Level), so a day's goals and rewards stay fixed even if the player levels up meanwhile.
 //
-// Completing a quest pays its reward (questXp scaled by level, uncapped). Completing all three advances the quest streak and pays
+// Completing a quest pays its reward (questXp plus xpPerStep per goal step, uncapped). Completing all three advances the quest streak and pays
 // streakBonusXp per streak day (up to streakBonusMaxDays). A missed day ends the streak: the next day with all
 // quests done starts again at 1.
 //
@@ -48,18 +49,13 @@ public class DailyQuests : UdonSharpBehaviour
     public const int Q_REPS = 0;        // target exercise (-1 = any), goal reps, summed
     public const int Q_HOLD_BEST = 1;   // target exercise, goal seconds, longest single hold
     public const int Q_HOLD_TOTAL = 2;  // target exercise (-1 = any), goal seconds, summed
-    public const int Q_GRADE = 3;       // target mode (-1 = any), param = worst grade rank that counts, goal 1
+    public const int Q_GRADE = 3;       // retired (grades no longer matter); kept so ids and types stay stable
     public const int Q_RUNS = 4;        // target mode (-1 = any), goal runs, summed
     public const int Q_PUNCHES = 5;     // goal punches (bags + stations), summed
+    public const int Q_MODE_PUNCHES = 6; // target mode, goal punches / hits in that station, summed
+    public const int Q_DODGES = 7;      // goal dodges (Slip Gate), summed
 
     public const int ANY = -1;
-
-    // grade ranks, best first
-    public const int GRADE_S = 0;
-    public const int GRADE_A = 1;
-    public const int GRADE_B = 2;
-    public const int GRADE_C = 3;
-    public const int GRADE_D = 4;
 
     public const string KEY_DAY = "Quests.Day";
     public const string KEY_LEVEL = "Quests.Level";
@@ -80,13 +76,11 @@ public class DailyQuests : UdonSharpBehaviour
     [Tooltip("The streak bonus stops growing after this many days.")]
     public int streakBonusMaxDays = 7;
 
-    [Header("Level scaling")]
-    [Tooltip("Goal and XP reward grow by this fraction of the base per level above 1 (0.08 = +8% per level).")]
-    public float scalePerLevel = 0.08f;
-    [Tooltip("Goals and rewards stop growing at this multiple of the base.")]
-    public float maxScale = 3f;
-    [Tooltip("Grade quests ask for one grade better every this many levels (S is the limit).")]
-    public int levelsPerGradeStep = 15;
+    [Header("Level steps")]
+    [Tooltip("Every this many levels a quest's goal grows by its step (until its cap).")]
+    public int levelsPerStep = 5;
+    [Tooltip("Extra XP for each time the goal has actually grown.")]
+    public int xpPerStep = 10;
 
     [Header("Feedback (local)")]
     public AudioClip questCompleteClip;
@@ -104,8 +98,9 @@ public class DailyQuests : UdonSharpBehaviour
     private int[] qCategory;
     private int[] qType;
     private int[] qTarget;
-    private int[] qParam;
-    private int[] qGoal;
+    private int[] qStep;
+    private int[] qCap;
+    private int[] qGoal;   // the level 1 goal
     private string[] qTitle;
 
     private bool restored;
@@ -113,7 +108,7 @@ public class DailyQuests : UdonSharpBehaviour
     private int questLevel = 1;
     private int[] slotQuest = new int[SLOT_COUNT];
     private int[] slotGoal = new int[SLOT_COUNT];
-    private int[] slotParam = new int[SLOT_COUNT];
+    private int[] slotReward = new int[SLOT_COUNT];
     private int[] slotProgress = new int[SLOT_COUNT];
     private bool[] slotDone = new bool[SLOT_COUNT];
 
@@ -133,47 +128,49 @@ public class DailyQuests : UdonSharpBehaviour
         qCategory = new int[max];
         qType = new int[max];
         qTarget = new int[max];
-        qParam = new int[max];
+        qStep = new int[max];
+        qCap = new int[max];
         qGoal = new int[max];
         qTitle = new string[max];
         poolCount = 0;
 
         // Ids are positions in this whole list: add new quests at the very end (any category) and don't reorder or
         // remove, or every pick after the change moves (mid-day progress on a moved quest is dropped, never misattributed).
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SQUAT, 0, 30, "Do {n} squats");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 0, 15, "Do {n} push-ups");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 0, 20, "Do {n} sit-ups");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_LUNGE, 0, 24, "Do {n} lunges");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 0, 40, "Do {n} jumping jacks");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_BURPEES, 0, 8, "Do {n} burpees");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 0, 30, "Do {n} calf raises");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, 0, 24, "Do {n} Russian twists");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 0, 50, "Do {n} high knees");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_PLANK, 0, 30, "Hold a {n} s plank");
-        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_SQUAT_HOLD, 0, 20, "Hold a {n} s squat");
+        // AddQuest(category, type, target, start goal, step per levelsPerStep levels, cap, title)
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SQUAT, 10, 2, 20, "Do {n} squats");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 5, 2, 15, "Do {n} push-ups");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 8, 2, 20, "Do {n} sit-ups");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_LUNGE, 8, 2, 20, "Do {n} lunges");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 20, 5, 50, "Do {n} jumping jacks");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_BURPEES, 3, 1, 8, "Do {n} burpees");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 15, 3, 30, "Do {n} calf raises");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, 10, 2, 24, "Do {n} Russian twists");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 20, 5, 50, "Do {n} high knees");
+        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_PLANK, 10, 5, 45, "Hold a {n} s plank");
+        AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_SQUAT_HOLD, 10, 5, 30, "Hold a {n} s squat");
 
-        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_COMBO, GRADE_B, 1, "Get a {g} grade or better in Combo Cutter");
-        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_REACTION, GRADE_B, 1, "Get a {g} grade or better in Reaction");
-        AddQuest(CAT_STATION, Q_GRADE, PlayerProgress.MODE_SLIP_GATE, GRADE_B, 1, "Get a {g} grade or better in Slip Gate");
-        AddQuest(CAT_STATION, Q_GRADE, ANY, GRADE_A, 1, "Get a {g} grade or better at any station");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 0, 2, "Finish {n} Combo Cutter runs");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 0, 2, "Finish {n} Reaction runs");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 0, 2, "Finish {n} Slip Gate runs");
-        AddQuest(CAT_STATION, Q_RUNS, ANY, 0, 3, "Finish {n} station runs");
+        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 20, 5, 50, "Land {n} punches in Combo Cutter");
+        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_REACTION, 10, 2, 30, "Hit {n} targets in Reaction");
+        AddQuest(CAT_STATION, Q_DODGES, PlayerProgress.MODE_SLIP_GATE, 10, 2, 30, "Dodge {n} attacks in Slip Gate");
+        AddQuest(CAT_STATION, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 1, 1, 3, "Play {n} round{s} of Combo Cutter");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 1, 1, 3, "Play {n} round{s} of Reaction");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 1, 1, 3, "Play {n} round{s} of Slip Gate");
 
-        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 0, 100, "Land {n} punches");
-        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 0, 200, "Land {n} punches");
-        AddQuest(CAT_OTHER, Q_REPS, ANY, 0, 60, "Do {n} reps of any exercise");
-        AddQuest(CAT_OTHER, Q_HOLD_TOTAL, ANY, 0, 60, "Hold for {n} s in total");
+        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches");
+        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 60, 20, 200, "Land {n} punches");
+        AddQuest(CAT_OTHER, Q_REPS, ANY, 20, 5, 60, "Do {n} reps of any exercise");
+        AddQuest(CAT_OTHER, Q_HOLD_TOTAL, ANY, 20, 5, 60, "Hold for {n} s in total");
     }
 
-    private void AddQuest(int category, int type, int target, int param, int goal, string title)
+    private void AddQuest(int category, int type, int target, int goal, int step, int cap, string title)
     {
         if (poolCount >= qType.Length) return;
         qCategory[poolCount] = category;
         qType[poolCount] = type;
         qTarget[poolCount] = target;
-        qParam[poolCount] = param;
+        qStep[poolCount] = step;
+        qCap[poolCount] = cap;
         qGoal[poolCount] = goal;
         qTitle[poolCount] = title;
         poolCount++;
@@ -249,33 +246,24 @@ public class DailyQuests : UdonSharpBehaviour
 
     // ---- level scaling ----
 
-    public float ScaleFor(int level)
+    // How many times the goal has grown at a level: one step per levelsPerStep levels, until the cap is reached.
+    public int StepsFor(int quest, int level)
     {
-        return Mathf.Clamp(1f + Mathf.Max(0, level - 1) * scalePerLevel, 1f, Mathf.Max(1f, maxScale));
+        if (quest < 0 || qStep[quest] <= 0) return 0;
+        int steps = Mathf.Max(0, level - 1) / Mathf.Max(1, levelsPerStep);
+        int maxSteps = Mathf.Max(0, qCap[quest] - qGoal[quest]) / qStep[quest];
+        return Mathf.Min(steps, maxSteps);
     }
 
-    // Base goal scaled for a level; big goals round to 5 so they read cleanly. Single-shot goals (grade quests) stay 1.
     public int GoalFor(int quest, int level)
     {
         if (quest < 0) return 0;
-        int baseGoal = qGoal[quest];
-        if (qType[quest] == Q_GRADE) return baseGoal;
-        int goal = Mathf.Max(baseGoal, Mathf.RoundToInt(baseGoal * ScaleFor(level)));
-        if (goal >= 40) goal = (goal + 2) / 5 * 5;
-        return goal;
+        return qGoal[quest] + qStep[quest] * StepsFor(quest, level);
     }
 
-    // Worst grade rank that counts: one step better every levelsPerGradeStep levels.
-    public int ParamFor(int quest, int level)
+    public int RewardFor(int quest, int level)
     {
-        if (quest < 0) return 0;
-        if (qType[quest] != Q_GRADE) return qParam[quest];
-        return Mathf.Max(GRADE_S, qParam[quest] - (level - 1) / Mathf.Max(1, levelsPerGradeStep));
-    }
-
-    public int RewardFor(int level)
-    {
-        return Mathf.RoundToInt(questXp * ScaleFor(level));
+        return questXp + xpPerStep * StepsFor(quest, level);
     }
 
     private void ApplyScaling()
@@ -283,7 +271,7 @@ public class DailyQuests : UdonSharpBehaviour
         for (int s = 0; s < SLOT_COUNT; s++)
         {
             slotGoal[s] = GoalFor(slotQuest[s], questLevel);
-            slotParam[s] = ParamFor(slotQuest[s], questLevel);
+            slotReward[s] = RewardFor(slotQuest[s], questLevel);
         }
     }
 
@@ -364,7 +352,7 @@ public class DailyQuests : UdonSharpBehaviour
             }
             if (qTarget[q] != ANY && qTarget[q] != modeId) continue;
             if (type == Q_RUNS) Advance(s, 1);
-            else if (type == Q_GRADE && scorePct > 0f && GradeRank(grade) <= slotParam[s]) Advance(s, 1);
+            else if (type == Q_MODE_PUNCHES && punches > 0) Advance(s, punches);
         }
     }
 
@@ -379,13 +367,16 @@ public class DailyQuests : UdonSharpBehaviour
         }
     }
 
-    public static int GradeRank(string grade)
+    // Dodged attacks of a finished Slip Gate run.
+    public void OnDodges(int modeId, int dodges)
     {
-        if (grade == "S") return GRADE_S;
-        if (grade == "A") return GRADE_A;
-        if (grade == "B") return GRADE_B;
-        if (grade == "C") return GRADE_C;
-        return GRADE_D;
+        if (dodges <= 0) return;
+        CheckDay();
+        for (int s = 0; s < SLOT_COUNT; s++)
+        {
+            int q = slotQuest[s];
+            if (q >= 0 && qType[q] == Q_DODGES && (qTarget[q] == ANY || qTarget[q] == modeId)) Advance(s, dodges);
+        }
     }
 
     private void Advance(int slot, int amount)
@@ -421,7 +412,7 @@ public class DailyQuests : UdonSharpBehaviour
         slotDone[slot] = true;
         SaveSlot(slot);
 
-        int reward = RewardFor(questLevel);
+        int reward = slotReward[slot];
         Announce("QUEST COMPLETE\n" + GetTitle(slot) + "  +" + reward + " XP", questCompleteClip);
         if (progress != null) progress.AddXp(reward);
 
@@ -498,8 +489,7 @@ public class DailyQuests : UdonSharpBehaviour
     {
         int q = GetQuest(slot);
         if (q < 0) return "";
-        string[] grades = { "S", "A", "B", "C", "D" };
-        return qTitle[q].Replace("{n}", slotGoal[slot].ToString()).Replace("{g}", grades[Mathf.Clamp(slotParam[slot], 0, 4)]);
+        return qTitle[q].Replace("{n}", slotGoal[slot].ToString()).Replace("{s}", slotGoal[slot] == 1 ? "" : "s");
     }
 
     public string GetCategoryName(int slot)
@@ -514,14 +504,13 @@ public class DailyQuests : UdonSharpBehaviour
         }
     }
 
-    // "32 / 50", "45 / 60 s", "DONE  +50 XP"; a grade quest is all or nothing.
+    // "32 / 50", "45 / 60 s", "DONE  +50 XP"
     public string GetProgressText(int slot)
     {
         int q = GetQuest(slot);
         if (q < 0) return "";
-        if (IsDone(slot)) return "DONE  +" + RewardFor(questLevel) + " XP";
+        if (IsDone(slot)) return "DONE  +" + slotReward[slot] + " XP";
         int type = qType[q];
-        if (type == Q_GRADE) return "+" + RewardFor(questLevel) + " XP";
         string text = GetProgress(slot) + " / " + slotGoal[slot];
         if (type == Q_HOLD_BEST || type == Q_HOLD_TOTAL) text += " s";
         return text;

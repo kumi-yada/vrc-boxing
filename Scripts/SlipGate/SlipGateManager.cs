@@ -134,6 +134,7 @@ public class SlipGateManager : UdonSharpBehaviour
             GameObject go = GameObject.Find(PlayerProgress.ObjectName);
             if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
         }
+        if (progress != null) progress.ReportDodges(resultModeId, lastDodges);
         if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
     }
 

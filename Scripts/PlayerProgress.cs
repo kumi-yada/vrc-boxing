@@ -120,6 +120,12 @@ public class PlayerProgress : UdonSharpBehaviour
 
     // ---- reporting ----
 
+    // Attacks dodged in a finished Slip Gate run (call before ReportStationRun); only feeds the dodge quests.
+    public void ReportDodges(int modeId, int dodges)
+    {
+        if (quests != null) quests.OnDodges(modeId, dodges);
+    }
+
     public void ReportStationRun(int modeId, float scorePct, string grade, float duration, int punches)
     {
         AddInt(KEY_STATION_RUNS, 1);
