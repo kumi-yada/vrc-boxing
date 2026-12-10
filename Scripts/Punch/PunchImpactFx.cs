@@ -1,23 +1,21 @@
 using UdonSharp;
 using UnityEngine;
 
-// Impact VFX for punch targets: a burst of streak lines flying off the contact point, scaled by how fast the punch
-// landed. One instance can serve several targets (a station's dummy hit spots); it polls each
-// target's HitCount so it never takes the hit hook from the script that owns it. A target whose gate renderer is
-// hidden (the station dummy while the pads stand in for it) plays nothing. Look only, fully local.
+// The one punch impact VFX in the scene: a burst of streak lines flying off the contact point, scaled by how fast the
+// punch landed. Lives on the ImpactFx object; every PunchTarget with impactFx on calls Play when it is hit. The streaks
+// simulate in world space, so moving fxRoot to the next hit leaves earlier bursts where they were and one emitter
+// serves every target. Look only, fully local.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class PunchImpactFx : UdonSharpBehaviour
 {
-    public PunchTarget[] targets;
-    public Renderer[] gates;          // optional, parallel to targets; a hidden gate mutes that target
+    public const string ObjectName = "ImpactFx";
+
     public Transform fxRoot;          // moved onto the hit point, facing back along the punch
 
     [Header("Speed range (m/s)")]
     public float softSpeed = 1.5f;
     public float hardSpeed = 7f;
 
-    [Header("SFX (optional: off where another script owns the hit sound, e.g. the punch bags)")]
-    public bool playSound;
     private PunchSound punchSound;
 
     [Header("Streaks")]
@@ -29,32 +27,15 @@ public class PunchImpactFx : UdonSharpBehaviour
     public float minStreakWidth = 0.008f;
     public float maxStreakWidth = 0.018f;
 
-    private int[] seenHits;
-
     void Start()
     {
         if (fxRoot == null) fxRoot = transform;
-        int n = targets != null ? targets.Length : 0;
-        seenHits = new int[n];
-        for (int i = 0; i < n; i++)
-            if (targets[i] != null) seenHits[i] = targets[i].HitCount;
     }
 
-    void Update()
+    // withSound: also play the speed-scaled hit sound (off where another script owns it, e.g. the punch bags)
+    public void Play(PunchTarget t, bool withSound)
     {
-        if (seenHits == null) return;
-        for (int i = 0; i < seenHits.Length; i++)
-        {
-            PunchTarget t = targets[i];
-            if (t == null || t.HitCount == seenHits[i]) continue;
-            seenHits[i] = t.HitCount;
-            if (gates != null && i < gates.Length && gates[i] != null && !gates[i].enabled) continue;
-            Play(t);
-        }
-    }
-
-    public void Play(PunchTarget t)
-    {
+        if (fxRoot == null) fxRoot = transform;
         float power = Mathf.InverseLerp(softSpeed, hardSpeed, t.LastPunchSpeed);
 
         Vector3 point = t.LastHitPoint;
@@ -66,7 +47,7 @@ public class PunchImpactFx : UdonSharpBehaviour
         fxRoot.position = point;
         fxRoot.rotation = Quaternion.LookRotation(-dir.normalized);
 
-        PlaySound(power);
+        if (withSound) PlaySound(power);
 
         if (streaks != null)
         {
@@ -79,7 +60,6 @@ public class PunchImpactFx : UdonSharpBehaviour
 
     private void PlaySound(float power)
     {
-        if (!playSound) return;
         if (punchSound == null)
         {
             GameObject poolObject = GameObject.Find(PunchSound.ObjectName);

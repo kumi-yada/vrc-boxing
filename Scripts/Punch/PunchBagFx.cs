@@ -4,7 +4,8 @@ using VRC.Udon;
 
 // Hit feedback for a punch bag: a thump at the contact point, scaled by how fast the punch landed, and a ripple
 // across the bag's holo shell. Wired as the bag PunchTarget's hitEventReceiver; the streak burst is the
-// PunchImpactFx on the same HitFx object. Local only, since the detector only sees the local player's fists.
+// scene's shared PunchImpactFx (the bag target's impactFx, without its sound). Local only, since the detector only
+// sees the local player's fists.
 // Every hit at least softSpeed also counts as shadow boxing for the scene's PlayerProgress (bag XP).
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class PunchBagFx : UdonSharpBehaviour
