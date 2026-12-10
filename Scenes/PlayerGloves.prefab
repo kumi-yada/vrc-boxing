@@ -72,6 +72,10 @@ MonoBehaviour:
   _udonSharpBackingUdonBehaviour: {fileID: 6744364822164285078}
   leftGlove: {fileID: 7620235367822237019}
   rightGlove: {fileID: 7679244253334928113}
+  leftSkins:
+  - {fileID: 4410028735012845101}
+  rightSkins:
+  - {fileID: 4410028735012845102}
 --- !u!114 &6744364822164285078
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -110,6 +114,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5299154725079866177, guid: cbc75638fda665981ae9a66c3f45419d,
+        type: 3}
+      propertyPath: m_Name
+      value: Skin0_Placeholder
       objectReference: {fileID: 0}
     - target: {fileID: 1867057716101416528, guid: cbc75638fda665981ae9a66c3f45419d,
         type: 3}
@@ -227,6 +236,11 @@ PrefabInstance:
       propertyPath: m_LocalPosition.x
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5299154725079866177, guid: cbc75638fda665981ae9a66c3f45419d,
+        type: 3}
+      propertyPath: m_Name
+      value: Skin0_Placeholder
+      objectReference: {fileID: 0}
     - target: {fileID: 1867057716101416528, guid: cbc75638fda665981ae9a66c3f45419d,
         type: 3}
       propertyPath: m_LocalPosition.y
@@ -337,6 +351,18 @@ Transform:
 --- !u!1 &7620235367822237019 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7655146309326279012, guid: cbc75638fda665981ae9a66c3f45419d,
+    type: 3}
+  m_PrefabInstance: {fileID: 287114041353079871}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4410028735012845102 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5299154725079866177, guid: cbc75638fda665981ae9a66c3f45419d,
+    type: 3}
+  m_PrefabInstance: {fileID: 49166810732686229}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4410028735012845101 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5299154725079866177, guid: cbc75638fda665981ae9a66c3f45419d,
     type: 3}
   m_PrefabInstance: {fileID: 287114041353079871}
   m_PrefabAsset: {fileID: 0}
