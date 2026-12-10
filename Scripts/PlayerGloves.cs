@@ -21,6 +21,11 @@ public class PlayerGloves : UdonSharpBehaviour
     [UdonSynced]
     private int equippedSkin = NoSkin;
 
+    // BoxGloves racks in the room that show the local player's worn skin.
+    // Only ever filled on the local player's own instance.
+    private BoxGloves[] racks = new BoxGloves[4];
+    private int rackCount = 0;
+
     void Start()
     {
         leftSkins = CollectSkins(leftGlove);
@@ -43,6 +48,23 @@ public class PlayerGloves : UdonSharpBehaviour
     public bool IsEquipped()
     {
         return equippedSkin != NoSkin;
+    }
+
+    // Called by each BoxGloves rack once it finds the local player's gloves.
+    public void RegisterRack(BoxGloves rack)
+    {
+        if (rack == null)
+            return;
+        for (int i = 0; i < rackCount; i++)
+            if (racks[i] == rack) return;
+        if (rackCount >= racks.Length)
+        {
+            BoxGloves[] grown = new BoxGloves[racks.Length * 2];
+            for (int i = 0; i < rackCount; i++) grown[i] = racks[i];
+            racks = grown;
+        }
+        racks[rackCount++] = rack;
+        rack.OnWornSkinChanged(equippedSkin);
     }
 
     // Equips `skin`, or takes the gloves off if that skin is already on.
@@ -106,6 +128,10 @@ public class PlayerGloves : UdonSharpBehaviour
         ShowSkin(rightSkins, skin);
         if (leftGlove != null) leftGlove.SetActive(show);
         if (rightGlove != null) rightGlove.SetActive(show);
+
+        for (int i = 0; i < rackCount; i++)
+            if (racks[i] != null)
+                racks[i].OnWornSkinChanged(equippedSkin);
     }
 
     private void ShowSkin(GameObject[] skins, int skin)
