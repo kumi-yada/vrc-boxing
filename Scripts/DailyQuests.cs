@@ -141,21 +141,21 @@ public class DailyQuests : UdonSharpBehaviour
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_PUSHUP, 5, 2, 15, "Do {n} push-ups");
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_SITUP, 8, 2, 20, "Do {n} sit-ups");
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_LUNGE, 8, 2, 20, "Do {n} lunges");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 20, 5, 50, "Do {n} jumping jacks");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_JUMPING_JACKS, 10, 5, 30, "Do {n} jumping jacks");
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_BURPEES, 3, 1, 8, "Do {n} burpees");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 15, 3, 30, "Do {n} calf raises");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_CALF_RAISE, 10, 2, 20, "Do {n} calf raises");
         AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, 10, 2, 24, "Do {n} Russian twists");
-        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 20, 5, 50, "Do {n} high knees");
+        AddQuest(CAT_WORKOUT, Q_REPS, ExcerciseTracker.EXERCISE_HIGH_KNEES, 10, 5, 40, "Do {n} high knees");
         AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_PLANK, 10, 5, 45, "Hold a {n} s plank");
         AddQuest(CAT_WORKOUT, Q_HOLD_BEST, ExcerciseTracker.EXERCISE_SQUAT_HOLD, 10, 5, 30, "Hold a {n} s squat");
 
-        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 20, 5, 50, "Land {n} punches in Combo Cutter");
+        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 10, 5, 40, "Land {n} punches in Combo Cutter");
         AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_REACTION, 10, 2, 30, "Hit {n} targets in Reaction");
         AddQuest(CAT_STATION, Q_DODGES, PlayerProgress.MODE_SLIP_GATE, 10, 2, 30, "Dodge {n} attacks in Slip Gate");
         AddQuest(CAT_STATION, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 1, 1, 3, "Play {n} round{s} of Combo Cutter");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 1, 1, 3, "Play {n} round{s} of Reaction");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 1, 1, 3, "Play {n} round{s} of Slip Gate");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 1, 0, 1, "Play {n} round{s} of Combo Cutter");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 1, 0, 1, "Play {n} round{s} of Reaction");
+        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 1, 0, 1, "Play {n} round{s} of Slip Gate");
 
         AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches");
         AddQuest(CAT_OTHER, Q_REPS, ANY, 20, 5, 60, "Do {n} reps of any exercise");
