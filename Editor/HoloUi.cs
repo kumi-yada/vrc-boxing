@@ -10,7 +10,7 @@ using UnityEngine.UI;
 // Place() positions relative to the parent's bottom centre.
 public static class HoloUi
 {
-    public const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
+    public const string FontPath = "Assets/UI/Audiowide-Regular SDF.asset";
     public const int UiLayer = 5;
     public const float Mm = 0.001f;
     public const float PanelSliceScale = 2.5f;
