@@ -51,7 +51,6 @@ public class DailyQuests : UdonSharpBehaviour
     public const int Q_REPS = 0;        // target exercise (-1 = any), goal reps, summed
     public const int Q_HOLD_BEST = 1;   // target exercise, goal seconds, longest single hold
     public const int Q_HOLD_TOTAL = 2;  // target exercise (-1 = any), goal seconds, summed
-    public const int Q_GRADE = 3;       // retired (grades no longer matter); kept so ids and types stay stable
     public const int Q_RUNS = 4;        // target mode (-1 = any), goal runs, summed
     public const int Q_PUNCHES = 5;     // goal punches (bags + stations), summed
     public const int Q_MODE_PUNCHES = 6; // target mode, goal punches / hits in that station, summed
