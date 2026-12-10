@@ -7,8 +7,8 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Builds the punch impact VFX rig (PunchImpactFx with a streak-line burst) under a parent, for the punch bags
-// (PunchBagFxInstaller) and the training station's dummy targets (TrainingStationBuilder).
+// Builds the punch impact VFX rig (PunchImpactFx with a streak-line burst) under a parent, for the training station's
+// dummy targets (TrainingStationBuilder).
 // Rerunnable: existing children are reconfigured, and retired emitters (old dust/spark dots, the flash ring) are removed.
 public static class PunchImpactFxRig
 {
@@ -16,8 +16,8 @@ public static class PunchImpactFxRig
     private const string StreakPath = MaterialDir + "/Streak.png";
     private static readonly string[] Retired = { "Dust", "Sparks", "Ring" };
 
-    // withSound adds the speed-scaled hit sound; the punch bags leave it off because PunchBagFx plays theirs
-    public static PunchImpactFx Build(Transform fxT, PunchTarget[] targets, Renderer[] gates, bool withSound = false)
+    // also plays the speed-scaled hit sound
+    public static PunchImpactFx Build(Transform fxT, PunchTarget[] targets, Renderer[] gates)
     {
         Material streakMat = ParticleMaterial("ImpactStreak", StreakTexture(), new Color(0.45f, 0.92f, 1f, 0.5f));
 
@@ -36,10 +36,7 @@ public static class PunchImpactFxRig
         fx.gates = gates;
         fx.fxRoot = fxT;
         fx.streaks = streaks;
-        if (withSound)
-        {
-            fx.playSound = true;
-        }
+        fx.playSound = true;
         UdonSharpEditorUtility.CopyProxyToUdon(fx);
         return fx;
     }

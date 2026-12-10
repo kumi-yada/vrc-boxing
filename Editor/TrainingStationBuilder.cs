@@ -192,7 +192,7 @@ public static class TrainingStationBuilder
 
         GameObject fx = new GameObject("DummyHitFx");
         fx.transform.SetParent(station, false);
-        PunchImpactFxRig.Build(fx.transform, targets.ToArray(), gates.ToArray(), true);
+        PunchImpactFxRig.Build(fx.transform, targets.ToArray(), gates.ToArray());
     }
 
     // the holograms power up in this order when the player steps in, and down in reverse when they leave
