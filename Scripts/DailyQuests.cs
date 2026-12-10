@@ -153,9 +153,6 @@ public class DailyQuests : UdonSharpBehaviour
         AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_REACTION, 10, 2, 30, "Hit {n} targets in Reaction");
         AddQuest(CAT_STATION, Q_DODGES, PlayerProgress.MODE_SLIP_GATE, 10, 2, 30, "Dodge {n} attacks in Slip Gate");
         AddQuest(CAT_STATION, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_COMBO, 1, 0, 1, "Play {n} round{s} of Combo Cutter");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_REACTION, 1, 0, 1, "Play {n} round{s} of Reaction");
-        AddQuest(CAT_STATION, Q_RUNS, PlayerProgress.MODE_SLIP_GATE, 1, 0, 1, "Play {n} round{s} of Slip Gate");
 
         AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches");
         AddQuest(CAT_OTHER, Q_REPS, ANY, 20, 5, 60, "Do {n} reps of any exercise");
