@@ -31,6 +31,7 @@ public static class HomeGymBuilder
     private const string MenuPrefabPath = Root + "/ExerciseMenu.prefab";
     private const string ButtonPrefabPath = Root + "/MenuButton.prefab";
     private const string HudPrefabPath = Root + "/ExerciseHud.prefab";
+    private const string GuideImageDir = Root + "/Guide";
     private const string RepSoundPath = "Assets/Sounds/pickupCoin.wav";
     private const string ClickSoundPath = "Assets/Sounds/決定ボタンを押す6.mp3";
 
@@ -82,8 +83,7 @@ public static class HomeGymBuilder
             (typeof(QuestBoard), "Assets/Scripts/QuestBoard.cs"),
             (typeof(QuestRowView), "Assets/Scripts/QuestRowView.cs"),
             (typeof(QuestStreakView), "Assets/Scripts/QuestStreakView.cs"),
-            // the menu's Guide tab reads the place texts from TutorialGuide
-            (typeof(TutorialGuide), "Assets/Scripts/Tutorial/TutorialGuide.cs"),
+            // the menu tells the open-menu hint when it has been opened
             (typeof(MenuHint), "Assets/Scripts/Tutorial/MenuHint.cs"),
         };
         foreach (var (type, path) in questPrograms)
@@ -384,30 +384,58 @@ public static class HomeGymBuilder
                 questRows[i] = QuestUiPrefabs.NewRow(questsPage, "Quest" + i, DailyX, y, DailyWidth - 8f, 1f);
             }
 
-            // ── Guide: every place's tutorial again, places on the left like the Train sidebar, the chosen one's text on
-            // the right. Labels start as localization keys; ExcerciseUI swaps in the translations.
+            // ── Guide: pages of three columns (title, image, short text) across the content area, BACK / NEXT under them.
+            // Texts start as localization keys; ExcerciseUI swaps in the translations.
             RectTransform guidePage = Stretch(NewUi("GuidePage", panel));
-            TextMeshProUGUI guideCaption = AddLabel(kit, Place(NewUi("Caption", guidePage), SidebarX, sidebarTop, SidebarWidth - 10f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
-            guideCaption.characterSpacing = 10f;
-            guideCaption.text = "PLACES";
-            MenuPad[] guidePads = new MenuPad[TutorialGuide.PLACE_COUNT];
-            for (int i = 0; i < guidePads.Length; i++)
+            int guidePageCount = ExcerciseUI.GUIDE_PAGE_COUNT, guideColumns = ExcerciseUI.GUIDE_COLUMNS;
+            GameObject[] guidePages = new GameObject[guidePageCount];
+            TextMeshProUGUI[] guidePageLabels = new TextMeshProUGUI[guidePageCount];
+            TextMeshProUGUI[] guideTitles = new TextMeshProUGUI[guidePageCount * guideColumns];
+            TextMeshProUGUI[] guideBodies = new TextMeshProUGUI[guidePageCount * guideColumns];
+            float columnStep = ContentWidth / guideColumns;
+            float guideColumnWidth = columnStep - 10f;
+            float guideImageWidth = guideColumnWidth - 8f;
+            float guideImageHeight = guideImageWidth * 9f / 16f;
+            float guideHeaderY = ContentTop - 6f;
+            float guideTitleY = guideHeaderY - 20f;
+            float guideImageY = guideTitleY - 10f - guideImageHeight * 0.5f;
+            float guideBodyTop = guideImageY - guideImageHeight * 0.5f - 5f;
+            float guideBodyBottom = ContentBottom + 26f;
+            for (int p = 0; p < guidePageCount; p++)
             {
-                float y = sidebarTop - 22f - i * 27f;
-                guidePads[i] = NewContentPad(button, guidePage, "Place" + i, SidebarX, y, SidebarWidth, 28f, Cyan, TutorialGuide.TitleKey(i), 10f, "_OnGuidePad", i);
+                RectTransform page = Stretch(NewUi("Page" + p, guidePage));
+                guidePages[p] = page.gameObject;
+                guidePageLabels[p] = AddLabel(kit, Place(NewUi("Heading", page), 0f, guideHeaderY, ContentWidth - 20f, 12f), 8f, DimTextColor, TextAlignmentOptions.Center);
+                guidePageLabels[p].characterSpacing = 10f;
+                guidePageLabels[p].text = ExcerciseUI.GuidePageKey(p);
+                for (int c = 0; c < guideColumns; c++)
+                {
+                    int column = p * guideColumns + c;
+                    float x = -ContentWidth * 0.5f + columnStep * (c + 0.5f);
+                    RectTransform col = Stretch(NewUi("Column" + c, page));
+                    if (c > 0)
+                        Place(AddImage(NewUi("Rail", col), kit.Glow, WithAlpha(Cyan, 0.25f)).rectTransform,
+                            x - columnStep * 0.5f, (guideTitleY + 8f + guideBodyBottom) * 0.5f, 0.6f, guideTitleY + 8f - guideBodyBottom);
+                    TextMeshProUGUI title = AddLabel(kit, Place(NewUi("Title", col), x, guideTitleY, guideColumnWidth, 14f), 11f, AccentTextColor, TextAlignmentOptions.Center);
+                    title.fontStyle = FontStyles.Bold;
+                    title.characterSpacing = 6f;
+                    title.text = ExcerciseUI.GuideTitleKey(column);
+                    guideTitles[column] = title;
+                    GuideImage(kit, col, ExcerciseUI.GuideColumnId(column), x, guideImageY, guideImageWidth, guideImageHeight);
+                    TextMeshProUGUI text = AddLabel(kit, Place(NewUi("Body", col), x, (guideBodyTop + guideBodyBottom) * 0.5f, guideColumnWidth, guideBodyTop - guideBodyBottom), 8f, TextColor, TextAlignmentOptions.Top);
+                    text.richText = true;
+                    text.enableWordWrapping = true;
+                    text.text = ExcerciseUI.GuideBodyKey(column);
+                    guideBodies[column] = text;
+                }
+                if (p > 0) page.gameObject.SetActive(false);
             }
-            Place(AddImage(NewUi("Rail", guidePage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform,
-                DetailLeft - 6f, (ContentTop + ContentBottom) * 0.5f, 0.6f, ContentTop - ContentBottom - 4f);
-            float guideWidth = ContentWidth * 0.5f - DetailLeft - 12f;
-            TextMeshProUGUI guideTitle = AddLabel(kit, Place(NewUi("Title", guidePage), DetailAreaX, ContentTop - 16f, guideWidth, 20f), 15f, AccentTextColor, TextAlignmentOptions.Center);
-            guideTitle.fontStyle = FontStyles.Bold;
-            guideTitle.characterSpacing = 8f;
-            Place(AddImage(NewUi("Rule", guidePage), kit.Glow, WithAlpha(Cyan, 0.35f)).rectTransform, DetailAreaX, ContentTop - 32f, guideWidth, 0.6f);
-            float guideBodyTop = ContentTop - 42f;
-            float guideBodyBottom = ContentBottom + 4f;
-            TextMeshProUGUI guideBody = AddLabel(kit, Place(NewUi("Body", guidePage), DetailAreaX, (guideBodyTop + guideBodyBottom) * 0.5f, guideWidth, guideBodyTop - guideBodyBottom), 10f, TextColor, TextAlignmentOptions.TopLeft);
-            guideBody.richText = true;
-            guideBody.enableWordWrapping = true;
+            float guideNavY = ContentBottom + 8f;
+            MenuPad guideBack = NewContentPad(button, guidePage, "GuideBack", -ContentWidth * 0.5f + 50f, guideNavY, 100f, 24f, Cyan, "< BACK", 10f, "_OnGuideBack", 0);
+            MenuPad guideNext = NewContentPad(button, guidePage, "GuideNext", ContentWidth * 0.5f - 50f, guideNavY, 100f, 24f, GoColor, "NEXT >", 10f, "_OnGuideNext", 0);
+            TextMeshProUGUI guidePageNumber = AddLabel(kit, Place(NewUi("PageNumber", guidePage), 0f, guideNavY, 60f, 10f), 8f, DimTextColor, TextAlignmentOptions.Center);
+            guidePageNumber.characterSpacing = 6f;
+            guidePageNumber.text = "1 / " + guidePageCount;
 
             // ── Supporter tuning column, right of the session page
             RectTransform tuneDeck = Place(NewUi("TuneDeck", panel), TuneX, (ContentTop + ContentBottom) * 0.5f, TuneWidth, ContentTop - ContentBottom);
@@ -482,9 +510,13 @@ public static class HomeGymBuilder
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             SetArray(so.FindProperty("settingPads"), settingPads);
             so.FindProperty("guidePage").objectReferenceValue = guidePage.gameObject;
-            SetArray(so.FindProperty("guidePads"), guidePads);
-            so.FindProperty("guideTitleLabel").objectReferenceValue = guideTitle;
-            so.FindProperty("guideBodyLabel").objectReferenceValue = guideBody;
+            SetArray(so.FindProperty("guidePages"), guidePages);
+            SetArray(so.FindProperty("guidePageLabels"), guidePageLabels);
+            SetArray(so.FindProperty("guideTitleLabels"), guideTitles);
+            SetArray(so.FindProperty("guideBodyLabels"), guideBodies);
+            so.FindProperty("guideBackPad").objectReferenceValue = guideBack;
+            so.FindProperty("guideNextPad").objectReferenceValue = guideNext;
+            so.FindProperty("guidePageNumber").objectReferenceValue = guidePageNumber;
             SetArray(so.FindProperty("tunePads"), tunePads);
             SetArray(so.FindProperty("tuneLabels"), tuneLabels);
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -503,6 +535,29 @@ public static class HomeGymBuilder
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+    }
+
+    // A guide column's picture: Assets/HomeGym/Guide/<id>.png (imported as a Sprite) inside a holo frame. Until that
+    // file exists, the frame shows a dim placeholder; drop the picture in and rebuild.
+    private static void GuideImage(HoloKit kit, RectTransform parent, string id, float x, float y, float width, float height)
+    {
+        RectTransform box = Place(NewUi("Image", parent), x, y, width, height);
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(GuideImageDir + "/" + id + ".png");
+        if (sprite != null)
+        {
+            Image picture = Stretch(NewUi("Picture", box)).gameObject.AddComponent<Image>();
+            picture.sprite = sprite;
+            picture.preserveAspect = true;
+            picture.raycastTarget = false;
+        }
+        else
+        {
+            AddImage(Stretch(NewUi("Placeholder", box)), kit.Panel, WithAlpha(Cyan, 0.06f));
+            TextMeshProUGUI label = AddLabel(kit, Stretch(NewUi("Label", box)), 7f, DimTextColor, TextAlignmentOptions.Center);
+            label.characterSpacing = 8f;
+            label.text = "IMAGE";
+        }
+        AddSliced(Stretch(NewUi("Frame", box)), kit.Glow, kit.Frame, WithAlpha(Cyan, 0.5f), PadSliceScale);
     }
 
     // A thin track with a fill pivoted on its left edge; returns the fill, which ExcerciseUI scales along x (0 = empty).

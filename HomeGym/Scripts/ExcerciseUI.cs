@@ -32,6 +32,42 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private const int TUNE_COUNT = 6;
 
+    // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
+    // Texts are localization keys (written by TutorialInstaller from TutorialTexts).
+    public const int GUIDE_PAGE_COUNT = 2;
+    public const int GUIDE_COLUMNS = 3;
+    // PlayerData flag: the menu has been opened before. The first open shows the Guide; MenuHint shows until it is set.
+    public const string KEY_MENU_OPENED = "Tutorial.MenuOpened";
+
+    // Column ids, page by page: what the gym offers, then the three station modes.
+    public static string GuideColumnId(int column)
+    {
+        switch (column)
+        {
+            case 0: return "bags";
+            case 1: return "stations";
+            case 2: return "ring";
+            case 3: return "reaction";
+            case 4: return "combo";
+            default: return "dodge";
+        }
+    }
+
+    public static string GuidePageKey(int page)
+    {
+        return "tutorial.page" + page + ".title";
+    }
+
+    public static string GuideTitleKey(int column)
+    {
+        return "tutorial." + GuideColumnId(column) + ".title";
+    }
+
+    public static string GuideBodyKey(int column)
+    {
+        return "tutorial." + GuideColumnId(column) + ".body";
+    }
+
     [Header("Menu Stick Hold")]
     [SerializeField] private float holdToToggleSeconds = 0.5f;
     [Range(0.1f, 1f)]
@@ -137,11 +173,17 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI questResetLabel;
 
     [Header("Guide Page")]
-    [Tooltip("Each place's tutorial again: the places on the left (TutorialGuide PLACE_* order, pad argument = place), its text on the right.")]
     [SerializeField] private GameObject guidePage;
-    [SerializeField] private MenuPad[] guidePads;
-    [SerializeField] private TextMeshProUGUI guideTitleLabel;
-    [SerializeField] private TextMeshProUGUI guideBodyLabel;
+    [Tooltip("One root per guide page, each holding its three columns.")]
+    [SerializeField] private GameObject[] guidePages;
+    [Tooltip("Per page: its heading.")]
+    [SerializeField] private TextMeshProUGUI[] guidePageLabels;
+    [Tooltip("Per column, page by page (GuideColumnId order).")]
+    [SerializeField] private TextMeshProUGUI[] guideTitleLabels;
+    [SerializeField] private TextMeshProUGUI[] guideBodyLabels;
+    [SerializeField] private MenuPad guideBackPad;
+    [SerializeField] private MenuPad guideNextPad;
+    [SerializeField] private TextMeshProUGUI guidePageNumber;
 
     [Header("Threshold Tuning")]
     [Tooltip("Only supporters get the tuning deck. Falls back to the scene object named 'Supporters'.")]
@@ -186,10 +228,11 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _isSupporter;
 
     // Scene objects, looked up by name on first use (this object lives in a player-object prefab).
-    private TutorialGuide guide;
+    private MenuHint menuHint;
     private LocalizationManager localization;
-    private int _guidePlace = TutorialGuide.PLACE_BAGS;
+    private int _guidePage;
     private int _guideLanguage = -1;
+    private bool _menuOpenedBefore;
 
     private ExerciseScores scores;
     private PlayerProgress progress;
@@ -208,19 +251,18 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        // A menu prefab built before the Guide tab existed has no guide pads.
-        if (guidePads == null) guidePads = new MenuPad[0];
-        int count = tabPads.Length + 3 + listPads.Length + settingPads.Length + tunePads.Length + guidePads.Length;
+        int count = tabPads.Length + 5 + listPads.Length + settingPads.Length + tunePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
         _pads[n++] = startPad;
         _pads[n++] = finishPad;
         _pads[n++] = groupBackPad;
+        _pads[n++] = guideBackPad;
+        _pads[n++] = guideNextPad;
         for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
         for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
-        for (int i = 0; i < guidePads.Length; i++) _pads[n++] = guidePads[i];
     }
 
     // Deferred until first open: the tracker is a sibling player object whose Start
@@ -542,9 +584,16 @@ public class ExcerciseUI : UdonSharpBehaviour
         // Reopen on the group of the exercise still selected, so the sidebar shows it.
         int selected = tracker.GetSelectedExercise();
         if (_selectedGroup == "" && selected != ExcerciseTracker.EXERCISE_NONE) _selectedGroup = tracker.GetExerciseGroup(selected);
+        // The very first open shows what there is to do here.
+        if (!_menuOpenedBefore)
+        {
+            _menuOpenedBefore = true;
+            _tab = TAB_GUIDE;
+            _guidePage = 0;
+            if (_restored) PlayerData.SetBool(KEY_MENU_OPENED, true);
+        }
+        if (FindMenuHint()) menuHint.MarkOpened();
         RefreshPage();
-        // The menu hint is done once the menu has been opened.
-        if (FindGuide()) guide.MarkSeen(TutorialGuide.PLACE_MENU);
         if (clickSound != null && openClip != null) clickSound.PlayOneShot(openClip);
         Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.2f, 0.5f, 150f);
     }
@@ -627,10 +676,16 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshPage();
     }
 
-    public void _OnGuidePad()
+    public void _OnGuideBack()
     {
-        _guidePlace = _padArg;
-        RefreshGuide(true);
+        if (_guidePage > 0) _guidePage--;
+        RefreshGuide();
+    }
+
+    public void _OnGuideNext()
+    {
+        if (_guidePage < GUIDE_PAGE_COUNT - 1) _guidePage++;
+        RefreshGuide();
     }
 
     public void _OnTunePad()
@@ -686,7 +741,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         if (_tab == TAB_GUIDE)
         {
-            RefreshGuide(false);
+            RefreshGuide();
             return;
         }
         if (_tab == TAB_PROGRESS)
@@ -758,27 +813,36 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // ── Guide ────────────────────────────────────────────────────────
 
-    // The place pads and the chosen place's text, in the current language. Texts are looked up here rather than through
-    // LocalizedText, so every player's copy of the menu doesn't register its own listeners.
-    private void RefreshGuide(bool force)
+    // Shows the current page with BACK / NEXT as far as there are pages. Texts are looked up here rather than through
+    // LocalizedText, so every player's copy of the menu doesn't register its own listeners; they are re-read when the
+    // language has changed since the last time.
+    private void RefreshGuide()
     {
-        if (guidePads == null) return;
-        for (int i = 0; i < guidePads.Length; i++)
+        if (guidePages != null)
         {
-            if (guidePads[i] == null) continue;
-            SetLatched(guidePads[i], guidePads[i].argument == _guidePlace);
+            for (int i = 0; i < guidePages.Length; i++) SetActive(guidePages[i], i == _guidePage);
         }
+        if (guideBackPad != null) SetActive(guideBackPad.gameObject, _guidePage > 0);
+        if (guideNextPad != null) SetActive(guideNextPad.gameObject, _guidePage < GUIDE_PAGE_COUNT - 1);
+        SetText(guidePageNumber, (_guidePage + 1) + " / " + GUIDE_PAGE_COUNT);
+
         FindLocalization();
-        int language = localization != null ? localization.CurrentLanguage : 0;
-        if (!force && language == _guideLanguage) return;
+        // Without the localization manager the keys stay up, and the next refresh tries again.
+        int language = localization != null ? localization.CurrentLanguage : -1;
+        if (language < 0 || language == _guideLanguage) return;
         _guideLanguage = language;
-        for (int i = 0; i < guidePads.Length; i++)
+        if (guidePageLabels != null)
         {
-            if (guidePads[i] != null) guidePads[i].SetLabel(Translate(TutorialGuide.TitleKey(guidePads[i].argument)));
+            for (int i = 0; i < guidePageLabels.Length; i++) SetText(guidePageLabels[i], Translate(GuidePageKey(i)));
         }
-        bool vr = Networking.LocalPlayer.IsUserInVR();
-        SetText(guideTitleLabel, Translate(TutorialGuide.TitleKey(_guidePlace)));
-        SetText(guideBodyLabel, Translate(TutorialGuide.BodyKey(_guidePlace, vr)));
+        if (guideTitleLabels != null)
+        {
+            for (int i = 0; i < guideTitleLabels.Length; i++) SetText(guideTitleLabels[i], Translate(GuideTitleKey(i)));
+        }
+        if (guideBodyLabels != null)
+        {
+            for (int i = 0; i < guideBodyLabels.Length; i++) SetText(guideBodyLabels[i], Translate(GuideBodyKey(i)));
+        }
     }
 
     private string Translate(string key)
@@ -793,12 +857,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (found != null) localization = found.GetComponent<LocalizationManager>();
     }
 
-    private bool FindGuide()
+    private bool FindMenuHint()
     {
-        if (guide != null) return true;
-        GameObject found = GameObject.Find(TutorialGuide.ObjectName);
-        if (found != null) guide = found.GetComponent<TutorialGuide>();
-        return guide != null;
+        if (menuHint != null) return true;
+        GameObject found = GameObject.Find(MenuHint.ObjectName);
+        if (found != null) menuHint = found.GetComponent<MenuHint>();
+        return menuHint != null;
     }
 
     private void UpdateSessionText()
@@ -1032,6 +1096,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
+        if (PlayerData.TryGetBool(player, KEY_MENU_OPENED, out value) && value) _menuOpenedBefore = true;
+        // Opened before the data arrived: remember it now.
+        else if (_menuOpenedBefore) PlayerData.SetBool(KEY_MENU_OPENED, true);
         if (_initialized) ApplySettings();
         if (_menuOpen) RefreshPage();
     }
