@@ -385,9 +385,6 @@ public static class HoloUi
         Material material = LoadOrCreateMaterial(overlay ? "HoloTextOverlay" : "HoloText", () => new Material(font.material));
         material.shader = shader;
         material.SetTexture("_MainTex", font.material.GetTexture("_MainTex"));
-        // Pin the overlay text one queue above the overlay panels: left at -1 (the shader's Overlay tag) the
-        // head-locked HUD text dropped behind the floor while its panels stayed on top.
-        material.renderQueue = overlay ? (int)UnityEngine.Rendering.RenderQueue.Overlay + 1 : -1;
         material.EnableKeyword("GLOW_ON");
         material.SetColor("_GlowColor", WithAlpha(Cyan, 0.5f));
         material.SetFloat("_GlowOffset", 0f);
