@@ -46,6 +46,7 @@ public static class WristMenuBuilder
     // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
     private const int PointerLayer = 0;
 
+    // English placeholder; ExcerciseUI replaces it with the wristmenu.hint text.
     private const string HintText = "TURN YOUR LEFT PALM UP FOR THE WRIST MENU";
 
     [MenuItem("Tools/Home Gym/Build Exercise Wrist Menu")]
@@ -344,7 +345,10 @@ public static class WristMenuBuilder
             label.name = "Label3";
             RectTransform labelRt = (RectTransform)label.transform;
             labelRt.anchoredPosition = new Vector2(((RectTransform)rightLabel).anchoredPosition.x, ((RectTransform)belowLabel).anchoredPosition.y);
-            label.GetComponent<TextMeshProUGUI>().text = "EXERCISE WRIST MENU";
+            // English placeholder; ExcerciseUI replaces it with the settings.wristmenu text.
+            TextMeshProUGUI caption = label.GetComponent<TextMeshProUGUI>();
+            caption.text = "EXERCISE WRIST MENU";
+            so.FindProperty("wristMenuCaptionLabel").objectReferenceValue = caption;
         }
         else
         {

@@ -150,6 +150,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private GameObject settingsPage;
     [Tooltip("Toggles in SETTING_* order: Exercise HUD, Rep sound, Haptics, Exercise Wrist Menu.")]
     [SerializeField] private MenuPad[] settingPads;
+    [Tooltip("Caption of the Exercise Wrist Menu toggle; its text is the settings.wristmenu key.")]
+    [SerializeField] private TextMeshProUGUI wristMenuCaptionLabel;
     [Tooltip("One toggle per language (LocalizationManager table order); pads beyond the language count stay hidden.")]
     [SerializeField] private MenuPad[] languagePads;
     [SerializeField] private TextMeshProUGUI languageCaptionLabel;
@@ -808,8 +810,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
         if (wristHintLabel != null)
         {
-            SetActive(wristHintLabel.gameObject, _wristMenuOn && state != ExcerciseTracker.STATE_IDLE
-                                                 && Networking.LocalPlayer.IsUserInVR());
+            bool hint = _wristMenuOn && state != ExcerciseTracker.STATE_IDLE && Networking.LocalPlayer.IsUserInVR();
+            if (hint)
+            {
+                FindLocalization();
+                SetText(wristHintLabel, Translate("wristmenu.hint"));
+            }
+            SetActive(wristHintLabel.gameObject, hint);
         }
         UpdateSessionText();
     }
@@ -858,7 +865,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
         if (settingPads.Length > SETTING_WRIST_MENU) SetToggle(settingPads[SETTING_WRIST_MENU], _wristMenuOn);
 
+        FindLocalization();
         SetText(sfxCaptionLabel, Translate("settings.sfx"));
+        SetText(wristMenuCaptionLabel, Translate("settings.wristmenu"));
         FindGameSettings();
         int sfxLevel = gameSettings != null ? gameSettings.GetSfxLevel() : -1;
         for (int i = 0; i < sfxPads.Length && i < SfxNames.Length; i++)
