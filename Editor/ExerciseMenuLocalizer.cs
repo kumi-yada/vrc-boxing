@@ -119,6 +119,10 @@ public static class ExerciseMenuLocalizer
         Transform tuneTitle = tuneDeck != null ? tuneDeck.Find("Title") : null;
         Add(tuneTitle != null ? tuneTitle.GetComponent<TextMeshProUGUI>() : null, "menu.tune", "tuneDeck/Title", labels, missing);
 
+        GameObject progressPage = so.FindProperty("progressPage").objectReferenceValue as GameObject;
+        Transform levelCaption = progressPage != null ? progressPage.transform.Find("LevelCaption") : null;
+        Add(levelCaption != null ? levelCaption.GetComponent<TextMeshProUGUI>() : null, "progress.level", "progressPage/LevelCaption", labels, missing);
+
         GameObject settingsPage = so.FindProperty("settingsPage").objectReferenceValue as GameObject;
         for (int i = 0; i < SettingCaptionKeys.Length; i++)
         {
