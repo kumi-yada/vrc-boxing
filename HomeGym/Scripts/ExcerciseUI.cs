@@ -127,7 +127,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private AudioSource repSound;
 
     [Header("Tabs")]
-    [Tooltip("The tab strip across the top, in TAB_* order. Each tab's pad argument is its index.")]
+    [Tooltip("The tab strip across the top. Each tab's pad argument is its TAB_* index, which picks its label and page.")]
     [SerializeField] private MenuPad[] tabPads;
 
     [Header("Train Page")]
@@ -796,7 +796,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         bool train = _tab == TAB_TRAIN;
         bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
 
-        for (int i = 0; i < tabPads.Length; i++) SetLatched(tabPads[i], i == _tab);
+        for (int i = 0; i < tabPads.Length; i++) if (tabPads[i] != null) SetLatched(tabPads[i], tabPads[i].argument == _tab);
         SetActive(trainPage, train);
         SetActive(detailPage, train && !none);
         SetActive(detailEmpty, train && none);
@@ -1014,7 +1014,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
         if (startPad != null) startPad.SetLabel(Translate("exercise.start"));
         if (finishPad != null) finishPad.SetLabel(Translate("exercise.finish"));
-        for (int i = 0; i < tabPads.Length && i < TabKeys.Length; i++) if (tabPads[i] != null) tabPads[i].SetLabel(Translate(TabKeys[i]));
+        // A tab's argument is its TAB_* index, so the strip can leave tabs out (Quests is) without shifting the labels.
+        for (int i = 0; i < tabPads.Length; i++)
+        {
+            MenuPad tab = tabPads[i];
+            if (tab != null && tab.argument >= 0 && tab.argument < TabKeys.Length) tab.SetLabel(Translate(TabKeys[tab.argument]));
+        }
         if (guideBackPad != null) guideBackPad.SetLabel(Translate("menu.back"));
         if (guideNextPad != null) guideNextPad.SetLabel(Translate("menu.next"));
         SetText(sidebarCaption, Translate("menu.musclegroup"));
