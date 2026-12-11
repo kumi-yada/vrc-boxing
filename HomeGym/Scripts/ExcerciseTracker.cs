@@ -59,6 +59,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     private const float HAND_LIFT_MAX_RATIO  = 0.5f;  // hand lifts only count while low (plank position)
     private const float HAND_SWEEP_MAX_RATIO = 0.85f; // twists only count while leaning back / seated
+    private const float HAND_SWEEP_MIN_RATIO = 0.12f; // ...and only while the head is held slightly off the ground
 
     // ── Exercise groups ──────────────────────────────────────────────
     public const string GROUP_UPPER_BODY = "Upper Body";
@@ -643,7 +644,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     // Russian twist: the hands' midpoint swings to the other side of the head (in the calibrated facing direction).
     private void TrackHandSweep(VRCPlayerApi.TrackingData headData, float headRatio, float sideDistance)
     {
-        if (headRatio > HAND_SWEEP_MAX_RATIO) return;
+        if (headRatio > HAND_SWEEP_MAX_RATIO || headRatio < HAND_SWEEP_MIN_RATIO) return;
 
         Vector3 left = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
         Vector3 right = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position;
