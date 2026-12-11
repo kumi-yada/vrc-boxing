@@ -21,9 +21,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 {
     private const int TAB_TRAIN = 0;
     private const int TAB_PROGRESS = 1;
-    private const int TAB_QUESTS = 2;
-    private const int TAB_SETTINGS = 3;
-    private const int TAB_GUIDE = 4;
+    private const int TAB_SETTINGS = 2;
+    private const int TAB_GUIDE = 3;
 
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
@@ -192,13 +191,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("Seconds between re-reads of the progress while the tab is shown (bag hits and station runs land meanwhile).")]
     [SerializeField] private float progressRefreshSeconds = 1f;
 
-    [Header("Quests Page")]
-    [Tooltip("Today's three daily quests (DailyQuests slots) on the right.")]
-    [SerializeField] private GameObject questsPage;
-    [Tooltip("QuestRow prefab instances, one per quest slot, shared with the quest wall panel.")]
-    [SerializeField] private QuestRowView[] questRows;
-    [SerializeField] private TextMeshProUGUI questHeaderLabel;
-    [SerializeField] private TextMeshProUGUI questResetLabel;
 
     [Header("Guide Page")]
     [SerializeField] private GameObject guidePage;
@@ -281,10 +273,9 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtHolding = "Holding {0}";
     private string _txtGetInto = "Get into {0} position";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
-    // Progress and Quests texts, the activity names in PlayerProgress ACT_* order.
+    // Progress texts, the activity names in PlayerProgress ACT_* order.
     private string[] _activityNames = { "EXERCISES", "PUNCH BAGS", "REACTION", "COMBO", "SLIP GATE" };
     private string _txtProgressUnavailable = "PROGRESS UNAVAILABLE";
-    private string _txtDailyQuests = "DAILY QUESTS";
     private string _txtTodayXp = "TODAY'S XP";
     private string _txtMaxLevel = "MAX LEVEL";
     private string _txtTotalXp = "TOTAL {0} XP";
@@ -297,7 +288,6 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private ExerciseScores scores;
     private PlayerProgress progress;
-    private DailyQuests quests;
     private ExcerciseTracker tracker;
     private ExerciseHud hud;
     private ExerciseWristMenu wristMenu;
@@ -397,14 +387,13 @@ public class ExcerciseUI : UdonSharpBehaviour
             return;
         }
 
-        if (_tab == TAB_PROGRESS || _tab == TAB_QUESTS)
+        if (_tab == TAB_PROGRESS)
         {
             _progressRefreshTimer -= Time.deltaTime;
             if (_progressRefreshTimer <= 0f)
             {
                 _progressRefreshTimer = progressRefreshSeconds;
-                if (_tab == TAB_QUESTS) RefreshQuests();
-                else RefreshProgress();
+                RefreshProgress();
             }
         }
 
@@ -813,7 +802,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(detailPage, train && !none);
         SetActive(detailEmpty, train && none);
         SetActive(progressPage, _tab == TAB_PROGRESS);
-        SetActive(questsPage, _tab == TAB_QUESTS);
         SetActive(settingsPage, _tab == TAB_SETTINGS);
         SetActive(guidePage, _tab == TAB_GUIDE);
 
@@ -845,12 +833,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             _progressRefreshTimer = progressRefreshSeconds;
             RefreshProgress();
-            return;
-        }
-        if (_tab == TAB_QUESTS)
-        {
-            _progressRefreshTimer = progressRefreshSeconds;
-            RefreshQuests();
             return;
         }
         if (!train) return;
@@ -961,7 +943,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         return text == key ? fallback : text;
     }
 
-    // Re-reads the texts the menu builds at runtime (exercise and group names, Train, Settings, Progress and Quests
+    // Re-reads the texts the menu builds at runtime (exercise and group names, Train, Settings and Progress
     // values) when the language has changed since the last time.
     private void RefreshTexts()
     {
@@ -996,7 +978,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
         for (int i = 0; i < _activityNames.Length && i < ActivityKeys.Length; i++) _activityNames[i] = TranslateOr(ActivityKeys[i], _activityNames[i]);
         _txtProgressUnavailable = TranslateOr("progress.unavailable", _txtProgressUnavailable);
-        _txtDailyQuests = TranslateOr("quests.daily", _txtDailyQuests);
         _txtTodayXp = TranslateOr("progress.todayxp", _txtTodayXp);
         _txtMaxLevel = TranslateOr("progress.maxlevel", _txtMaxLevel);
         _txtTotalXp = TranslateOr("progress.totalxp", _txtTotalXp);
@@ -1148,36 +1129,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         int index = Mathf.Clamp(level / PlayerProgress.LEVELS_PER_TITLE, 0, _titleNames.Length - 1);
         string title = _titleNames[index];
         return title != null ? title : PlayerProgress.TitleForLevel(level);
-    }
-
-    // ── Quests ───────────────────────────────────────────────────────
-
-    // DailyQuests hangs off PlayerProgress (its quests field).
-    private bool FindQuests()
-    {
-        if (quests != null) return true;
-        if (!FindProgress()) return false;
-        quests = progress.quests;
-        return quests != null;
-    }
-
-    private void RefreshQuests()
-    {
-        if (questsPage == null) return;
-        bool ready = FindQuests() && quests.IsReady();
-        if (questRows != null)
-        {
-            for (int i = 0; i < questRows.Length; i++)
-                if (questRows[i] != null) questRows[i].Show(quests, i);
-        }
-        if (!ready)
-        {
-            SetText(questHeaderLabel, _txtDailyQuests);
-            SetText(questResetLabel, quests == null ? "QUESTS UNAVAILABLE" : "LOADING...");
-            return;
-        }
-        SetText(questHeaderLabel, _txtDailyQuests + "  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
-        SetText(questResetLabel, quests.GetResetText());
     }
 
     private void SetBar(RectTransform fill, float fraction)

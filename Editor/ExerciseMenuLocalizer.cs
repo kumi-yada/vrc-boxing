@@ -23,7 +23,7 @@ public static class ExerciseMenuLocalizer
     private const string MenuPrefabPath = "Assets/HomeGym/ExerciseMenu.prefab";
 
     // Tab names by the tab pad's argument (its ExcerciseUI TAB_* index).
-    private static readonly string[] TabKeys = { "menu.tab.train", "menu.tab.progress", "menu.tab.quests", "menu.tab.settings", "menu.tab.guide" };
+    private static readonly string[] TabKeys = { "menu.tab.train", "menu.tab.progress", "menu.tab.settings", "menu.tab.guide" };
     // The settings page's Label0.. captions, in ExcerciseUI SETTING_* order.
     private static readonly string[] SettingCaptionKeys = { "settings.hud", "settings.repsound", "settings.haptics" };
 
