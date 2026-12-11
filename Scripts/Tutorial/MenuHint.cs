@@ -6,7 +6,8 @@ using VRC.SDKBase;
 // Points new players at the hand menu until they have opened it once (PlayerData ExcerciseUI.KEY_MENU_OPENED; ExcerciseUI
 // writes it and calls MarkOpened on the first open, which also shows the menu's Guide tab).
 //  - VR: "OPEN MENU" with an arrow pointing down at the right controller, floating just above it and turned to the head.
-//    While the controller is outside the middle of the view, an arrow at the edge of the view points towards it.
+//    While the controller is out of view, an arrow near the edge of the view points towards it, repeatedly pushing
+//    out in the arrow direction. It hides as soon as the controller comes into view.
 //  - Desktop: "PRESS B FOR MENU" in the bottom right of the view.
 // The hint canvases are drawn on top of the world. Fully local.
 [AddComponentMenu("HomeGym/Menu Hint")]
@@ -24,11 +25,15 @@ public class MenuHint : UdonSharpBehaviour
     [SerializeField] private Vector3 controllerOffset = new Vector3(0f, 0.05f, 0f);
     [Tooltip("Arrow pointing along its local +y. Kept at the edge of the view, turned towards the controller.")]
     [SerializeField] private Transform edgeArrow;
-    [Tooltip("Degrees off the view centre beyond which the controller counts as not being looked at.")]
-    [SerializeField] private float lookCone = 22f;
+    [Tooltip("Degrees off the view centre within which the controller counts as in view and the edge arrow hides. " +
+             "Keep it wider than the angle the arrow itself sits at (atan(edgeRadius / edgeDistance), about 22 degrees).")]
+    [SerializeField] private float handInViewAngle = 35f;
     [SerializeField] private float edgeDistance = 0.5f;
     [SerializeField] private float edgeRadius = 0.2f;
-    [SerializeField] private float edgeBob = 0.012f;
+    [Tooltip("How far the edge arrow pushes out in its direction on each beat, in metres at edgeDistance.")]
+    [SerializeField] private float edgePush = 0.04f;
+    [Tooltip("Pushes per second.")]
+    [SerializeField] private float edgePushRate = 1.2f;
 
     [Header("Desktop")]
     [SerializeField] private Transform desktopHint;
@@ -105,7 +110,7 @@ public class MenuHint : UdonSharpBehaviour
         if (edgeArrow == null) return;
         Vector3 local = Quaternion.Inverse(head.rotation) * (hand - head.position);
         float off = Vector3.Angle(Vector3.forward, local);
-        if (off <= lookCone)
+        if (off <= handInViewAngle)
         {
             SetVisible(edgeArrow, false);
             return;
@@ -115,12 +120,21 @@ public class MenuHint : UdonSharpBehaviour
         Vector2 across = new Vector2(local.x, local.y);
         if (across.sqrMagnitude < 0.000001f) across = Vector2.down;
         across.Normalize();
-        float bob = edgeBob * (0.5f + 0.5f * Mathf.Sin(Time.time * 6f));
-        Vector3 offset = new Vector3(across.x, across.y, 0f) * (edgeRadius + bob) + Vector3.forward * edgeDistance;
+        Vector3 offset = new Vector3(across.x, across.y, 0f) * (edgeRadius + EdgePush()) + Vector3.forward * edgeDistance;
         float roll = Mathf.Atan2(across.y, across.x) * Mathf.Rad2Deg - 90f;
         edgeArrow.SetPositionAndRotation(head.position + head.rotation * offset,
             head.rotation * Quaternion.LookRotation(offset) * Quaternion.Euler(0f, 0f, roll));
         SetVisible(edgeArrow, true);
+    }
+
+    // Eases out along the arrow over most of each beat, then eases back faster, so the motion reads as pointing.
+    private float EdgePush()
+    {
+        float t = Time.time * edgePushRate;
+        t -= Mathf.Floor(t);
+        float outPart = 0.65f;
+        float k = t < outPart ? t / outPart : 1f - (t - outPart) / (1f - outPart);
+        return edgePush * Mathf.SmoothStep(0f, 1f, k);
     }
 
     private void UpdateDesktop(VRCPlayerApi.TrackingData head)
