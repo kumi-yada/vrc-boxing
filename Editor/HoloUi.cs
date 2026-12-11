@@ -2,6 +2,8 @@
 using System;
 using System.IO;
 using TMPro;
+using UdonSharp;
+using UdonSharpEditor;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
@@ -117,8 +119,8 @@ public static class HoloUi
 
     public const float PipSize = 4f, PipSpacing = 7f, PipMarginRight = 10f, PipMarginBottom = 9f;
 
-    // The row of squares in a board's bottom right: an instance of the shared HoloPips prefab (children Pip0..) anchored
-    // to the corner, so any board size works. The station selector chases them while calibrating.
+    // The row of squares in a board's bottom right: an instance of the shared HoloPips prefab (children Pip0.., animated by
+    // its HoloPips script) anchored to the corner, so any board size works. The station selector starts the chase while calibrating.
     public static RectTransform AddPips(HoloKit kit, RectTransform board)
     {
         RectTransform pips = InstantiateKitPrefab(kit, "HoloPips", board, root => PipsRoot(root), BuildPips);
@@ -137,12 +139,19 @@ public static class HoloUi
 
     private static void BuildPips(HoloKit kit, RectTransform root)
     {
+        var squares = new Image[PipCount];
         for (int i = 0; i < PipCount; i++)
         {
             RectTransform pip = Anchored(NewUi("Pip" + i, root), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(PipSize, PipSize));
             pip.anchoredPosition = new Vector2(PipSize * 0.5f + i * PipSpacing, 0f);
-            AddImage(pip, kit.Glow, WithAlpha(Cyan, PipRestAlpha(i)));
+            squares[i] = AddImage(pip, kit.Glow, WithAlpha(Cyan, PipRestAlpha(i)));
         }
+
+        HoloPips chase = UdonSharpUndo.AddComponent<HoloPips>(root.gameObject);
+        chase.pips = squares;
+        chase.restAlpha = PipRestAlpha(0);
+        chase.restStep = PipRestAlpha(0) - PipRestAlpha(1);
+        UdonSharpEditorUtility.CopyProxyToUdon(chase);
     }
 
     // Rotation that turns a canvas at `position` to face a player standing at `viewer` (canvases face along -z).

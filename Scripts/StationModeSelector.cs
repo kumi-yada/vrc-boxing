@@ -43,9 +43,8 @@ public class StationModeSelector : UdonSharpBehaviour
     public TextMeshProUGUI startText;
     [Tooltip("Every mode's own board canvas, hidden while the generic board is up. Canvases, not GameObjects, so the modes keep updating their text.")]
     public Canvas[] modeBoards;
-    [Tooltip("The squares in every board's bottom right, 5 per board, chased while the area calibrates")]
-    public Image[] pips;
-    public float pipChaseSpeed = 1.6f;
+    [Tooltip("The pip row in every board's bottom right, chased while the area calibrates")]
+    public HoloPips[] pipRows;
 
     public int defaultMode = 0;
     public float minPunchSpeed = 1.5f;
@@ -66,7 +65,6 @@ public class StationModeSelector : UdonSharpBehaviour
     private float modesShownAt;
     private int startLook = -1;
     private bool pipsChasing;
-    private const int PIP_COUNT = 5;
 
     void Start()
     {
@@ -151,26 +149,15 @@ public class StationModeSelector : UdonSharpBehaviour
         if (stage == STAGE_START) PaintStart();
     }
 
-    // the squares are a static fade, except while calibrating, when a bright spot runs along them like a loader
+    // the pips are a static fade, except while calibrating, when a bright spot runs along them like a loader
     private void PaintPips()
     {
         bool calibrating = playArea != null && playArea.GetState() == StationPlayArea.AREA_CALIBRATING;
-        if (!calibrating && !pipsChasing) return;
+        if (calibrating == pipsChasing) return;
         pipsChasing = calibrating;
-        if (pips == null) return;
-        for (int i = 0; i < pips.Length; i++)
-        {
-            if (pips[i] == null) continue;
-            int k = i % PIP_COUNT;
-            float alpha = 0.9f - k * 0.17f;
-            if (calibrating)
-            {
-                float head = Mathf.Repeat(Time.time * pipChaseSpeed, 1f) * (PIP_COUNT + 2f) - 1f;
-                alpha = Mathf.Lerp(0.12f, 1f, Mathf.Clamp01(1f - Mathf.Abs(k - head) / 2f));
-            }
-            Color c = pips[i].color;
-            pips[i].color = new Color(c.r, c.g, c.b, alpha);
-        }
+        if (pipRows == null) return;
+        for (int i = 0; i < pipRows.Length; i++)
+            if (pipRows[i] != null) pipRows[i].SetChasing(calibrating);
     }
 
     private bool CanSwitch()

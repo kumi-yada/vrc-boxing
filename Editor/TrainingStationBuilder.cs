@@ -114,11 +114,8 @@ public static class TrainingStationBuilder
             selector.startBoard = startText.canvas.gameObject;
             selector.startText = startText;
             selector.modeBoards = managers.Select((m, i) => m.transform.Find(BoardNames[i]).GetComponent<Canvas>()).ToArray();
-            var pips = new List<Image>();
-            foreach (Transform board in new[] { selector.startBoard.transform }.Concat(selector.modeBoards.Select(c => c.transform)))
-                for (int k = 0; k < HoloUi.PipCount; k++)
-                    pips.Add(board.Find("Pips/Pip" + k).GetComponent<Image>());
-            selector.pips = pips.ToArray();
+            selector.pipRows = new[] { selector.startBoard.transform }.Concat(selector.modeBoards.Select(c => c.transform))
+                .Select(board => board.Find("Pips").GetComponent<HoloPips>()).ToArray();
 
             GameObject startPad = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out Image startFill, out Image startFrame);
             PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startPad);
