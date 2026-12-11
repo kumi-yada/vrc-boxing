@@ -523,14 +523,6 @@ public class DailyQuests : UdonSharpBehaviour
         return (secondsLeft + 59) / 60;
     }
 
-    // Time until the next UTC midnight, "NEW QUESTS IN 5H 12M".
-    public string GetResetText()
-    {
-        int minutes = GetMinutesToReset();
-        int m = minutes % 60;
-        return "NEW QUESTS IN " + (minutes / 60) + "H " + (m < 10 ? "0" : "") + m + "M";
-    }
-
     // ---- persistence ----
 
     public override void OnPlayerRestored(VRCPlayerApi player)
