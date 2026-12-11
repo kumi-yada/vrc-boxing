@@ -14,6 +14,9 @@ using VRC.Udon;
 // ComboStationTarget.OnTargetHit. The station's own short phases (announce,
 // break, landed) are driven from Update against phaseEndsAt so a stale delayed
 // event can never fire into a newer run.
+//
+// The marquee texts (calls, judgements, stats, summary) come from the Localization tables (stations.* keys), and are
+// English without the manager or a key; the combo names (comboNames) and the COMBO CUTTER title are shown as they are.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class ComboStationManager : UdonSharpBehaviour
 {
@@ -147,8 +150,40 @@ public class ComboStationManager : UdonSharpBehaviour
     private float restartArmedAt;
     private bool hasResults;
 
+    // Scene object, looked up by name in Start; the marquee texts are re-read from its tables only when the language changes.
+    private LocalizationManager localization;
+    private int textLanguage = -1;
+    private string txtLeft = "LEFT";
+    private string txtRight = "RIGHT";
+    private string txtJab = "JAB";
+    private string txtHook = "HOOK";
+    private string txtUppercut = "UPPERCUT";
+    private string txtPunch = "HIT";
+    private string txtPerfect = "PERFECT";
+    private string txtGood = "GOOD";
+    private string txtMiss = "MISS";
+    private string txtWrongHand = "{0} HAND - WANTED {1} {2}";
+    private string txtWrongPunch = "{0} - WANTED {1}";
+    private string txtTooSlow = "TOO SLOW {0:0.0} m/s";
+    private string txtComboNumber = "COMBO {0}/{1}";
+    private string txtComboFallback = "COMBO {0}";
+    private string txtLanded = "LANDED!";
+    private string txtGrade = "GRADE {0}";
+    private string txtCalibrating = "CALIBRATING";
+    private string txtGetReady = "GET READY";
+    private string txtPaused = "PAUSED";
+    private string txtGuardUp = "GUARD UP";
+    private string txtNext = "NEXT {0} {1}";
+    private string txtLive = "TRY {0}  ACCURACY {1:0.0}%  STREAK {2}";
+    private string txtPausedStats = "COMBO {0}/{1}  ACCURACY {2:0.0}%";
+    private string txtResult = "ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}";
+    private string txtLast = "LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}";
+
     void Start()
     {
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
+        RefreshTexts();
         ParseLadder();
         WireTarget(zone);
         WireTarget(restartPad);
@@ -217,9 +252,19 @@ public class ComboStationManager : UdonSharpBehaviour
         return -1;
     }
 
-    public static string HandName(int hand)
+    // the hand's name in the current language
+    private string HandName(int hand)
     {
-        return hand == HAND_LEFT ? "LEFT" : "RIGHT";
+        return hand == HAND_LEFT ? txtLeft : txtRight;
+    }
+
+    // the punch's name in the current language
+    private string PunchName(int type)
+    {
+        if (type == (int)PunchType.Jab) return txtJab;
+        if (type == (int)PunchType.Hook) return txtHook;
+        if (type == (int)PunchType.Uppercut) return txtUppercut;
+        return txtPunch;
     }
 
     public Color HandColor(int hand)
@@ -391,7 +436,9 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee != null)
         {
             int[] types = comboTypes[comboIndex];
-            marquee.Announce(string.Format("COMBO {0}/{1}\n{2}", comboIndex + 1, runComboCount, ComboName(comboIndex)), types, comboHands[comboIndex], types.Length);
+            string[] labels = new string[types.Length];
+            for (int i = 0; i < types.Length; i++) labels[i] = PunchName(types[i]);
+            marquee.Announce(string.Format(txtComboNumber, comboIndex + 1, runComboCount) + "\n" + ComboName(comboIndex), types, comboHands[comboIndex], labels, types.Length);
         }
         UpdateStats();
     }
@@ -431,17 +478,17 @@ public class ComboStationManager : UdonSharpBehaviour
         int expected = comboTypes[comboIndex][step];
         if (hand != expectedHand)
         {
-            Break(string.Format("{0} HAND - WANTED {1} {2}", ColoredHand(hand), ColoredHand(expectedHand), PunchClassifier.TypeName((PunchType)expected)));
+            Break(string.Format(txtWrongHand, ColoredHand(hand), ColoredHand(expectedHand), PunchName(expected)));
             return;
         }
         if (type != expected)
         {
-            Break(string.Format("{0} - WANTED {1}", PunchClassifier.TypeName((PunchType)type), PunchClassifier.TypeName((PunchType)expected)));
+            Break(string.Format(txtWrongPunch, PunchName(type), PunchName(expected)));
             return;
         }
         if (speed < runMinSpeed)
         {
-            Break(string.Format("TOO SLOW {0:0.0} m/s", speed));
+            Break(string.Format(txtTooSlow, speed));
             return;
         }
 
@@ -449,7 +496,7 @@ public class ComboStationManager : UdonSharpBehaviour
         runPoints += perfect ? PERFECT_POINTS : GOOD_POINTS;
         streak++;
         if (streak > bestStreak) bestStreak = streak;
-        lastJudgement = string.Format("{0}  {1} {2}  {3:0.0} m/s", perfect ? "PERFECT" : "GOOD", ColoredHand(hand), PunchClassifier.TypeName((PunchType)type), speed);
+        lastJudgement = string.Format("{0}  {1} {2}  {3:0.0} m/s", perfect ? txtPerfect : txtGood, ColoredHand(hand), PunchName(type), speed);
 
         Cue(perfect ? ComboCuePlayer.CUE_PERFECT : ComboCuePlayer.CUE_GOOD);
         if (zone != null) zone.Flash(successColor, flashDuration);
@@ -473,7 +520,7 @@ public class ComboStationManager : UdonSharpBehaviour
         state = STATE_BREAK;
         phaseEndsAt = Time.time + breakDuration;
         streak = 0;
-        lastJudgement = "MISS  " + reason;
+        lastJudgement = txtMiss + "  " + reason;
         Cue(ComboCuePlayer.CUE_MISS);
         if (zone != null)
         {
@@ -499,7 +546,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee != null)
         {
             marquee.MarkAllDone();
-            marquee.SetTitle(string.Format("COMBO {0}/{1}\nLANDED!", comboIndex + 1, runComboCount));
+            marquee.SetTitle(string.Format(txtComboNumber, comboIndex + 1, runComboCount) + "\n" + txtLanded);
         }
         UpdateStats();
     }
@@ -528,7 +575,7 @@ public class ComboStationManager : UdonSharpBehaviour
             playArea.PlayEndGong();
         }
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
-        if (marquee != null) marquee.Clear("GRADE " + lastGrade);
+        if (marquee != null) marquee.Clear(string.Format(txtGrade, lastGrade));
         UpdateStats();
         ReportToProgress();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
@@ -549,10 +596,10 @@ public class ComboStationManager : UdonSharpBehaviour
         int areaState = playArea.GetState();
         if (areaState == lastAreaState) return;
         lastAreaState = areaState;
-        if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear("CALIBRATING");
-        else if (areaState == StationPlayArea.AREA_SETTLING) marquee.Clear("GET READY");
-        else if (state == STATE_PAUSED) marquee.Clear("PAUSED");
-        else if (state == STATE_RESULTS) marquee.Clear("GRADE " + lastGrade);
+        if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear(txtCalibrating);
+        else if (areaState == StationPlayArea.AREA_SETTLING) marquee.Clear(txtGetReady);
+        else if (state == STATE_PAUSED) marquee.Clear(txtPaused);
+        else if (state == STATE_RESULTS) marquee.Clear(string.Format(txtGrade, lastGrade));
         else marquee.Clear(IdleMarquee);
     }
 
@@ -589,7 +636,7 @@ public class ComboStationManager : UdonSharpBehaviour
     private string ComboName(int i)
     {
         if (comboSourceNames != null && i < comboSourceNames.Length && !string.IsNullOrEmpty(comboSourceNames[i])) return comboSourceNames[i];
-        return "COMBO " + (i + 1);
+        return string.Format(txtComboFallback, i + 1);
     }
 
     private void Cue(int cue)
@@ -600,33 +647,71 @@ public class ComboStationManager : UdonSharpBehaviour
     private void UpdateStats()
     {
         if (marquee == null) return;
+        if (RefreshTexts()) lastAreaState = -1; // the marquee title follows the language too
         // while settling the title already reads GET READY
         string status = playArea != null && playArea.GetState() != StationPlayArea.AREA_SETTLING ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            string results = hasResults
-                ? string.Format("LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}", lastAccuracy, lastGrade, lastBestStreak)
-                : "";
+            string results = hasResults ? string.Format(txtLast, lastAccuracy, lastGrade, lastBestStreak) : "";
             marquee.SetStats(status + "\n" + results);
         }
         else if (state == STATE_RESULTS)
         {
-            marquee.SetStats(string.Format("ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}\n{4}",
-                lastAccuracy, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak, status));
+            marquee.SetStats(string.Format(txtResult, lastAccuracy, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak) + "\n" + status);
         }
         else if (state == STATE_PAUSED)
         {
-            marquee.SetStats(string.Format("COMBO {0}/{1}  ACCURACY {2:0.0}%\n{3}",
-                comboIndex + 1, runComboCount, AccuracyPercent(runPoints, runPunches), status));
+            marquee.SetStats(string.Format(txtPausedStats, comboIndex + 1, runComboCount, AccuracyPercent(runPoints, runPunches)) + "\n" + status);
         }
         else
         {
             string next = "";
-            if (WaitingForGuard()) next = "  GUARD UP";
+            if (WaitingForGuard()) next = "  " + txtGuardUp;
             else if (state == STATE_STEP)
-                next = string.Format("  NEXT {0} {1}", ColoredHand(comboHands[comboIndex][step]), PunchClassifier.TypeName((PunchType)comboTypes[comboIndex][step]));
-            marquee.SetStats(string.Format("TRY {0}  ACCURACY {1:0.0}%  STREAK {2}{3}\n{4}",
-                comboTries, AccuracyPercent(runPoints, runPunches), streak, next, lastJudgement));
+                next = "  " + string.Format(txtNext, ColoredHand(comboHands[comboIndex][step]), PunchName(comboTypes[comboIndex][step]));
+            marquee.SetStats(string.Format(txtLive, comboTries, AccuracyPercent(runPoints, runPunches), streak) + next + "\n" + lastJudgement);
         }
+    }
+
+    // Re-reads the marquee texts from the Localization tables when the language has changed; true if it had.
+    private bool RefreshTexts()
+    {
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language == textLanguage) return false;
+        textLanguage = language;
+        txtLeft = TranslateOr("stations.hand.left", "LEFT");
+        txtRight = TranslateOr("stations.hand.right", "RIGHT");
+        txtJab = TranslateOr("stations.punch.jab", "JAB");
+        txtHook = TranslateOr("stations.punch.hook", "HOOK");
+        txtUppercut = TranslateOr("stations.punch.uppercut", "UPPERCUT");
+        txtPunch = TranslateOr("stations.punch.hit", "HIT");
+        txtPerfect = TranslateOr("stations.call.perfect", "PERFECT");
+        txtGood = TranslateOr("stations.call.good", "GOOD");
+        txtMiss = TranslateOr("stations.call.miss", "MISS");
+        txtWrongHand = TranslateOr("stations.combo.wronghand", "{0} HAND - WANTED {1} {2}");
+        txtWrongPunch = TranslateOr("stations.combo.wrongpunch", "{0} - WANTED {1}");
+        txtTooSlow = TranslateOr("stations.combo.tooslow", "TOO SLOW {0:0.0} m/s");
+        txtComboNumber = TranslateOr("stations.combo.number", "COMBO {0}/{1}");
+        txtComboFallback = TranslateOr("stations.combo.fallback", "COMBO {0}");
+        txtLanded = TranslateOr("stations.combo.landed", "LANDED!");
+        txtGrade = TranslateOr("stations.run.grade", "GRADE {0}");
+        txtCalibrating = TranslateOr("stations.run.calibrating", "CALIBRATING");
+        txtGetReady = TranslateOr("stations.getready", "GET READY");
+        txtPaused = TranslateOr("stations.run.paused", "PAUSED");
+        txtGuardUp = TranslateOr("stations.guardup", "GUARD UP");
+        txtNext = TranslateOr("stations.combo.next", "NEXT {0} {1}");
+        txtLive = TranslateOr("stations.combo.live", "TRY {0}  ACCURACY {1:0.0}%  STREAK {2}");
+        txtPausedStats = TranslateOr("stations.combo.paused", "COMBO {0}/{1}  ACCURACY {2:0.0}%");
+        txtResult = TranslateOr("stations.combo.result", "ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}");
+        txtLast = TranslateOr("stations.combo.last", "LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}");
+        return true;
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or the key.
+    private string TranslateOr(string key, string english)
+    {
+        if (localization == null) return english;
+        string text = localization.GetText(key);
+        return text == key ? english : text;
     }
 }

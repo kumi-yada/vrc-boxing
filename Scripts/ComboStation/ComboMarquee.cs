@@ -89,7 +89,8 @@ public class ComboMarquee : UdonSharpBehaviour
         if (stats != null) stats.text = text;
     }
 
-    public void Announce(string text, int[] types, int[] hands, int count)
+    // labels: each card's punch name, in the player's language (PunchClassifier's English names without them)
+    public void Announce(string text, int[] types, int[] hands, string[] labels, int count)
     {
         if (title != null) title.text = text;
         if (cards == null) return;
@@ -109,7 +110,7 @@ public class ComboMarquee : UdonSharpBehaviour
             }
             if (cardLabels != null && i < cardLabels.Length && cardLabels[i] != null)
             {
-                cardLabels[i].text = PunchClassifier.TypeName((PunchType)types[i]);
+                cardLabels[i].text = labels != null && i < labels.Length ? labels[i] : PunchClassifier.TypeName((PunchType)types[i]);
                 if (hasHand) cardLabels[i].color = handColor;
             }
             SetCard(i, CARD_PENDING);
