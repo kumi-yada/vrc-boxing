@@ -117,6 +117,9 @@ public class PlayerProgress : UdonSharpBehaviour
     private int announceCount;
     private float announceBusyUntil;
 
+    // Scene object, looked up by name on first use; without it the level-up popup stays in English.
+    private LocalizationManager localization;
+
     // ---- reporting ----
 
     // Attacks dodged in a finished Slip Gate run (call before ReportStationRun); only feeds the dodge quests.
@@ -251,6 +254,20 @@ public class PlayerProgress : UdonSharpBehaviour
         }
     }
 
+    // The Localization key of TitleForLevel(level), e.g. "progress.title.rookie".
+    public static string TitleKeyForLevel(int level)
+    {
+        switch (level / LEVELS_PER_TITLE)
+        {
+            case 0: return "progress.title.rookie";
+            case 1: return "progress.title.contender";
+            case 2: return "progress.title.champion";
+            case 3: return "progress.title.undisputed";
+            case 4: return "progress.title.legend";
+            default: return "progress.title.halloffamer";
+        }
+    }
+
     public int GetLevel() { return LevelForXp(GetXp()); }
 
     // XP earned so far towards the next level, and the XP that level needs.
@@ -329,17 +346,33 @@ public class PlayerProgress : UdonSharpBehaviour
 
     private void OnLevelUp(int level, int previous)
     {
-        string title = TitleForLevel(level);
-        string message = "LEVEL UP!  LV " + level;
+        FindLocalization();
+        string title = TranslateOr(TitleKeyForLevel(level), TitleForLevel(level)).ToUpper();
+        string message = TranslateOr("progress.levelup", "LEVEL UP!  LV {0}").Replace("{0}", level.ToString());
         // crossing into a new title band
-        if (title != TitleForLevel(previous)) message += "\nNew title: " + title.ToUpper();
-        else message += "  " + title.ToUpper();
+        if (TitleKeyForLevel(level) != TitleKeyForLevel(previous)) message += "\n" + TranslateOr("progress.newtitle", "New title: {0}").Replace("{0}", title);
+        else message += "  " + title;
         Announce(message, levelUpClip);
         if (levelUpBurst != null && Utilities.IsValid(Networking.LocalPlayer))
         {
             levelUpBurst.transform.position = Networking.LocalPlayer.GetPosition();
             levelUpBurst.Play();
         }
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or for missing keys.
+    private string TranslateOr(string key, string fallback)
+    {
+        if (localization == null) return fallback;
+        string text = localization.GetText(key);
+        return text == key ? fallback : text;
+    }
+
+    private void FindLocalization()
+    {
+        if (localization != null) return;
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
     }
 
     // ---- popups ----
