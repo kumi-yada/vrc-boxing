@@ -6,7 +6,6 @@ using VRC.SDKBase;
 // Points new players at the hand menu until they have opened it once (PlayerData ExcerciseUI.KEY_MENU_OPENED; ExcerciseUI
 // writes it and calls MarkOpened on the first open, which also shows the menu's Guide tab).
 //  - VR: "OPEN MENU" with an arrow pointing down at the right controller, floating just above it and turned to the head.
-//    The arrow bobs down towards the controller and hides once the controller is in the middle of the view.
 //    While the controller is outside the middle of the view, an arrow at the edge of the view points towards it.
 //  - Desktop: "PRESS B FOR MENU" in the bottom right of the view.
 // The hint canvases are drawn on top of the world. Fully local.
@@ -23,10 +22,6 @@ public class MenuHint : UdonSharpBehaviour
     [Tooltip("Label with an arrow pointing down at its bottom edge, pivot at the arrow tip. Faces the player along -z.")]
     [SerializeField] private Transform controllerHint;
     [SerializeField] private Vector3 controllerOffset = new Vector3(0f, 0.05f, 0f);
-    [Tooltip("Parts of the controller hint's down arrow. Bobbed down towards the controller, hidden while it is looked at.")]
-    [SerializeField] private Transform[] controllerArrows;
-    [Tooltip("How far the controller arrow bobs down, in the hint's local units.")]
-    [SerializeField] private float controllerBob = 8f;
     [Tooltip("Arrow pointing along its local +y. Kept at the edge of the view, turned towards the controller.")]
     [SerializeField] private Transform edgeArrow;
     [Tooltip("Degrees off the view centre beyond which the controller counts as not being looked at.")]
@@ -43,15 +38,9 @@ public class MenuHint : UdonSharpBehaviour
     private float _readyAt = -1f;
     private bool _restored;
     private bool _opened;
-    private Vector3[] _arrowRest;
 
     void Start()
     {
-        int arrowCount = controllerArrows != null ? controllerArrows.Length : 0;
-        _arrowRest = new Vector3[arrowCount];
-        for (int i = 0; i < arrowCount; i++)
-            if (controllerArrows[i] != null) _arrowRest[i] = controllerArrows[i].localPosition;
-
         SetVisible(controllerHint, false);
         SetVisible(edgeArrow, false);
         SetVisible(desktopHint, false);
@@ -103,8 +92,6 @@ public class MenuHint : UdonSharpBehaviour
     private void UpdateVr(VRCPlayerApi player, VRCPlayerApi.TrackingData head)
     {
         Vector3 hand = player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position;
-        Vector3 local = Quaternion.Inverse(head.rotation) * (hand - head.position);
-        bool lookedAt = Vector3.Angle(Vector3.forward, local) <= lookCone;
 
         if (controllerHint != null)
         {
@@ -113,11 +100,12 @@ public class MenuHint : UdonSharpBehaviour
             if (away.sqrMagnitude > 0.0001f)
                 controllerHint.SetPositionAndRotation(pos, Quaternion.LookRotation(away, Vector3.up));
             SetVisible(controllerHint, true);
-            UpdateControllerArrows(!lookedAt);
         }
 
         if (edgeArrow == null) return;
-        if (lookedAt)
+        Vector3 local = Quaternion.Inverse(head.rotation) * (hand - head.position);
+        float off = Vector3.Angle(Vector3.forward, local);
+        if (off <= lookCone)
         {
             SetVisible(edgeArrow, false);
             return;
@@ -133,20 +121,6 @@ public class MenuHint : UdonSharpBehaviour
         edgeArrow.SetPositionAndRotation(head.position + head.rotation * offset,
             head.rotation * Quaternion.LookRotation(offset) * Quaternion.Euler(0f, 0f, roll));
         SetVisible(edgeArrow, true);
-    }
-
-    // Bobs the arrow parts down along the arrow direction (towards the controller) and back.
-    private void UpdateControllerArrows(bool visible)
-    {
-        if (controllerArrows == null) return;
-        float bob = controllerBob * (0.5f - 0.5f * Mathf.Cos(Time.time * 6f));
-        for (int i = 0; i < controllerArrows.Length; i++)
-        {
-            Transform arrow = controllerArrows[i];
-            if (arrow == null) continue;
-            SetVisible(arrow, visible);
-            if (visible) arrow.localPosition = _arrowRest[i] + Vector3.down * bob;
-        }
     }
 
     private void UpdateDesktop(VRCPlayerApi.TrackingData head)
