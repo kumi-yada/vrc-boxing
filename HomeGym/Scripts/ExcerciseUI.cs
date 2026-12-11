@@ -35,11 +35,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // Localization keys of the SFX levels, in GameSettings level order.
     private readonly string[] SfxKeys = { "settings.off", "settings.sfx.low", "settings.sfx.medium", "settings.sfx.high" };
-    // Localization keys of the HUD, Rep sound and Haptics captions (SETTING_* order); the Exercise Wrist Menu caption
-    // is wristMenuCaptionLabel.
-    private readonly string[] SettingCaptionKeys = { "settings.hud", "settings.repsound", "settings.haptics" };
-    // Localization keys of the tab names, in TAB_* order.
-    private readonly string[] TabKeys = { "menu.tab.train", "menu.tab.progress", "menu.tab.quests", "menu.tab.settings", "menu.tab.guide" };
+    // The fixed labels (tab names, captions, the Guide's texts) carry a LocalizedText with their key, put there by
+    // Tools > Home Gym > Localize Exercise Menu Labels; only texts that change at runtime are looked up here.
 
     // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
     // Texts are localization keys, set in the Localization prefab's tables.
@@ -260,7 +257,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     private MenuHint menuHint;
     private LocalizationManager localization;
     private int _guidePage;
-    private int _guideLanguage = -1;
 
     // Train and Settings texts from the Localization tables, re-read only when the language changes (RefreshTexts).
     // Without the manager the English fallbacks stay up.
@@ -853,11 +849,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (wristHintLabel != null)
         {
             bool hint = _wristMenuOn && state != ExcerciseTracker.STATE_IDLE && Networking.LocalPlayer.IsUserInVR();
-            if (hint)
-            {
-                FindLocalization();
-                SetText(wristHintLabel, Translate("wristmenu.hint"));
-            }
             SetActive(wristHintLabel.gameObject, hint);
         }
         UpdateSessionText();
@@ -907,9 +898,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
         if (settingPads.Length > SETTING_WRIST_MENU) SetToggle(settingPads[SETTING_WRIST_MENU], _wristMenuOn);
 
-        FindLocalization();
-        SetText(sfxCaptionLabel, Translate("settings.sfx"));
-        SetText(wristMenuCaptionLabel, Translate("settings.wristmenu"));
         FindGameSettings();
         int sfxLevel = gameSettings != null ? gameSettings.GetSfxLevel() : -1;
         for (int i = 0; i < sfxPads.Length && i < _sfxNames.Length; i++)
@@ -921,7 +909,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         FindLocalization();
         int languages = localization != null ? localization.LanguageCount : 0;
         int current = localization != null ? localization.CurrentLanguage : -1;
-        SetText(languageCaptionLabel, Translate("settings.language"));
         for (int i = 0; i < languagePads.Length; i++)
         {
             bool shown = i < languages;
@@ -934,9 +921,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // ── Guide ────────────────────────────────────────────────────────
 
-    // Shows the current page with BACK / NEXT as far as there are pages. Texts are looked up here rather than through
-    // LocalizedText, so every player's copy of the menu doesn't register its own listeners; they are re-read when the
-    // language has changed since the last time.
+    // Shows the current page with BACK / NEXT as far as there are pages. The page texts are LocalizedText labels.
     private void RefreshGuide()
     {
         if (guidePages != null)
@@ -946,24 +931,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (guideBackPad != null) SetActive(guideBackPad.gameObject, _guidePage > 0);
         if (guideNextPad != null) SetActive(guideNextPad.gameObject, _guidePage < GUIDE_PAGE_COUNT - 1);
         SetText(guidePageNumber, (_guidePage + 1) + " / " + GUIDE_PAGE_COUNT);
-
-        FindLocalization();
-        // Without the localization manager the keys stay up, and the next refresh tries again.
-        int language = localization != null ? localization.CurrentLanguage : -1;
-        if (language < 0 || language == _guideLanguage) return;
-        _guideLanguage = language;
-        if (guidePageLabels != null)
-        {
-            for (int i = 0; i < guidePageLabels.Length; i++) SetText(guidePageLabels[i], Translate(GuidePageKey(i)));
-        }
-        if (guideTitleLabels != null)
-        {
-            for (int i = 0; i < guideTitleLabels.Length; i++) SetText(guideTitleLabels[i], Translate(GuideTitleKey(i)));
-        }
-        if (guideBodyLabels != null)
-        {
-            for (int i = 0; i < guideBodyLabels.Length; i++) SetText(guideBodyLabels[i], Translate(GuideBodyKey(i)));
-        }
     }
 
     private string Translate(string key)
@@ -978,9 +945,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         return text == key ? fallback : text;
     }
 
-    // Re-reads the tab names, static captions, Train and Settings texts when the language has changed since the last
-    // time. Looked up here rather than through LocalizedText, as for the Guide, so every player's copy doesn't register
-    // its own listeners.
+    // Re-reads the texts the menu builds at runtime (exercise and group names, Train and Settings values) when the
+    // language has changed since the last time.
     private void RefreshTexts()
     {
         if (_exerciseNames == null) return;
@@ -1012,33 +978,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtHolding = Translate("exercise.holding");
         _txtGetInto = Translate("exercise.getinto");
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
-        if (startPad != null) startPad.SetLabel(Translate("exercise.start"));
-        if (finishPad != null) finishPad.SetLabel(Translate("exercise.finish"));
-        // A tab's argument is its TAB_* index, so the strip can leave tabs out (Quests is) without shifting the labels.
-        for (int i = 0; i < tabPads.Length; i++)
-        {
-            MenuPad tab = tabPads[i];
-            if (tab != null && tab.argument >= 0 && tab.argument < TabKeys.Length) tab.SetLabel(Translate(TabKeys[tab.argument]));
-        }
-        if (guideBackPad != null) guideBackPad.SetLabel(Translate("menu.back"));
-        if (guideNextPad != null) guideNextPad.SetLabel(Translate("menu.next"));
-        SetText(sidebarCaption, Translate("menu.musclegroup"));
-        if (detailEmpty != null) SetText(detailEmpty.GetComponent<TextMeshProUGUI>(), Translate("menu.selectexercise"));
-        if (tuneDeck != null)
-        {
-            Transform tuneTitle = tuneDeck.Find("Title");
-            if (tuneTitle != null) SetText(tuneTitle.GetComponent<TextMeshProUGUI>(), Translate("menu.tune"));
-        }
-
-        // The captions aren't serialized fields; they are the settings page's Label0.. children, in SETTING_* order.
-        if (settingsPage != null)
-        {
-            for (int i = 0; i < SettingCaptionKeys.Length; i++)
-            {
-                Transform caption = settingsPage.transform.Find("Label" + i);
-                if (caption != null) SetText(caption.GetComponent<TextMeshProUGUI>(), Translate(SettingCaptionKeys[i]));
-            }
-        }
     }
 
     // The shown name of one of the tracker's (English) exercise groups.
