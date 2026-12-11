@@ -33,7 +33,11 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private const int TUNE_COUNT = 6;
 
-    private readonly string[] SfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
+    // Localization keys of the SFX levels, in GameSettings level order.
+    private readonly string[] SfxKeys = { "settings.off", "settings.sfx.low", "settings.sfx.medium", "settings.sfx.high" };
+    // Localization keys of the HUD, Rep sound and Haptics captions (SETTING_* order); the Exercise Wrist Menu caption
+    // is wristMenuCaptionLabel.
+    private readonly string[] SettingCaptionKeys = { "settings.hud", "settings.repsound", "settings.haptics" };
 
     // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
     // Texts are localization keys, set in the Localization prefab's tables.
@@ -54,6 +58,13 @@ public class ExcerciseUI : UdonSharpBehaviour
             case 4: return "combo";
             default: return "dodge";
         }
+    }
+
+    // Exercise and group names are keyed by their English name without spaces or dashes, so "Push-Up" is
+    // "exercise.pushup" and "Upper Body" is "group.upperbody".
+    public static string NameKey(string prefix, string englishName)
+    {
+        return prefix + englishName.ToLower().Replace(" ", "").Replace("-", "");
     }
 
     public static string GuidePageKey(int page)
@@ -248,6 +259,17 @@ public class ExcerciseUI : UdonSharpBehaviour
     private LocalizationManager localization;
     private int _guidePage;
     private int _guideLanguage = -1;
+
+    // Train and Settings texts from the Localization tables, re-read only when the language changes (RefreshTexts).
+    // Without the manager the English fallbacks stay up.
+    private int _textLanguage = -1;
+    private string[] _exerciseNames;
+    private string[] _groupNames;
+    private string _txtHold = "HOLD";
+    private string _txtReps = "REPS";
+    private string _txtOn = "ON";
+    private string _txtOff = "OFF";
+    private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
     private bool _menuOpenedBefore;
 
     private ExerciseScores scores;
@@ -328,7 +350,14 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
 
         _exerciseGroups = new string[groupCount];
-        for (int i = 0; i < groupCount; i++) _exerciseGroups[i] = groups[i];
+        _groupNames = new string[groupCount];
+        for (int i = 0; i < groupCount; i++)
+        {
+            _exerciseGroups[i] = groups[i];
+            _groupNames[i] = groups[i];
+        }
+        _exerciseNames = new string[count];
+        for (int i = 0; i < count; i++) _exerciseNames[i] = tracker.GetExerciseName(i);
     }
 
     void Update()
@@ -750,6 +779,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private void RefreshPage()
     {
         if (tracker == null) return;
+        RefreshTexts();
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
         bool train = _tab == TAB_TRAIN;
@@ -804,8 +834,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshListPads(exercise);
         if (none) return;
 
-        SetText(nameLabel, tracker.GetExerciseName(exercise).ToUpper());
-        SetText(infoLabel, tracker.GetExerciseGroup(exercise).ToUpper() + "  //  " + (tracker.IsHoldExercise(exercise) ? "HOLD" : "REPS"));
+        SetText(nameLabel, _exerciseNames[exercise].ToUpper());
+        SetText(infoLabel, GetGroupName(tracker.GetExerciseGroup(exercise)).ToUpper() + "  //  "
+                           + (tracker.IsHoldExercise(exercise) ? _txtHold : _txtReps));
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
         if (wristHintLabel != null)
@@ -829,7 +860,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (groupBackPad != null)
         {
             SetActive(groupBackPad.gameObject, inGroup);
-            if (inGroup) groupBackPad.SetLabel("< " + _selectedGroup.ToUpper());
+            if (inGroup) groupBackPad.SetLabel("< " + GetGroupName(_selectedGroup).ToUpper());
         }
         if (sidebarCaption != null) SetActive(sidebarCaption.gameObject, !inGroup);
 
@@ -840,7 +871,7 @@ public class ExcerciseUI : UdonSharpBehaviour
                 bool used = i < _exerciseGroups.Length;
                 SetActive(listPads[i].gameObject, used);
                 SetLatched(listPads[i], false);
-                if (used) listPads[i].SetLabel(_exerciseGroups[i]);
+                if (used) listPads[i].SetLabel(_groupNames[i]);
             }
             return;
         }
@@ -850,7 +881,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             if (tracker.GetExerciseGroup(e) != _selectedGroup) continue;
             _slotExercise[slot] = e;
-            listPads[slot].SetLabel(tracker.GetExerciseName(e));
+            listPads[slot].SetLabel(_exerciseNames[e]);
             SetActive(listPads[slot].gameObject, true);
             SetLatched(listPads[slot], e == selectedExercise);
             slot++;
@@ -870,9 +901,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetText(wristMenuCaptionLabel, Translate("settings.wristmenu"));
         FindGameSettings();
         int sfxLevel = gameSettings != null ? gameSettings.GetSfxLevel() : -1;
-        for (int i = 0; i < sfxPads.Length && i < SfxNames.Length; i++)
+        for (int i = 0; i < sfxPads.Length && i < _sfxNames.Length; i++)
         {
-            sfxPads[i].SetLabel(SfxNames[i]);
+            sfxPads[i].SetLabel(_sfxNames[i]);
             SetLatched(sfxPads[i], i == sfxLevel);
         }
 
@@ -927,6 +958,62 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string Translate(string key)
     {
         return localization != null ? localization.GetText(key) : key;
+    }
+
+    // As Translate, but keeps the English text for keys the tables don't have (e.g. an exercise added since).
+    private string TranslateOr(string key, string fallback)
+    {
+        string text = Translate(key);
+        return text == key ? fallback : text;
+    }
+
+    // Re-reads the Train and Settings texts when the language has changed since the last time. Looked up here rather
+    // than through LocalizedText, as for the Guide, so every player's copy doesn't register its own listeners.
+    private void RefreshTexts()
+    {
+        if (_exerciseNames == null) return;
+        FindLocalization();
+        if (localization == null) return;
+        int language = localization.CurrentLanguage;
+        if (language == _textLanguage) return;
+        _textLanguage = language;
+
+        for (int i = 0; i < _exerciseNames.Length; i++)
+        {
+            string english = tracker.GetExerciseName(i);
+            _exerciseNames[i] = TranslateOr(NameKey("exercise.", english), english);
+        }
+        for (int i = 0; i < _groupNames.Length; i++)
+        {
+            _groupNames[i] = TranslateOr(NameKey("group.", _exerciseGroups[i]), _exerciseGroups[i]);
+        }
+        _txtHold = Translate("exercise.hold");
+        _txtReps = Translate("exercise.reps");
+        _txtOn = Translate("settings.on");
+        _txtOff = Translate("settings.off");
+        for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
+        if (startPad != null) startPad.SetLabel(Translate("exercise.start"));
+        if (finishPad != null) finishPad.SetLabel(Translate("exercise.finish"));
+
+        // The captions aren't serialized fields; they are the settings page's Label0.. children, in SETTING_* order.
+        if (settingsPage != null)
+        {
+            for (int i = 0; i < SettingCaptionKeys.Length; i++)
+            {
+                Transform caption = settingsPage.transform.Find("Label" + i);
+                if (caption != null) SetText(caption.GetComponent<TextMeshProUGUI>(), Translate(SettingCaptionKeys[i]));
+            }
+        }
+    }
+
+    // The shown name of one of the tracker's (English) exercise groups.
+    private string GetGroupName(string group)
+    {
+        for (int i = 0; i < _exerciseGroups.Length; i++)
+        {
+            if (_exerciseGroups[i] == group) return _groupNames[i];
+        }
+        return group;
     }
 
     private void FindLocalization()
@@ -1195,7 +1282,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void SetToggle(MenuPad pad, bool on)
     {
-        pad.SetLabel(on ? "ON" : "OFF");
+        pad.SetLabel(on ? _txtOn : _txtOff);
         SetLatched(pad, on);
     }
 
