@@ -2,6 +2,7 @@
 using UdonSharp;
 using UnityEngine;
 using TMPro;
+using VRC.SDKBase;
 
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class LocalizedText : UdonSharpBehaviour
@@ -10,6 +11,8 @@ public class LocalizedText : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI textElement;
     [Tooltip("Log every repaint to the console. Off by default: dynamic labels (e.g. cooldown timers) repaint every frame.")]
     [SerializeField] private bool verboseLogging = false;
+    [Tooltip("For labels inside a VRCPlayerObject, which every player in the instance gets a copy of: only the local player's own copy registers for language changes, so the other copies don't fill the manager's listener list.")]
+    [SerializeField] private bool localPlayerObjectOnly = false;
 
     private string _prefix = "";
     private string _key;
@@ -18,6 +21,8 @@ public class LocalizedText : UdonSharpBehaviour
     // Replaces "{0}" in the translation, for texts that embed a dynamic value
     // (e.g. the hi-lo loss label shows the forfeited amount).
     private string _formatArg = "";
+    private bool _started;
+    private bool _registered;
 
     public TextMeshProUGUI TextElement => textElement;
 
@@ -35,8 +40,40 @@ public class LocalizedText : UdonSharpBehaviour
         // win banner's "You win!"), leaving the label untranslated.
         if (textElement != null && string.IsNullOrEmpty(_key))
             _key = textElement.text;
+        _started = true;
+        TryRegister();
+    }
+
+    // A player-object label that wasn't found under the local player's objects at Start (they may not all have been
+    // spawned yet) tries again whenever it is shown.
+    private void OnEnable()
+    {
+        if (_started) TryRegister();
+    }
+
+    private void TryRegister()
+    {
+        if (_registered || localization == null) return;
+        if (localPlayerObjectOnly && !IsInLocalPlayerObjects()) return;
+        _registered = true;
         localization.Register(this);
         _OnLanguageChanged();
+    }
+
+    private bool IsInLocalPlayerObjects()
+    {
+        VRCPlayerApi local = Networking.LocalPlayer;
+        if (!Utilities.IsValid(local)) return false;
+        GameObject[] objects = Networking.GetPlayerObjects(local);
+        if (objects == null) return false;
+        for (Transform t = transform; t != null; t = t.parent)
+        {
+            for (int i = 0; i < objects.Length; i++)
+            {
+                if (Utilities.IsValid(objects[i]) && objects[i] == t.gameObject) return true;
+            }
+        }
+        return false;
     }
 
     public void SetKey(string key)
