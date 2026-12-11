@@ -1,3 +1,4 @@
+using TMPro;
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
@@ -22,6 +23,9 @@ public class RingWorldTransition : UdonSharpBehaviour
     public GameObject prompt;
     [Tooltip("Hidden while the prompt is shown, e.g. the ring's notice board")]
     public GameObject hideWhilePrompt;
+    public TextMeshProUGUI titleText;
+    public TextMeshProUGUI bodyText;
+    public TextMeshProUGUI startText;
 
     [Header("Destination")]
     [Tooltip("The player is teleported to this transform, facing its forward. Left empty, the scene's BoxingRingWorld.")]
@@ -51,8 +55,15 @@ public class RingWorldTransition : UdonSharpBehaviour
     private Transform shellT;
     private Vector3 originWorld;
 
+    // Scene object, looked up by name in Start; the prompt is re-read from its tables when the language changes and
+    // stays English without it.
+    private LocalizationManager localization;
+    private int textLanguage = -1;
+
     void Start()
     {
+        GameObject loc = GameObject.Find("Localization");
+        if (loc != null) localization = loc.GetComponent<LocalizationManager>();
         if (destination == null)
         {
             GameObject found = GameObject.Find("BoxingRingWorld");
@@ -189,8 +200,27 @@ public class RingWorldTransition : UdonSharpBehaviour
 
     private void ShowPrompt(bool show)
     {
+        if (show) RefreshTexts();
         if (prompt != null && prompt.activeSelf != show) prompt.SetActive(show);
         if (hideWhilePrompt != null && hideWhilePrompt.activeSelf == show) hideWhilePrompt.SetActive(!show);
+    }
+
+    private void RefreshTexts()
+    {
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language == textLanguage) return;
+        textLanguage = language;
+        if (titleText != null) titleText.text = TranslateOr("tutorial.ring.title", "BOXING RING");
+        if (bodyText != null) bodyText.text = TranslateOr("ring.enter.body", "ENTER THE VIRTUAL ARENA");
+        if (startText != null) startText.text = TranslateOr("ring.enter.start", "START");
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or the key.
+    private string TranslateOr(string key, string english)
+    {
+        if (localization == null) return english;
+        string text = localization.GetText(key);
+        return text == key ? english : text;
     }
 
     private float Smooth(float k)
