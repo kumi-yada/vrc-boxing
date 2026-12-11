@@ -17,9 +17,9 @@ using static HoloUi;
 // Builds the LinkButton prefab and fills the Assets panel on the video wall (VideoWallSide/Assets) with one per credit.
 // Safe to run again: the prefab is rebuilt in place (instances keep their text and link) and the panel's list is
 // replaced.
-//  - LinkButton.prefab (LinkButton): a holo button with a label over a read-only field holding the link, which the
-//    button opens and closes. Laid out by a VerticalLayoutGroup so it grows while the field is open; meant to sit in
-//    a parent VerticalLayoutGroup (as in the Assets panel), which then pushes the buttons below it down.
+//  - LinkButton.prefab (LinkButton): a holo button with a label that is itself an InputField holding the link, so a
+//    click opens VRChat's text input with the link in it. The field's own text is invisible; the label shows the name.
+//    Its height comes from a LayoutElement, for parents with a VerticalLayoutGroup (as in the Assets panel).
 //  - Assets panel (open scene): made clickable by the VRChat pointer (Default layer, raycaster, trigger collider,
 //    VRCUiShape), the QuestBoard left over from copying the quest wall panel removed, and a "Links" list of LinkButtons
 //    added under the title.
@@ -50,13 +50,9 @@ public static class LinkButtonBuilder
     // Prefab units: the prefab is built for canvases laid out like the quest wall and Assets panels.
     public const float Width = 220f;
     public const float ButtonHeight = 26f;
-    public const float FieldHeight = 22f;
-    private const float Gap = 3f;
     private const float LabelSize = 10f;
-    private const int LinkFontSize = 9;
     private static readonly Color BaseColor = new Color(0.105f, 0.315f, 0.35f, 0.6f);
     private static readonly Color FrameColor = new Color(0.3f, 0.9f, 1f, 0.5f);
-    private static readonly Color FieldColor = new Color(0.01f, 0.04f, 0.07f, 0.9f);
 
     // The Assets panel's list, in its canvas units (the panel is 260x420, pivot at its centre; the title sits at 396
     // and the divider under it at 378, measured from the bottom).
@@ -64,8 +60,6 @@ public static class LinkButtonBuilder
     private const float ListBottom = 22f;
     private const float ListWidth = 230f;
     private const float ListSpacing = 6f;
-    // The legacy Text in the link field is rasterised per canvas unit; without this its glyphs are 9 pixels tall.
-    private const float DynamicPixelsPerUnit = 4f;
     // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
     private const int PointerLayer = 0;
 
@@ -109,9 +103,8 @@ public static class LinkButtonBuilder
     }
 
     // ── Prefab ───────────────────────────────────────────────────────
-    // LinkButton (LinkButton, VerticalLayoutGroup)
-    //   Button (Image, Button > LinkButton.Toggle): Frame, Label (left), Indicator (+/-, right)
-    //   Field (Image, read-only InputField, starts hidden): Text (legacy Text, the link)
+    // LinkButton (Image, InputField > onEndEdit LinkButton.RestoreLink, LinkButton, LayoutElement)
+    //   Frame, Label (TMP, the name), Text (legacy Text the InputField needs, fully transparent)
     private static GameObject BuildPrefab(HoloKit kit)
     {
         Font legacyFont = AssetDatabase.LoadAssetAtPath<Font>(LegacyFontPath);
@@ -124,93 +117,73 @@ public static class LinkButtonBuilder
         try
         {
             for (int i = root.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(root.GetChild(i).gameObject);
+            // Parts of the first version of the prefab, which opened a field under the button.
+            RemoveComponent<VerticalLayoutGroup>(root.gameObject);
             Place(root, 0f, 0f, Width, ButtonHeight);
 
-            VerticalLayoutGroup layout = GetOrAdd<VerticalLayoutGroup>(root.gameObject);
-            layout.spacing = Gap;
-            layout.padding = new RectOffset(0, 0, 0, 0);
-            layout.childAlignment = TextAnchor.UpperCenter;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
+            LayoutElement element = GetOrAdd<LayoutElement>(root.gameObject);
+            element.minHeight = ButtonHeight;
+            element.preferredHeight = ButtonHeight;
 
-            // Button
-            RectTransform button = NewUi("Button", root);
-            SetHeight(button, ButtonHeight);
-            Image fill = AddSliced(button, kit.Panel, kit.Fill, BaseColor, PadSliceScale);
+            Image fill = GetOrAdd<Image>(root.gameObject);
+            fill.material = kit.Panel;
+            fill.sprite = kit.Fill;
+            fill.type = Image.Type.Sliced;
+            fill.pixelsPerUnitMultiplier = PadSliceScale;
+            fill.color = BaseColor;
             fill.raycastTarget = true;
-            AddSliced(Stretch(NewUi("Frame", button)), kit.Glow, kit.Frame, FrameColor, PadSliceScale);
-            TextMeshProUGUI label = AddLabel(kit, Inset(NewUi("Label", button), 10f, 0f, 26f, 0f), LabelSize, TextColor, TextAlignmentOptions.Left);
+            AddSliced(Stretch(NewUi("Frame", root)), kit.Glow, kit.Frame, FrameColor, PadSliceScale);
+            TextMeshProUGUI label = AddLabel(kit, Inset(NewUi("Label", root), 10f, 0f, 10f, 0f), LabelSize, TextColor, TextAlignmentOptions.Left);
             label.characterSpacing = 4f;
             label.overflowMode = TextOverflowModes.Ellipsis;
             label.text = "LINK";
-            RectTransform indicatorRt = NewUi("Indicator", button);
-            indicatorRt.anchorMin = new Vector2(1f, 0f);
-            indicatorRt.anchorMax = new Vector2(1f, 1f);
-            indicatorRt.pivot = new Vector2(1f, 0.5f);
-            indicatorRt.anchoredPosition = new Vector2(-8f, 0f);
-            indicatorRt.sizeDelta = new Vector2(16f, 0f);
-            TextMeshProUGUI indicator = AddLabel(kit, indicatorRt, LabelSize + 2f, AccentTextColor, TextAlignmentOptions.Center);
-            indicator.text = "+";
 
-            Button uiButton = button.gameObject.AddComponent<Button>();
-            uiButton.navigation = new Navigation { mode = Navigation.Mode.None };
-            uiButton.targetGraphic = fill;
-            uiButton.transition = Selectable.Transition.ColorTint;
-            uiButton.colors = new ColorBlock
-            {
-                normalColor = new Color(0.6f, 0.6f, 0.6f, 0.6f),
-                highlightedColor = Color.white,
-                pressedColor = Color.white,
-                selectedColor = new Color(0.6f, 0.6f, 0.6f, 0.6f),
-                disabledColor = new Color(0.3f, 0.3f, 0.3f, 0.3f),
-                colorMultiplier = 1f,
-                fadeDuration = 0.1f,
-            };
-
-            // Field
-            RectTransform fieldRt = NewUi("Field", root);
-            SetHeight(fieldRt, FieldHeight);
-            Image fieldBg = AddSliced(fieldRt, kit.Panel, kit.Fill, FieldColor, PadSliceScale);
-            fieldBg.raycastTarget = true;
-            AddSliced(Stretch(NewUi("Frame", fieldRt)), kit.Glow, kit.Frame, WithAlpha(Cyan, 0.3f), PadSliceScale);
-            RectTransform textRt = Inset(NewUi("Text", fieldRt), 8f, 2f, 8f, 2f);
+            // The InputField only opens with a text component that has a font; it is transparent so only the label shows.
+            RectTransform textRt = Inset(NewUi("Text", root), 10f, 0f, 10f, 0f);
             Text linkText = textRt.gameObject.AddComponent<Text>();
             linkText.font = legacyFont;
-            linkText.fontSize = LinkFontSize;
-            linkText.color = AccentTextColor;
+            linkText.fontSize = 9;
+            linkText.color = Color.clear;
             linkText.alignment = TextAnchor.MiddleLeft;
             linkText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            linkText.verticalOverflow = VerticalWrapMode.Overflow;
             linkText.supportRichText = false;
             linkText.raycastTarget = false;
             linkText.text = "https://";
 
-            InputField input = fieldRt.gameObject.AddComponent<InputField>();
+            InputField input = GetOrAdd<InputField>(root.gameObject);
             input.navigation = new Navigation { mode = Navigation.Mode.None };
-            input.targetGraphic = fieldBg;
-            input.transition = Selectable.Transition.None;
+            input.targetGraphic = fill;
+            input.transition = Selectable.Transition.ColorTint;
+            input.colors = new ColorBlock
+            {
+                normalColor = new Color(0.6f, 0.6f, 0.6f, 0.6f),
+                highlightedColor = Color.white,
+                pressedColor = Color.white,
+                selectedColor = Color.white,
+                disabledColor = new Color(0.3f, 0.3f, 0.3f, 0.3f),
+                colorMultiplier = 1f,
+                fadeDuration = 0.1f,
+            };
             input.textComponent = linkText;
+            input.placeholder = null;
             input.lineType = InputField.LineType.SingleLine;
-            input.readOnly = true;
-            input.caretColor = AccentTextColor;
-            input.selectionColor = WithAlpha(Cyan, 0.35f);
+            input.readOnly = false;
+            input.customCaretColor = true;
+            input.caretColor = Color.clear;
+            input.selectionColor = Color.clear;
             input.text = "https://";
-            fieldRt.gameObject.SetActive(false);
 
             LinkButton link = root.GetComponent<LinkButton>();
             if (link == null) link = UdonSharpUndo.AddComponent<LinkButton>(root.gameObject);
             link.text = "LINK";
             link.link = "https://";
             link.label = label;
-            link.indicator = indicator;
             link.field = input;
-            link.fieldRoot = fieldRt.gameObject;
             UdonSharpEditorUtility.CopyProxyToUdon(link);
 
             UdonBehaviour udon = UdonSharpEditorUtility.GetBackingUdonBehaviour(link);
-            UnityEventTools.AddStringPersistentListener(uiButton.onClick, new UnityAction<string>(udon.SendCustomEvent), nameof(LinkButton.Toggle));
+            while (input.onEndEdit.GetPersistentEventCount() > 0) UnityEventTools.RemovePersistentListener(input.onEndEdit, 0);
+            UnityEventTools.AddStringPersistentListener(input.onEndEdit, new UnityAction<string>(udon.SendCustomEvent), nameof(LinkButton.RestoreLink));
 
             SetLayerRecursive(root, PointerLayer);
             return PrefabUtility.SaveAsPrefabAsset(root.gameObject, PrefabPath);
@@ -298,16 +271,14 @@ public static class LinkButtonBuilder
         collider.center = new Vector3((0.5f - panel.pivot.x) * size.x, (0.5f - panel.pivot.y) * size.y, 0f);
         collider.size = new Vector3(size.x, size.y, 1f);
         GetOrAdd<VRCUiShape>(go);
-        CanvasScaler scaler = GetOrAdd<CanvasScaler>(go);
-        scaler.dynamicPixelsPerUnit = DynamicPixelsPerUnit;
-        scaler.referencePixelsPerUnit = 100f;
+        // Added by the first version of this builder for the link field's text, which is no longer shown.
+        RemoveComponent<CanvasScaler>(go);
     }
 
-    private static void SetHeight(RectTransform rt, float height)
+    private static void RemoveComponent<T>(GameObject go) where T : Component
     {
-        LayoutElement element = rt.gameObject.AddComponent<LayoutElement>();
-        element.minHeight = height;
-        element.preferredHeight = height;
+        T component = go.GetComponent<T>();
+        if (component != null) UnityEngine.Object.DestroyImmediate(component);
     }
 
     private static T GetOrAdd<T>(GameObject go) where T : Component
