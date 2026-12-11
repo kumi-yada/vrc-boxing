@@ -276,8 +276,8 @@ public static class BoxingRingTransitionBuilder
         mesh.SetUVs(1, uv1);
         mesh.SetTriangles(indices, 0);
         mesh.RecalculateNormals();
-        // tiles lift toward the centre and turn while flipping, but never leave the unit sphere
-        mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2.2f);
+        // the shader centres the sphere on the camera wherever the object is, so it must never be culled
+        mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
         EditorUtility.SetDirty(mesh);
         return mesh;
     }

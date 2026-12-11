@@ -117,7 +117,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (state == STATE_IDLE || shellT == null) return;
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
-        // centred on the eyes every frame, so turning or walking never shows the edge of the effect
+        // the shader centres the tiles on the camera itself; the object follows the head for the wave origin
         Vector3 head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
         shellT.position = head;
         shellT.rotation = Quaternion.identity;

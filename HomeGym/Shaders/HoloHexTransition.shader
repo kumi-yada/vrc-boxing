@@ -1,5 +1,5 @@
-// The world transition into the boxing ring arena: a sphere of hexagonal tiles kept around the viewer's head
-// (RingWorldTransition), drawn on top of everything. _Fade takes the view to black, _Grid lights the hex seams so the
+// The world transition into the boxing ring arena: a sphere of hexagonal tiles around the viewer (centred on the
+// camera, sized by the object scale; RingWorldTransition drives it), drawn on top of everything. _Fade takes the view to black, _Grid lights the hex seams so the
 // black reads as an empty virtual space, then _Progress sends a wave out from _Origin: each tile it reaches flips over
 // on its own axis, shows its holographic cyan back for a moment and dissolves, uncovering the world behind it, so the
 // arena looks like it is being built tile by tile. Expects the mesh from BoxingRingTransitionBuilder: unit sphere
@@ -116,7 +116,16 @@ Shader "HomeGym/HoloHexTransition"
                 local *= 1.0 - smoothstep(0.55, 1.0, t);
                 float3 p = centre * (1.0 - _Lift * sin(eased * UNITY_PI)) + local;
 
-                o.pos = UnityObjectToClipPos(float4(p, 1.0));
+                // centred on the camera here rather than by the transform, so the frame of a teleport (when the
+                // script's head position can lag a frame) never shows the outside of the sphere; between the eyes
+                // in VR, so both eyes see the same shell
+                #if defined(USING_STEREO_MATRICES)
+                float3 eye = (unity_StereoWorldSpaceCameraPos[0] + unity_StereoWorldSpaceCameraPos[1]) * 0.5;
+                #else
+                float3 eye = _WorldSpaceCameraPos;
+                #endif
+                float radius = length(unity_ObjectToWorld._m00_m10_m20);
+                o.pos = mul(UNITY_MATRIX_VP, float4(eye + p * radius, 1.0));
                 o.rim = v.uv0.x;
                 return o;
             }
@@ -132,7 +141,7 @@ Shader "HomeGym/HoloHexTransition"
                 {
                     // the dark side: black, with glowing seams that brighten as the wave closes in and the whole tile
                     // charging up cyan while it starts to turn
-                    float glow = seam * (_Grid * 0.35 + i.near * 1.6) + i.near * i.near * 0.12;
+                    float glow = (seam * (0.35 + i.near * 1.6) + i.near * i.near * 0.12) * _Grid;
                     float charge = i.flip * 0.8;
                     float3 rgb = holo * (glow + charge * (0.3 + seam));
                     return fixed4(rgb * _Fade, _Fade);
