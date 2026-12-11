@@ -8,6 +8,7 @@ using VRC.SDKBase;
 // them off). Place one rack per skin, each with its own skinIndex.
 // While the local player wears this rack's skin, the rack shows it as taken:
 // displayModel is hidden, wornIndicator is shown and the interact text changes.
+// The gloves on display float up and down and spin to draw attention.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class BoxGloves : UdonSharpBehaviour
 {
@@ -24,13 +25,42 @@ public class BoxGloves : UdonSharpBehaviour
     public string takeText = "Take Gloves";
     public string returnText = "Return Gloves";
 
+    [Header("Display animation")]
+    [Tooltip("Mesh to float and spin. Falls back to displayModel, then to this GameObject (the gloves mesh is its child).")]
+    public Transform animatedModel;
+    [Tooltip("Float speed multiplier.")]
+    public float floatSpeed = 2f;
+    [Tooltip("How far up and down the gloves travel, in parent-local units.")]
+    public float floatAmount = 0.03f;
+    [Tooltip("Spin speed around the vertical axis, in degrees per second.")]
+    public float spinSpeed = 45f;
+
     private PlayerGloves localGloves;
     private bool retryPending;
+    private Transform animTransform;
+    private Vector3 animStartLocalPos;
+    private Quaternion animStartLocalRot;
 
     void Start()
     {
+        if (animatedModel != null) animTransform = animatedModel;
+        else if (displayModel != null) animTransform = displayModel.transform;
+        else animTransform = transform;
+        animStartLocalPos = animTransform.localPosition;
+        animStartLocalRot = animTransform.localRotation;
+
         OnWornSkinChanged(PlayerGloves.NoSkin);
         FindLocalGloves();
+    }
+
+    void Update()
+    {
+        if (animTransform == null || !animTransform.gameObject.activeInHierarchy)
+            return;
+
+        float t = Time.time;
+        animTransform.localPosition = animStartLocalPos + Vector3.up * (Mathf.Sin(t * floatSpeed) * floatAmount);
+        animTransform.localRotation = Quaternion.Euler(0f, t * spinSpeed % 360f, 0f) * animStartLocalRot;
     }
 
     // The local player's objects may spawn after this Start, so retry until found.
