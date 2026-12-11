@@ -23,6 +23,8 @@ public class LocalizedText : UdonSharpBehaviour
     private string _formatArg = "";
     private bool _started;
     private bool _registered;
+    // Set by SetLiteral: _key is shown as it is rather than looked up, until a key is set again.
+    private bool _literal;
 
     public TextMeshProUGUI TextElement => textElement;
 
@@ -38,7 +40,7 @@ public class LocalizedText : UdonSharpBehaviour
         // from their own Start, which may run before this Start: capturing the raw
         // text here would clobber that key with the prefab's placeholder (e.g. the
         // win banner's "You win!"), leaving the label untranslated.
-        if (textElement != null && string.IsNullOrEmpty(_key))
+        if (textElement != null && string.IsNullOrEmpty(_key) && !_literal)
             _key = textElement.text;
         _started = true;
         TryRegister();
@@ -76,8 +78,24 @@ public class LocalizedText : UdonSharpBehaviour
         return false;
     }
 
+    // Shows `text` as it is, without looking it up, also after language changes, until a key is set again: for labels
+    // whose text the caller builds itself (names it already translated, numbers). Written even before Start.
+    public void SetLiteral(string text)
+    {
+        if (text == null) text = "";
+        _literal = true;
+        _key = text;
+        _prefix = "";
+        _suffix = "";
+        _suffixKey = "";
+        _formatArg = "";
+        if (textElement == null) textElement = GetComponent<TextMeshProUGUI>();
+        if (textElement != null && textElement.text != text) textElement.text = text;
+    }
+
     public void SetKey(string key)
     {
+        _literal = false;
         _key = key;
         _suffix = "";
         _suffixKey = "";
@@ -95,6 +113,7 @@ public class LocalizedText : UdonSharpBehaviour
 
     public void SetKeyAndSuffix(string key, string suffix)
     {
+        _literal = false;
         _key = key;
         _suffix = suffix;
         _suffixKey = "";
@@ -104,6 +123,7 @@ public class LocalizedText : UdonSharpBehaviour
 
     public void SetPrefixKeyAndSuffix(string prefix, string key, string suffix)
     {
+        _literal = false;
         _prefix = prefix;
         _key = key;
         _suffix = suffix;
@@ -114,6 +134,7 @@ public class LocalizedText : UdonSharpBehaviour
 
     public void SetPrefixKeyAndSuffixKey(string prefix, string key, string suffixKey)
     {
+        _literal = false;
         _prefix = prefix;
         _key = key;
         _suffix = "";
@@ -124,6 +145,7 @@ public class LocalizedText : UdonSharpBehaviour
 
     public void SetKeyAndFormatArg(string key, string formatArg)
     {
+        _literal = false;
         _key = key;
         _formatArg = formatArg == null ? "" : formatArg;
         _suffix = "";
@@ -135,7 +157,7 @@ public class LocalizedText : UdonSharpBehaviour
     {
         if (localization == null || textElement == null) return;
         string suffix = string.IsNullOrEmpty(_suffixKey) ? _suffix : localization.GetText(_suffixKey);
-        string text = localization.GetText(_key);
+        string text = _literal ? _key : localization.GetText(_key);
         if (!string.IsNullOrEmpty(_formatArg)) text = text.Replace("{0}", _formatArg);
         textElement.text = _prefix + text + suffix;
         if (verboseLogging)

@@ -53,15 +53,28 @@ public class MenuPad : UdonSharpBehaviour
 
     [HideInInspector] public bool pressedByRight;
 
+    // The label's LocalizedText (from the MenuButton prefab), looked up on first use: SetLabel may come before Start.
+    private LocalizedText _localizedLabel;
+    private bool _localizedLabelLooked;
+
     void Start()
     {
         RectTransform rect = GetComponent<RectTransform>();
         if (rect != null && localUnitsPerMeter > 0f) size = rect.rect.size / localUnitsPerMeter;
     }
 
+    // Shows `text` as it is. Pads whose label is a fixed localization key don't call this: their LocalizedText shows
+    // the key's translation. Text set here goes through the LocalizedText, so a language change doesn't put the
+    // prefab's key back over it.
     public void SetLabel(string text)
     {
-        if (label != null && label.text != text) label.text = text;
+        if (!_localizedLabelLooked)
+        {
+            _localizedLabelLooked = true;
+            if (label != null) _localizedLabel = label.GetComponent<LocalizedText>();
+        }
+        if (_localizedLabel != null) _localizedLabel.SetLiteral(text);
+        else if (label != null && label.text != text) label.text = text;
     }
 
     public void ResetPress()
