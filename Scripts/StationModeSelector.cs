@@ -15,8 +15,10 @@ using VRC.SDKBase;
 //
 // Best runs: the local player's best grade and score per mode and difficulty (PlayerProgress's BestScore/BestGrade
 // keys, read straight from PlayerData) show as a grid on the generic board and, once a mode is picked, under each
-// difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes. Their
-// labels and difficulty headers come from the Localization tables (stations.* keys), English without the manager.
+// difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes.
+//
+// Every text on the start board (prompts, mode names, best-runs labels, difficulty names) comes from the Localization
+// tables (stations.* keys), and is English without the manager or a key.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationModeSelector : UdonSharpBehaviour
 {
@@ -31,8 +33,10 @@ public class StationModeSelector : UdonSharpBehaviour
     public StationPlayArea playArea;
     public GameObject[] modeRoots;
     public UdonSharpBehaviour[] modeManagers;
-    [Tooltip("Shown on the board above the difficulty pads")]
+    [Tooltip("Shown on the board above the difficulty pads and in the bests grid; the English fallback of modeNameKeys")]
     public string[] modeNames;
+    [Tooltip("Localization key of each mode's name (stations.mode.*); a mode without one shows its modeNames entry")]
+    public string[] modeNameKeys;
     public PunchTarget[] modeButtons;
     public Image[] buttonFills;
     public Image[] buttonFrames;
@@ -103,9 +107,14 @@ public class StationModeSelector : UdonSharpBehaviour
     private bool pipsChasing;
 
     // Scene object, looked up by name in Start; the selector registers with it to repaint on a language change.
-    // The best-runs texts are re-read from the Localization tables only when the language changes.
+    // The board texts are re-read from the Localization tables only when the language changes.
     private LocalizationManager localization;
     private int textLanguage = -1;
+    private string txtSelectMode = "SELECT A MODE";
+    private string txtSelectDifficulty = "SELECT DIFFICULTY";
+    private string txtPaused = "{0} PAUSED - PICK IT TO RESUME";
+    private string txtModeFallback = "MODE {0}";
+    private string[] txtModes = new string[0];
     private string txtBestRuns = "BEST RUNS";
     private string txtBest = "BEST";
     private string txtNoRun = "NO RUN YET";
@@ -281,16 +290,17 @@ public class StationModeSelector : UdonSharpBehaviour
             // the last difficulty picked stands out
             Tint(fill, frame, !ready ? darkColor : new Color(c.r, c.g, c.b, i == difficulty ? 0.9f : 0.5f));
         }
+        RefreshTexts();
         PaintBests();
 
         if (startText == null) return;
         if (stage == STAGE_DIFFICULTY)
         {
-            startText.text = ModeName(chosen) + "\nSELECT DIFFICULTY";
+            startText.text = ModeName(chosen) + "\n" + txtSelectDifficulty;
             return;
         }
-        string text = "SELECT A MODE";
-        if (paused) text += "\n" + ModeName(current) + " PAUSED - PICK IT TO RESUME";
+        string text = txtSelectMode;
+        if (paused) text += "\n" + string.Format(txtPaused, ModeName(current));
         else if (!ready && playArea != null) text += "\n" + playArea.StatusText();
         startText.text = text;
     }
@@ -301,7 +311,6 @@ public class StationModeSelector : UdonSharpBehaviour
     {
         VRCPlayerApi local = Networking.LocalPlayer;
         if (!Utilities.IsValid(local)) return;
-        RefreshTexts();
 
         int labels = difficultyBestLabels != null ? difficultyBestLabels.Length : 0;
         for (int i = 0; i < labels; i++)
@@ -338,9 +347,20 @@ public class StationModeSelector : UdonSharpBehaviour
         txtBestRuns = TranslateOr("stations.bestruns", "BEST RUNS");
         txtBest = TranslateOr("stations.best", "BEST");
         txtNoRun = TranslateOr("stations.norun", "NO RUN YET");
-        txtDifficulties[0] = TranslateOr("stations.difficulty.easy", StationPlayArea.DifficultyName(StationPlayArea.DIFFICULTY_EASY));
-        txtDifficulties[1] = TranslateOr("stations.difficulty.medium", StationPlayArea.DifficultyName(StationPlayArea.DIFFICULTY_MEDIUM));
-        txtDifficulties[2] = TranslateOr("stations.difficulty.hard", StationPlayArea.DifficultyName(StationPlayArea.DIFFICULTY_HARD));
+        for (int d = 0; d < txtDifficulties.Length; d++)
+            txtDifficulties[d] = TranslateOr(StationPlayArea.DifficultyKey(d), StationPlayArea.DifficultyName(d));
+        txtSelectMode = TranslateOr("stations.selectmode", "SELECT A MODE");
+        txtSelectDifficulty = TranslateOr("stations.selectdifficulty", "SELECT DIFFICULTY");
+        txtPaused = TranslateOr("stations.paused", "{0} PAUSED - PICK IT TO RESUME");
+        txtModeFallback = TranslateOr("stations.mode.fallback", "MODE {0}");
+        int modes = modeRoots != null ? modeRoots.Length : 0;
+        if (txtModes.Length != modes) txtModes = new string[modes];
+        for (int m = 0; m < modes; m++)
+        {
+            string english = modeNames != null && m < modeNames.Length ? modeNames[m] : "";
+            string key = modeNameKeys != null && m < modeNameKeys.Length ? modeNameKeys[m] : "";
+            txtModes[m] = string.IsNullOrEmpty(key) ? english : TranslateOr(key, english);
+        }
     }
 
     // The text of `key` in the current language, or the English fallback without the manager or the key.
@@ -386,8 +406,8 @@ public class StationModeSelector : UdonSharpBehaviour
 
     private string ModeName(int mode)
     {
-        if (modeNames != null && mode >= 0 && mode < modeNames.Length && !string.IsNullOrEmpty(modeNames[mode])) return modeNames[mode];
-        return "MODE " + (mode + 1);
+        if (mode >= 0 && mode < txtModes.Length && !string.IsNullOrEmpty(txtModes[mode])) return txtModes[mode];
+        return string.Format(txtModeFallback, mode + 1);
     }
 
     private void Tint(Image fill, Image frame, Color c)
