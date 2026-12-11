@@ -124,6 +124,21 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private int _lastState = -1;
     private int _lastExercise = -2;
 
+    // Texts come from the Localization tables (keys "wristmenu.*"), re-read only when the language changes, as
+    // ExcerciseUI does, so each player's copy doesn't register its own listener and the panel doesn't look keys up
+    // every frame. Without the manager the English fallbacks stay up.
+    private LocalizationManager localization;
+    private int _textLanguage = -1;
+    private string _txtGetReady = "GET READY";
+    private string _txtReps = "{0}  REPS";
+    private string _txtHold = "{0}  HOLD";
+    private string _txtBreak = "BREAK";
+    private string _txtRest = "REST";
+    private string _txtSet = "SET {0}";
+    private string _txtNextSet = "NEXT SET {0}";
+    private string _txtStartBreak = "START BREAK";
+    private string _txtSkipBreak = "SKIP BREAK";
+
     void Start()
     {
         // The saved length may already have been restored.
@@ -508,28 +523,53 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     // ── Display ──────────────────────────────────────────────────────
 
+    private void RefreshTexts()
+    {
+        if (localization == null)
+        {
+            GameObject found = GameObject.Find("Localization");
+            if (found != null) localization = found.GetComponent<LocalizationManager>();
+            if (localization == null) return;
+        }
+        int language = localization.CurrentLanguage;
+        if (language == _textLanguage) return;
+        _textLanguage = language;
+        _txtGetReady = localization.GetText("wristmenu.getready");
+        _txtReps = localization.GetText("wristmenu.reps");
+        _txtHold = localization.GetText("wristmenu.hold");
+        _txtBreak = localization.GetText("wristmenu.break");
+        _txtRest = localization.GetText("wristmenu.rest");
+        _txtSet = localization.GetText("wristmenu.set");
+        _txtNextSet = localization.GetText("wristmenu.nextset");
+        _txtStartBreak = localization.GetText("wristmenu.startbreak");
+        _txtSkipBreak = localization.GetText("wristmenu.skipbreak");
+        if (finishPad != null) finishPad.SetLabel(localization.GetText("wristmenu.finish"));
+    }
+
     private void RefreshPanel()
     {
+        RefreshTexts();
         int exercise = tracker.GetSelectedExercise();
         int state = tracker.GetCurrentState();
         bool hold = exercise != ExcerciseTracker.EXERCISE_NONE && tracker.IsHoldExercise(exercise);
 
         SetText(exerciseLabel, exercise != ExcerciseTracker.EXERCISE_NONE ? tracker.GetExerciseName(exercise).ToUpper() : "");
-        if (state == ExcerciseTracker.STATE_CALIBRATING) SetText(countLabel, "GET READY");
-        else SetText(countLabel, hold ? FormatTime(tracker.GetHoldTime()) + "  HOLD" : tracker.GetRepCount() + "  REPS");
+        if (state == ExcerciseTracker.STATE_CALIBRATING) SetText(countLabel, _txtGetReady);
+        else SetText(countLabel, hold ? _txtHold.Replace("{0}", FormatTime(tracker.GetHoldTime()))
+                                      : _txtReps.Replace("{0}", tracker.GetRepCount().ToString()));
 
         float fraction;
         if (_breakRunning)
         {
             float left = Mathf.Max(0f, _breakEnd - Time.time);
             SetText(timeLabel, FormatTime(Mathf.Ceil(left)));
-            SetText(timeCaption, "REST");
+            SetText(timeCaption, _txtRest);
             fraction = _breakSeconds > 0 ? left / _breakSeconds : 0f;
         }
         else
         {
             SetText(timeLabel, FormatTime(_breakSeconds));
-            SetText(timeCaption, "BREAK");
+            SetText(timeCaption, _txtBreak);
             fraction = (float)_breakSeconds / dialMaxSeconds;
         }
         if (dialFill != null)
@@ -539,10 +579,10 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         }
         if (knobPivot != null) knobPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * fraction);
 
-        SetText(setLabel, (_breakRunning ? "NEXT SET " : "SET ") + _sets);
+        SetText(setLabel, (_breakRunning ? _txtNextSet : _txtSet).Replace("{0}", _sets.ToString()));
         if (breakPad != null)
         {
-            breakPad.SetLabel(_breakRunning ? "SKIP BREAK" : "START BREAK");
+            breakPad.SetLabel(_breakRunning ? _txtSkipBreak : _txtStartBreak);
             SetLatched(breakPad, _breakRunning);
         }
     }
