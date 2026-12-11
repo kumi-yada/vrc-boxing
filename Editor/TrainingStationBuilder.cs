@@ -32,6 +32,8 @@ public static class TrainingStationBuilder
     private static readonly string[] ReplacedStations = { "ReactionStation", "ComboStation", "SlipGateStation" };
 
     private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
+    // the PlayerProgress mode each one reports its runs under, for the best-runs labels
+    private static readonly int[] ModeIds = { PlayerProgress.MODE_REACTION, PlayerProgress.MODE_COMBO, PlayerProgress.MODE_SLIP_GATE };
     // StationPlayArea.DIFFICULTY_* order; cushion and accent colours go from green to red
     private static readonly string[] DifficultyLabels = { "EASY", "MEDIUM", "HARD" };
     private static readonly Color[] DifficultyHolos =
@@ -121,6 +123,7 @@ public static class TrainingStationBuilder
             startText.text = "SELECT A MODE";
             selector.startBoard = startText.canvas.gameObject;
             selector.startText = startText;
+            selector.bestsText = BestsGrid(kit, startText);
             selector.modeBoards = managers.Select((m, i) => m.transform.Find(BoardNames[i]).GetComponent<Canvas>()).ToArray();
             selector.pipRows = new[] { selector.startBoard.transform }.Concat(selector.modeBoards.Select(c => c.transform))
                 .Select(board => board.Find("Pips").GetComponent<HoloPips>()).ToArray();
@@ -143,6 +146,7 @@ public static class TrainingStationBuilder
                 selector.buttonFrames[i] = frame;
             }
             selector.modeNames = ModeLabels.ToArray();
+            selector.modeIds = ModeIds.ToArray();
 
             GameObject difficultyMenu = new GameObject("DifficultySelect");
             difficultyMenu.transform.SetParent(root.transform, false);
@@ -150,10 +154,11 @@ public static class TrainingStationBuilder
             selector.difficultyButtons = new PunchTarget[d];
             selector.difficultyFills = new Image[d];
             selector.difficultyFrames = new Image[d];
+            selector.difficultyBestLabels = new TextMeshProUGUI[d];
             for (int i = 0; i < d; i++)
             {
                 GameObject pad = StationLayout.DifficultyPad(kit, difficultyMenu.transform, i, d, DifficultyLabels[i], DifficultyHolos[i],
-                    selector.difficultyColors[i], out Image fill, out Image frame);
+                    selector.difficultyColors[i], out Image fill, out Image frame, out TextMeshProUGUI best);
                 PunchTarget punch = UdonSharpUndo.AddComponent<PunchTarget>(pad);
                 StationLayout.Bounce(pad, punch);
                 punch.hitEventReceiver = selector;
@@ -161,6 +166,7 @@ public static class TrainingStationBuilder
                 selector.difficultyButtons[i] = punch;
                 selector.difficultyFills[i] = fill;
                 selector.difficultyFrames[i] = frame;
+                selector.difficultyBestLabels[i] = best;
             }
             // the mode pads come first, the difficulty pads only after a mode is punched
             difficultyMenu.SetActive(false);
@@ -189,6 +195,24 @@ public static class TrainingStationBuilder
         }
 
         PlaceInScene();
+    }
+
+    // the start board's body moves up to make room for the local player's best runs, one row per mode
+    private static TextMeshProUGUI BestsGrid(HoloUi.HoloKit kit, TextMeshProUGUI body)
+    {
+        const float gridBottom = 22f;
+        const float gridHeight = 70f;
+        RectTransform board = (RectTransform)body.rectTransform.parent;
+        body.rectTransform.offsetMin = new Vector2(body.rectTransform.offsetMin.x, gridBottom + gridHeight + 4f);
+        RectTransform rt = HoloUi.NewUi("Bests", board);
+        HoloUi.Stretch(rt);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.offsetMin = new Vector2(24f, gridBottom);
+        rt.offsetMax = new Vector2(-24f, gridBottom + gridHeight);
+        TextMeshProUGUI grid = HoloUi.AddLabel(kit, rt, 11f, HoloUi.TextColor, TextAlignmentOptions.Left);
+        grid.richText = true;
+        grid.lineSpacing = 4f;
+        return grid;
     }
 
     // the punchable parts of the dummies: the reaction hit spots and the combo zone (the slip gate dummy only swings,

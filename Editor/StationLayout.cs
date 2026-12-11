@@ -203,12 +203,19 @@ public static class StationLayout
         return PunchPad(kit, parent, "Mode" + label, RowPosition(index, count), ModePadDiameter, label, PadMaterial("ModeHolo", ModePadHolo, 0.3f), HoloUi.Cyan, out fill, out frame);
     }
 
-    // same row as the mode pads, each difficulty drawn in its own colour (holo: the cushion, accent: halo and ring)
+    // same row as the mode pads, each difficulty drawn in its own colour (holo: the cushion, accent: halo and ring);
+    // best is a line just under the pad for the picked mode's best run at that difficulty, empty until painted
     public static GameObject DifficultyPad(HoloUi.HoloKit kit, Transform parent, int index, int count, string label, Color holo, Color accent,
-        out Image fill, out Image frame)
+        out Image fill, out Image frame, out TextMeshProUGUI best)
     {
         string name = "Difficulty" + label;
-        return PunchPad(kit, parent, name, RowPosition(index, count), ModePadDiameter, label, PadMaterial(name + "Holo", holo, 0.3f), accent, out fill, out frame);
+        GameObject pad = PunchPad(kit, parent, name, RowPosition(index, count), ModePadDiameter, label, PadMaterial(name + "Holo", holo, 0.3f), accent, out fill, out frame);
+        float mm = ModePadDiameter / HoloUi.Mm;
+        // on the pad's face canvas, so it bounces and pops in with the pad; as wide as the gap to the next pad allows
+        best = HoloUi.AddLabel(kit, HoloUi.Place(HoloUi.NewUi("Best", pad.transform.Find("Pad/Face")), 0f, -mm * 0.14f, ModePadSpacing / HoloUi.Mm * 0.95f, mm * 0.14f),
+            mm * 0.1f, HoloUi.WithAlpha(accent, 0.95f), TextAlignmentOptions.Center);
+        best.fontStyle = FontStyles.Bold;
+        return pad;
     }
 
     private static Vector3 RowPosition(int index, int count)
