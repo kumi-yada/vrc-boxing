@@ -47,13 +47,21 @@ public class ComboStationManager : UdonSharpBehaviour
     // one hand + punch pair per step: L/R = left/right hand, J = jab (straight), H = hook, U = uppercut;
     // spaces are ignored. Names use orthodox terms (jab = left straight, cross = right straight).
     [Header("Ladder (steps like \"LJ RJ LH\": L/R hand + J/H/U punch)")]
-    public string[] comboNames = { "Jab-Cross", "Jab-Lead Hook", "Jab-Rear Uppercut", "Jab-Cross-Hook", "Jab-Uppercut-Hook", "Cross-Hook-Cross" };
-    public string[] comboSequences = { "LJ RJ", "LJ LH", "LJ RU", "LJ RJ LH", "LJ RU LH", "RJ LH RJ" };
+    public string[] comboNames = { "Jab-Cross", "Jab-Lead Hook", "Jab-Rear Uppercut", "Jab-Cross-Hook", "Jab-Uppercut-Hook", "Cross-Hook-Cross", "Jab-Cross-Hook-Cross", "Jab-Cross-Uppercut-Hook" };
+    public string[] comboSequences = { "LJ RJ", "LJ LH", "LJ RU", "LJ RJ LH", "LJ RU LH", "RJ LH RJ", "LJ RJ LH RJ", "LJ RJ RU LH" };
 
     [Header("Form grading (m/s)")]
     public float ignoreBelowSpeed = 1.5f;
-    public float minPunchSpeed = 2.5f;
-    public float perfectSpeed = 4.5f;
+
+    [Header("Difficulty (easy, medium, hard)")]
+    [Tooltip("How many combos of the ladder a run plays, from the top; 0 plays the whole ladder")]
+    public int[] combosPerDifficulty = { 4, 6, 0 };
+    [Tooltip("m/s a punch needs to count; slower breaks the combo")]
+    public float[] minPunchSpeeds = { 2f, 2.5f, 3f };
+    [Tooltip("m/s a punch needs to count as PERFECT")]
+    public float[] perfectSpeeds = { 3.8f, 4.5f, 5.2f };
+    // set by the StationModeSelector before a game starts (StationPlayArea.DIFFICULTY_*); read when a run starts
+    [HideInInspector] public int difficulty = StationPlayArea.DIFFICULTY_MEDIUM;
 
     [Header("Station pacing (s); the player is never timed")]
     public float announceDuration = 1.2f;
@@ -87,6 +95,7 @@ public class ComboStationManager : UdonSharpBehaviour
 
     [Header("Common result (read by PlayerProgress after runCompleteEvent)")]
     [HideInInspector] public int resultModeId = 1;
+    [HideInInspector] public int resultDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
     [HideInInspector] public float resultScorePct;
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
@@ -101,7 +110,7 @@ public class ComboStationManager : UdonSharpBehaviour
             GameObject go = GameObject.Find(PlayerProgress.ObjectName);
             if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
         }
-        if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
+        if (progress != null) progress.ReportStationRun(resultModeId, resultDifficulty, resultScorePct, resultGrade, resultDuration, resultPunches);
     }
 
     private int state = STATE_IDLE;
@@ -110,7 +119,11 @@ public class ComboStationManager : UdonSharpBehaviour
     private int[][] comboTypes;
     private int[][] comboHands;
     private string[] comboSourceNames;
-    private int comboCount;
+    private int comboCount;      // combos in the parsed ladder
+    private int runComboCount;   // of those, how many this run plays (the difficulty's share, from the top)
+    private int runDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
+    private float runMinSpeed = 2.5f;
+    private float runPerfectSpeed = 4.5f;
 
     private bool guardCaptured;
     private Vector3 guardL;
@@ -227,7 +240,7 @@ public class ComboStationManager : UdonSharpBehaviour
     // tint the lit zone with the hand the current step wants
     private void TintZoneForStep()
     {
-        if (zone == null || comboIndex >= comboCount || step >= comboHands[comboIndex].Length) return;
+        if (zone == null || comboIndex >= runComboCount || step >= comboHands[comboIndex].Length) return;
         zone.SetLitColor(HandColor(comboHands[comboIndex][step]));
     }
 
@@ -275,7 +288,7 @@ public class ComboStationManager : UdonSharpBehaviour
             {
                 comboIndex++;
                 comboTries = 0;
-                if (comboIndex >= comboCount) FinishRun();
+                if (comboIndex >= runComboCount) FinishRun();
                 else Announce();
             }
         }
@@ -343,6 +356,15 @@ public class ComboStationManager : UdonSharpBehaviour
 
     private void StartRun()
     {
+        runDifficulty = Mathf.Clamp(difficulty, 0, StationPlayArea.DIFFICULTY_COUNT - 1);
+        runMinSpeed = StationPlayArea.ForDifficulty(minPunchSpeeds, runDifficulty, 2.5f);
+        runPerfectSpeed = StationPlayArea.ForDifficulty(perfectSpeeds, runDifficulty, 4.5f);
+        runComboCount = comboCount;
+        if (combosPerDifficulty != null && combosPerDifficulty.Length > 0)
+        {
+            int want = combosPerDifficulty[Mathf.Clamp(runDifficulty, 0, combosPerDifficulty.Length - 1)];
+            if (want > 0 && want < comboCount) runComboCount = want;
+        }
         comboIndex = 0;
         runPoints = 0;
         runPunches = 0;
@@ -352,7 +374,7 @@ public class ComboStationManager : UdonSharpBehaviour
         comboTries = 0;
         lastJudgement = "";
         outOfGuard = false;
-        if (comboCount == 0) { FinishRun(); return; }
+        if (runComboCount == 0) { FinishRun(); return; }
         Announce();
     }
 
@@ -367,7 +389,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee != null)
         {
             int[] types = comboTypes[comboIndex];
-            marquee.Announce(string.Format("COMBO {0}/{1}\n{2}", comboIndex + 1, comboCount, ComboName(comboIndex)), types, comboHands[comboIndex], types.Length);
+            marquee.Announce(string.Format("COMBO {0}/{1}\n{2}", comboIndex + 1, runComboCount, ComboName(comboIndex)), types, comboHands[comboIndex], types.Length);
         }
         UpdateStats();
     }
@@ -415,13 +437,13 @@ public class ComboStationManager : UdonSharpBehaviour
             Break(string.Format("{0} - WANTED {1}", PunchClassifier.TypeName((PunchType)type), PunchClassifier.TypeName((PunchType)expected)));
             return;
         }
-        if (speed < minPunchSpeed)
+        if (speed < runMinSpeed)
         {
             Break(string.Format("TOO SLOW {0:0.0} m/s", speed));
             return;
         }
 
-        bool perfect = speed >= perfectSpeed;
+        bool perfect = speed >= runPerfectSpeed;
         runPoints += perfect ? PERFECT_POINTS : GOOD_POINTS;
         streak++;
         if (streak > bestStreak) bestStreak = streak;
@@ -475,7 +497,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee != null)
         {
             marquee.MarkAllDone();
-            marquee.SetTitle(string.Format("COMBO {0}/{1}\nLANDED!", comboIndex + 1, comboCount));
+            marquee.SetTitle(string.Format("COMBO {0}/{1}\nLANDED!", comboIndex + 1, runComboCount));
         }
         UpdateStats();
     }
@@ -489,6 +511,7 @@ public class ComboStationManager : UdonSharpBehaviour
         lastGrade = GradeFor(lastAccuracy);
         resultScorePct = lastAccuracy;
         resultGrade = lastGrade;
+        resultDifficulty = runDifficulty;
         resultDuration = Time.time - runStartedAt;
         resultPunches = lastPunches;
         hasResults = true;
@@ -577,13 +600,13 @@ public class ComboStationManager : UdonSharpBehaviour
         string status = playArea != null && playArea.GetState() != StationPlayArea.AREA_SETTLING ? playArea.StatusText() : "";
         if (state == STATE_IDLE || state == STATE_RESULTS)
         {
-            // no score readout after a run: just the status, punch START to go again
+            // no score readout after a run: just the status, pick a mode to go again
             marquee.SetStats(status);
         }
         else if (state == STATE_PAUSED)
         {
             marquee.SetStats(string.Format("COMBO {0}/{1}  ACCURACY {2:0.0}%\n{3}",
-                comboIndex + 1, comboCount, AccuracyPercent(runPoints, runPunches), status));
+                comboIndex + 1, runComboCount, AccuracyPercent(runPoints, runPunches), status));
         }
         else
         {

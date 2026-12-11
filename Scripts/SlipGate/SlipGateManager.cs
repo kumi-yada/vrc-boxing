@@ -70,15 +70,17 @@ public class SlipGateManager : UdonSharpBehaviour
     public float restartDebounce = 1f;
     public float minPadPunchSpeed = 1.5f;
 
-    [Header("Pace (constant for the whole session)")]
+    [Header("Pace by difficulty: easy, medium, hard (constant for the whole session)")]
     [Tooltip("Telegraph window (s) for every attack; never below WINDOW_FLOOR.")]
-    public float telegraphWindow = 1.2f;
+    public float[] telegraphWindows = { 1.5f, 1.2f, 0.9f };
     [Tooltip("Pause (s) after each attack lands before the next one.")]
-    public float attackGap = 1f;
+    public float[] attackGaps = { 1.4f, 1f, 0.6f };
+    [Tooltip("Chance 0..1 that an attack is a straight -> hook chain from the other hand.")]
+    public float[] chainChances = { 0.1f, 0.25f, 0.4f };
+    // set by the StationModeSelector before a game starts (StationPlayArea.DIFFICULTY_*); read when a run starts
+    [HideInInspector] public int difficulty = StationPlayArea.DIFFICULTY_MEDIUM;
 
-    [Header("Chains (straight -> hook from the other hand)")]
-    [Tooltip("Chance 0..1 that an attack is a straight -> hook chain.")]
-    public float chainChance = 0.25f;
+    [Header("Chains")]
     public float chainGap = 0f;
 
     [Header("Score (points per attack; a hit scores 0; run score % = average over every attack)")]
@@ -120,6 +122,7 @@ public class SlipGateManager : UdonSharpBehaviour
 
     [Header("Common result (read by PlayerProgress after runCompleteEvent)")]
     [HideInInspector] public int resultModeId = 2;
+    [HideInInspector] public int resultDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
     [HideInInspector] public float resultScorePct;
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
@@ -135,7 +138,7 @@ public class SlipGateManager : UdonSharpBehaviour
             if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
         }
         if (progress != null) progress.ReportDodges(resultModeId, lastDodges);
-        if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
+        if (progress != null) progress.ReportStationRun(resultModeId, resultDifficulty, resultScorePct, resultGrade, resultDuration, resultPunches);
     }
 
     private int state = STATE_IDLE;
@@ -160,6 +163,10 @@ public class SlipGateManager : UdonSharpBehaviour
     private int lastType = -1;
     private int sameTypeRun;
     private string lastCall = "";
+    private int runDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
+    private float telegraphWindow = 1.2f;
+    private float attackGap = 1f;
+    private float chainChance = 0.25f;
 
     private Vector3 zoneCenter;
     private bool inLane;
@@ -172,12 +179,6 @@ public class SlipGateManager : UdonSharpBehaviour
 
     void Start()
     {
-        if (telegraphWindow < WINDOW_FLOOR)
-        {
-            Debug.LogWarning("[SlipGate] telegraphWindow below the 0.45 s floor; clamping");
-            telegraphWindow = WINDOW_FLOOR;
-        }
-
         if (dummy != null)
         {
             dummy.telegraphColors = telegraphColors;
@@ -466,6 +467,15 @@ public class SlipGateManager : UdonSharpBehaviour
     private void StartRun(float now)
     {
         StopHazards();
+        runDifficulty = Mathf.Clamp(difficulty, 0, StationPlayArea.DIFFICULTY_COUNT - 1);
+        telegraphWindow = StationPlayArea.ForDifficulty(telegraphWindows, runDifficulty, 1.2f);
+        if (telegraphWindow < WINDOW_FLOOR)
+        {
+            Debug.LogWarning("[SlipGate] telegraph window below the 0.45 s floor; clamping");
+            telegraphWindow = WINDOW_FLOOR;
+        }
+        attackGap = StationPlayArea.ForDifficulty(attackGaps, runDifficulty, 1f);
+        chainChance = StationPlayArea.ForDifficulty(chainChances, runDifficulty, 0.25f);
         dodges = 0;
         hits = 0;
         streak = 0;
@@ -523,6 +533,7 @@ public class SlipGateManager : UdonSharpBehaviour
         lastGrade = GradeFor(lastScore);
         resultScorePct = lastScore;
         resultGrade = lastGrade;
+        resultDifficulty = runDifficulty;
         resultDuration = sessionDuration;
         resultPunches = 0;   // the slip gate has no punches, only dodges
         hasResults = true;
@@ -628,7 +639,8 @@ public class SlipGateManager : UdonSharpBehaviour
         }
         else if (state == STATE_READY)
         {
-            string getSet = waitingForUpright ? "STAND UP STRAIGHT" : string.Format("GET SET {0:0.0}", Mathf.Max(0f, readyEndsAt - Time.time));
+            string getSet = waitingForUpright ? "STAND UP STRAIGHT"
+                : string.Format("{0}  GET SET {1:0.0}", StationPlayArea.DifficultyName(runDifficulty), Mathf.Max(0f, readyEndsAt - Time.time));
             scoreboard.text = string.Format("{0}\nDODGE {1}  HIT {2}  BEST {3}",
                 getSet, dodges, hits, bestStreak);
         }

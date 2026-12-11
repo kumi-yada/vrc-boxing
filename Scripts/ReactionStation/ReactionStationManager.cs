@@ -28,7 +28,6 @@ public class ReactionStationManager : UdonSharpBehaviour
     [Header("Run tuning")]
     public float runDuration = 60f;         // s
     public float readyDuration = 1.5f;      // s "READY" phase before the run begins
-    public float nextPadDelay = 0.25f;      // s between a hit and the next pad lighting
     public float minGlobalHitInterval = 0.1f; // s; hits register at most this often
     public int recentPadCount = 2;          // never reuse one of the last N pads
     public float guardRadius = 0.2f;        // m; the next pad lights only once both hands are back in the calibrated guard
@@ -45,6 +44,14 @@ public class ReactionStationManager : UdonSharpBehaviour
     public float gradeA = 0.65f;
     public float gradeB = 0.9f;
     public float gradeC = 1.2f;
+
+    [Header("Difficulty (easy, medium, hard)")]
+    [Tooltip("s between a hit and the next pad lighting")]
+    public float[] nextPadDelays = { 0.45f, 0.25f, 0.1f };
+    [Tooltip("Scales fastReaction, slowReaction and the grade thresholds: below 1 a hit has to come quicker for the same points and grade")]
+    public float[] reactionScales = { 1.3f, 1f, 0.8f };
+    // set by the StationModeSelector before a game starts (StationPlayArea.DIFFICULTY_*); read when a run starts
+    [HideInInspector] public int difficulty = StationPlayArea.DIFFICULTY_MEDIUM;
 
     [Header("Events")]
     public UdonSharpBehaviour runCompleteTarget;
@@ -64,6 +71,7 @@ public class ReactionStationManager : UdonSharpBehaviour
 
     [Header("Common result (read by PlayerProgress after runCompleteEvent)")]
     [HideInInspector] public int resultModeId = 0;
+    [HideInInspector] public int resultDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
     [HideInInspector] public float resultScorePct;
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
@@ -78,7 +86,7 @@ public class ReactionStationManager : UdonSharpBehaviour
             GameObject go = GameObject.Find(PlayerProgress.ObjectName);
             if (go != null) progress = (PlayerProgress)go.GetComponent(typeof(UdonBehaviour));
         }
-        if (progress != null) progress.ReportStationRun(resultModeId, resultScorePct, resultGrade, resultDuration, resultPunches);
+        if (progress != null) progress.ReportStationRun(resultModeId, resultDifficulty, resultScorePct, resultGrade, resultDuration, resultPunches);
     }
 
     private int state = STATE_IDLE;
@@ -93,6 +101,9 @@ public class ReactionStationManager : UdonSharpBehaviour
     private float runReactionSum;
     private float runFastestReaction = -1f;
     private bool hasResults;
+    private int runDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
+    private float runPadDelay = 0.25f;
+    private float runReactionScale = 1f;
     private int[] recentPads;   // ring buffer of the last recentPadCount used pad indices
     private int recentHead;
     private int recentCount;
@@ -207,11 +218,14 @@ public class ReactionStationManager : UdonSharpBehaviour
 
         FireEvent(hitTarget, hitEvent);
         UpdateHud();
-        nextPadAt = now + nextPadDelay;
+        nextPadAt = now + runPadDelay;
     }
 
     private void StartRun()
     {
+        runDifficulty = Mathf.Clamp(difficulty, 0, StationPlayArea.DIFFICULTY_COUNT - 1);
+        runPadDelay = StationPlayArea.ForDifficulty(nextPadDelays, runDifficulty, 0.25f);
+        runReactionScale = Mathf.Max(0.05f, StationPlayArea.ForDifficulty(reactionScales, runDifficulty, 1f));
         runRemaining = runDuration;
         runScore = 0;
         runHits = 0;
@@ -316,6 +330,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         lastGrade = GradeFor(lastAvgReaction, runHits);
         resultScorePct = runHits > 0 ? Mathf.Clamp(100f * runScore / ((float)runHits * maxPoints), 0f, 100f) : 0f;
         resultGrade = lastGrade;
+        resultDifficulty = runDifficulty;
         resultDuration = lastDuration;
         resultPunches = runHits;
         hasResults = true;
@@ -341,24 +356,27 @@ public class ReactionStationManager : UdonSharpBehaviour
         UpdateHud();
     }
 
-    // 100 at <= fastReaction, 25 at >= slowReaction, linear in between
+    // maxPoints at <= fastReaction, minPoints at >= slowReaction (both scaled by the difficulty), linear in between
     private int ScoreForReaction(float reaction)
     {
-        if (reaction <= fastReaction) return maxPoints;
-        if (reaction >= slowReaction) return minPoints;
-        float span = slowReaction - fastReaction;
+        float fast = fastReaction * runReactionScale;
+        float slow = slowReaction * runReactionScale;
+        if (reaction <= fast) return maxPoints;
+        if (reaction >= slow) return minPoints;
+        float span = slow - fast;
         if (span <= 0f) return minPoints;
-        float t = (reaction - fastReaction) / span;
+        float t = (reaction - fast) / span;
         return Mathf.RoundToInt(Mathf.Lerp(maxPoints, minPoints, t));
     }
 
     private string GradeFor(float avgReaction, int hits)
     {
         if (hits <= 0) return "D";
-        if (avgReaction < gradeS) return "S";
-        if (avgReaction < gradeA) return "A";
-        if (avgReaction < gradeB) return "B";
-        if (avgReaction < gradeC) return "C";
+        float k = runReactionScale;
+        if (avgReaction < gradeS * k) return "S";
+        if (avgReaction < gradeA * k) return "A";
+        if (avgReaction < gradeB * k) return "B";
+        if (avgReaction < gradeC * k) return "C";
         return "D";
     }
 
@@ -382,7 +400,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         }
         else if (state == STATE_READY)
         {
-            hud.text = "READY";
+            hud.text = "READY\n" + StationPlayArea.DifficultyName(runDifficulty);
         }
         else
         {

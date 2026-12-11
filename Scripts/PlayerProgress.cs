@@ -30,7 +30,7 @@ using VRC.SDKBase;
 // Writes made before OnPlayerRestored are queued (same idea as ExerciseScores) and flushed on restore:
 // counters queue as summed deltas, bests as the highest score seen, the active day as the latest day.
 // Add ONE active object with this behaviour to the scene root, named PlayerProgress.ObjectName. Every station
-// manager (any number of stations) calls ReportStationRun with its result fields when a run finishes, and the
+// manager (any number of stations) calls ReportStationRun with its result fields and difficulty when a run finishes, and the
 // home gym calls ReportExerciseSet; both find it by name.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class PlayerProgress : UdonSharpBehaviour
@@ -73,6 +73,8 @@ public class PlayerProgress : UdonSharpBehaviour
     public float xpPerHoldSecond = 1f;
     [Tooltip("XP for a graded station run, by grade S, A, B, C, D (any other grade counts as D). A 0% run earns nothing.")]
     public int[] xpPerGrade = { 60, 45, 30, 20, 10 };
+    [Tooltip("Station run XP multiplier by difficulty: easy, medium, hard (StationPlayArea.DIFFICULTY_*). Applied before the daily cap.")]
+    public float[] xpPerDifficulty = { 1f, 1.5f, 2f };
     [Tooltip("Punch bag shadow boxing: one XP per this many bag hits.")]
     public int bagPunchesPerXp = 2;
     [Tooltip("Bag hits are banked and paid out this long after the last one (or once a full batch is in), so the bag doesn't write PlayerData on every punch.")]
@@ -128,13 +130,14 @@ public class PlayerProgress : UdonSharpBehaviour
         if (quests != null) quests.OnDodges(modeId, dodges);
     }
 
-    public void ReportStationRun(int modeId, float scorePct, string grade, float duration, int punches)
+    // difficulty: the StationPlayArea.DIFFICULTY_* the run was played at, scales its XP
+    public void ReportStationRun(int modeId, int difficulty, float scorePct, string grade, float duration, int punches)
     {
         AddInt(KEY_STATION_RUNS, 1);
         if (punches > 0) AddInt(KEY_PUNCHES, punches);
         SetBestScore(modeId, scorePct, grade);
         TouchDay();
-        if (modeId >= 0 && modeId < MODE_COUNT) GrantXp(ACT_STATION + modeId, StationRunXp(scorePct, grade));
+        if (modeId >= 0 && modeId < MODE_COUNT) GrantXp(ACT_STATION + modeId, StationRunXp(difficulty, scorePct, grade));
         if (quests != null) quests.OnStationRun(modeId, scorePct, grade, punches);
     }
 
@@ -197,16 +200,19 @@ public class PlayerProgress : UdonSharpBehaviour
         GrantXp(ACT_UNCAPPED, xp);
     }
 
-    public int StationRunXp(float scorePct, string grade)
+    public int StationRunXp(int difficulty, float scorePct, string grade)
     {
         if (scorePct <= 0f || xpPerGrade == null || xpPerGrade.Length == 0) return 0;
+        float multiplier = 1f;
+        if (xpPerDifficulty != null && xpPerDifficulty.Length > 0)
+            multiplier = xpPerDifficulty[Mathf.Clamp(difficulty, 0, xpPerDifficulty.Length - 1)];
         int index = 4;
         if (grade == "S") index = 0;
         else if (grade == "A") index = 1;
         else if (grade == "B") index = 2;
         else if (grade == "C") index = 3;
         if (index >= xpPerGrade.Length) index = xpPerGrade.Length - 1;
-        return Mathf.Max(0, xpPerGrade[index]);
+        return Mathf.Max(0, Mathf.RoundToInt(xpPerGrade[index] * multiplier));
     }
 
     // ---- levels ----

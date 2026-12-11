@@ -2,12 +2,12 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// Shared entry flow for every training station: step into the area, punch the
-// station's START pad, hold a guard while the play height is calibrated, play.
+// Shared entry flow for every training station: step into the area, punch a
+// mode and a difficulty on the station's pads, hold a guard while the play height is calibrated, play.
 // The avatar is scaled so the head in guard stance sits at PLAY_EYE_HEIGHT, which
 // is what all station geometry is built around; the original height comes back
 // when the player leaves the area. Leaving mid-game pauses it, and a paused game
-// resumes after the next START punch (with a fresh calibration, since the avatar
+// resumes when its mode is punched again (with a fresh calibration, since the avatar
 // was restored in between). Fully local.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationPlayArea : UdonSharpBehaviour
@@ -20,6 +20,13 @@ public class StationPlayArea : UdonSharpBehaviour
     public const int AREA_SETTLING = 2;
     public const int AREA_PLAYING = 3;
     public const int AREA_PAUSED = 4;
+
+    // picked on the station's difficulty pads before a game starts; each mode scales its own pace and
+    // strictness by it, and PlayerProgress pays more XP for the harder ones
+    public const int DIFFICULTY_EASY = 0;
+    public const int DIFFICULTY_MEDIUM = 1;
+    public const int DIFFICULTY_HARD = 2;
+    public const int DIFFICULTY_COUNT = 3;
 
     public const string EVENT_START = "_OnAreaGameStart";
     public const string EVENT_RESUME = "_OnAreaGameResume";
@@ -169,9 +176,27 @@ public class StationPlayArea : UdonSharpBehaviour
             return string.Format("RAISE YOUR GUARD, HOLD STILL\n{0}  {1:0.0}s", calMessage, left);
         }
         if (state == AREA_SETTLING) return "GET READY";
-        if (state == AREA_PAUSED) return inside ? "PAUSED - PUNCH START TO RESUME" : "PAUSED - STEP BACK IN";
+        if (state == AREA_PAUSED) return inside ? "PAUSED - PICK THE MODE TO RESUME" : "PAUSED - STEP BACK IN";
         if (state == AREA_PLAYING) return "";
-        return inside ? "PUNCH START" : "STEP INTO THE PLAY AREA";
+        return inside ? "SELECT A MODE" : "STEP INTO THE PLAY AREA";
+    }
+
+    public static string DifficultyName(int difficulty)
+    {
+        // a switch, not a static array: statics are per-behaviour in Udon, and other behaviours call this
+        switch (difficulty)
+        {
+            case DIFFICULTY_EASY: return "EASY";
+            case DIFFICULTY_HARD: return "HARD";
+            default: return "MEDIUM";
+        }
+    }
+
+    // a mode's tuning value for a difficulty from its easy/medium/hard table; fallback if the table is empty
+    public static float ForDifficulty(float[] values, int difficulty, float fallback)
+    {
+        if (values == null || values.Length == 0) return fallback;
+        return values[Mathf.Clamp(difficulty, 0, values.Length - 1)];
     }
 
     public bool InGuard(VRCPlayerApi player, float radius)
