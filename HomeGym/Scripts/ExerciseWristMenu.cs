@@ -138,6 +138,9 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private string _txtNextSet = "NEXT SET {0}";
     private string _txtStartBreak = "START BREAK";
     private string _txtSkipBreak = "SKIP BREAK";
+    // The shown name of _nameExercise, looked up again when the exercise or the language changes.
+    private int _nameExercise = -2;
+    private string _txtExerciseName = "";
 
     void Start()
     {
@@ -544,6 +547,26 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         _txtStartBreak = localization.GetText("wristmenu.startbreak");
         _txtSkipBreak = localization.GetText("wristmenu.skipbreak");
         if (finishPad != null) finishPad.SetLabel(localization.GetText("wristmenu.finish"));
+        _nameExercise = -2;
+    }
+
+    // The exercise name as the exercise menu shows it (key "exercise." + English name without spaces or dashes).
+    private string GetExerciseName(int exercise)
+    {
+        if (exercise == ExcerciseTracker.EXERCISE_NONE) return "";
+        if (exercise != _nameExercise)
+        {
+            _nameExercise = exercise;
+            string english = tracker.GetExerciseName(exercise);
+            _txtExerciseName = english;
+            if (localization != null)
+            {
+                string key = "exercise." + english.ToLower().Replace(" ", "").Replace("-", "");
+                string text = localization.GetText(key);
+                if (text != key) _txtExerciseName = text;
+            }
+        }
+        return _txtExerciseName;
     }
 
     private void RefreshPanel()
@@ -553,7 +576,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         int state = tracker.GetCurrentState();
         bool hold = exercise != ExcerciseTracker.EXERCISE_NONE && tracker.IsHoldExercise(exercise);
 
-        SetText(exerciseLabel, exercise != ExcerciseTracker.EXERCISE_NONE ? tracker.GetExerciseName(exercise).ToUpper() : "");
+        SetText(exerciseLabel, GetExerciseName(exercise).ToUpper());
         if (state == ExcerciseTracker.STATE_CALIBRATING) SetText(countLabel, _txtGetReady);
         else SetText(countLabel, hold ? _txtHold.Replace("{0}", FormatTime(tracker.GetHoldTime()))
                                       : _txtReps.Replace("{0}", tracker.GetRepCount().ToString()));
