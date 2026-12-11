@@ -14,7 +14,6 @@ using VRC.SDKBase;
 //   Progress.BestScore.<modeId>      float  best score % for a station mode
 //   Progress.BestGrade.<modeId>      string grade of that best run
 //   Progress.LastDay                 int    last active local calendar day (days since 0001-01-01)
-//   Progress.Streak                  int    consecutive active days, ending at LastDay
 //   Progress.XpDay                   int    local day the DailyXp counters below belong to
 //   Progress.DailyXp.<activity>      int    XP earned from an activity (ACT_*) on XpDay, capped at GetDailyXpCap
 //
@@ -53,7 +52,6 @@ public class PlayerProgress : UdonSharpBehaviour
     public const string KEY_BEST_SCORE = "Progress.BestScore.";
     public const string KEY_BEST_GRADE = "Progress.BestGrade.";
     public const string KEY_LAST_DAY = "Progress.LastDay";
-    public const string KEY_STREAK = "Progress.Streak";
     public const string KEY_XP_DAY = "Progress.XpDay";
     public const string KEY_DAILY_XP = "Progress.DailyXp.";
 
@@ -281,7 +279,6 @@ public class PlayerProgress : UdonSharpBehaviour
     public int GetTotalHoldSeconds() { return GetInt(KEY_HOLD_SECONDS); }
     public int GetTotalPunches() { return GetInt(KEY_PUNCHES); }
     public int GetTotalStationRuns() { return GetInt(KEY_STATION_RUNS); }
-    public int GetStreak() { return GetInt(KEY_STREAK); }
     public int GetLastDay() { return GetInt(KEY_LAST_DAY); }
 
     public float GetBestScore(int modeId)
@@ -443,9 +440,7 @@ public class PlayerProgress : UdonSharpBehaviour
             return;
         }
         int last = GetInt(KEY_LAST_DAY);
-        if (last == day && GetInt(KEY_STREAK) > 0) return;
-        int streak = GetInt(KEY_STREAK);
-        PlayerData.SetInt(KEY_STREAK, (last > 0 && day == last + 1) ? streak + 1 : 1);
+        if (last == day) return;
         PlayerData.SetInt(KEY_LAST_DAY, day);
     }
 
