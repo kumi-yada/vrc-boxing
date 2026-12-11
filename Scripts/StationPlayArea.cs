@@ -94,8 +94,16 @@ public class StationPlayArea : UdonSharpBehaviour
     private Material floorMat;
     private int floorLook = -1;
 
+    // Scene object, looked up by name in Start, for the difficulty names the modes show (DifficultyText); they are
+    // re-read from its tables only when the language changes.
+    private LocalizationManager localization;
+    private int textLanguage = -1;
+    private string[] txtDifficulties = { "EASY", "MEDIUM", "HARD" };
+
     void Start()
     {
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
         if (floorMarker != null) floorMat = floorMarker.material;
         UpdateFloor();
     }
@@ -181,6 +189,7 @@ public class StationPlayArea : UdonSharpBehaviour
         return inside ? "SELECT A MODE" : "STEP INTO THE PLAY AREA";
     }
 
+    // The English name of a difficulty, the fallback for DifficultyText and for anything without a play area.
     public static string DifficultyName(int difficulty)
     {
         // a switch, not a static array: statics are per-behaviour in Udon, and other behaviours call this
@@ -190,6 +199,35 @@ public class StationPlayArea : UdonSharpBehaviour
             case DIFFICULTY_HARD: return "HARD";
             default: return "MEDIUM";
         }
+    }
+
+    // The Localization key of a difficulty's name (stations.difficulty.*).
+    public static string DifficultyKey(int difficulty)
+    {
+        switch (difficulty)
+        {
+            case DIFFICULTY_EASY: return "stations.difficulty.easy";
+            case DIFFICULTY_HARD: return "stations.difficulty.hard";
+            default: return "stations.difficulty.medium";
+        }
+    }
+
+    // The name of a difficulty in the current language, English without the Localization manager or the key.
+    public string DifficultyText(int difficulty)
+    {
+        int level = Mathf.Clamp(difficulty, 0, DIFFICULTY_COUNT - 1);
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language != textLanguage)
+        {
+            textLanguage = language;
+            for (int i = 0; i < DIFFICULTY_COUNT; i++)
+            {
+                string key = DifficultyKey(i);
+                string text = localization != null ? localization.GetText(key) : key;
+                txtDifficulties[i] = text == key ? DifficultyName(i) : text;
+            }
+        }
+        return txtDifficulties[level];
     }
 
     // a mode's tuning value for a difficulty from its easy/medium/hard table; fallback if the table is empty

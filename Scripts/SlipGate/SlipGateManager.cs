@@ -640,7 +640,7 @@ public class SlipGateManager : UdonSharpBehaviour
         else if (state == STATE_READY)
         {
             string getSet = waitingForUpright ? "STAND UP STRAIGHT"
-                : string.Format("{0}  GET SET {1:0.0}", StationPlayArea.DifficultyName(runDifficulty), Mathf.Max(0f, readyEndsAt - Time.time));
+                : string.Format("{0}  GET SET {1:0.0}", (playArea != null ? playArea.DifficultyText(runDifficulty) : StationPlayArea.DifficultyName(runDifficulty)), Mathf.Max(0f, readyEndsAt - Time.time));
             scoreboard.text = string.Format("{0}\nDODGE {1}  HIT {2}  BEST {3}",
                 getSet, dodges, hits, bestStreak);
         }

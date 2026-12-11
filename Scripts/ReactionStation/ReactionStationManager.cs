@@ -400,7 +400,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         }
         else if (state == STATE_READY)
         {
-            hud.text = "READY\n" + StationPlayArea.DifficultyName(runDifficulty);
+            hud.text = "READY\n" + (playArea != null ? playArea.DifficultyText(runDifficulty) : StationPlayArea.DifficultyName(runDifficulty));
         }
         else
         {
