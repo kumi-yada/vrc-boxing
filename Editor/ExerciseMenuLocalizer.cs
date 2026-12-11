@@ -51,7 +51,6 @@ public static class ExerciseMenuLocalizer
                 localized.Add(entry.Key);
             }
             int removed = RemoveOthers(root, localized);
-            RemoveUnusedOverrides(root);
 
             PrefabUtility.SaveAsPrefabAsset(root, MenuPrefabPath);
             foreach (string name in missing) Debug.LogWarning($"[ExerciseMenuLocalizer] Not found, skipped: {name}");
@@ -84,17 +83,6 @@ public static class ExerciseMenuLocalizer
         UdonBehaviour backing = UdonSharpEditorUtility.GetBackingUdonBehaviour(text);
         UnityEngine.Object.DestroyImmediate(text);
         if (backing != null) UnityEngine.Object.DestroyImmediate(backing);
-    }
-
-    // Drops the overrides left pointing at removed components.
-    private static void RemoveUnusedOverrides(GameObject root)
-    {
-        var instances = new List<GameObject>();
-        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-        {
-            if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)) instances.Add(t.gameObject);
-        }
-        if (instances.Count > 0) PrefabUtility.RemoveUnusedOverrides(instances.ToArray(), InteractionMode.AutomatedAction);
     }
 
     private static void CollectLabels(ExcerciseUI ui, List<KeyValuePair<TextMeshProUGUI, string>> labels, List<string> missing)
