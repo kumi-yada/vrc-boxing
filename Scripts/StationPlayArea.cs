@@ -28,6 +28,14 @@ public class StationPlayArea : UdonSharpBehaviour
     public const int DIFFICULTY_HARD = 2;
     public const int DIFFICULTY_COUNT = 3;
 
+    // what the calibration currently asks of the player, shown under the calibration prompt (StatusText)
+    private const int CAL_RELAXED_GUARD = 0;
+    private const int CAL_TRACKING_LOST = 1;
+    private const int CAL_STAND_UP = 2;
+    private const int CAL_STAND_STILL = 3;
+    private const int CAL_RAISE_GUARD = 4;
+    private const int CAL_HOLD_STILL = 5;
+
     public const string EVENT_START = "_OnAreaGameStart";
     public const string EVENT_RESUME = "_OnAreaGameResume";
     public const string EVENT_PAUSE = "_OnAreaGamePause";
@@ -80,7 +88,7 @@ public class StationPlayArea : UdonSharpBehaviour
     private float calSumHead;
     private Vector3 calSumL;
     private Vector3 calSumR;
-    private string calMessage = "";
+    private int calMessage = CAL_RELAXED_GUARD;
     private Vector3 sampleL;
     private Vector3 sampleR;
     private Vector3 guardL;
@@ -94,16 +102,26 @@ public class StationPlayArea : UdonSharpBehaviour
     private Material floorMat;
     private int floorLook = -1;
 
-    // Scene object, looked up by name in Start, for the difficulty names the modes show (DifficultyText); they are
-    // re-read from its tables only when the language changes.
+    // Scene object, looked up by name in Start, for the difficulty names the modes show (DifficultyText) and the
+    // status line (StatusText); they are re-read from its tables only when the language changes, and are English
+    // without the manager or a key.
     private LocalizationManager localization;
     private int textLanguage = -1;
     private string[] txtDifficulties = { "EASY", "MEDIUM", "HARD" };
+    private string txtVrOnly = "VR ONLY";
+    private string txtCalibrating = "RAISE YOUR GUARD, HOLD STILL";
+    private string[] txtCalMessages = { "HOLD A RELAXED GUARD", "TRACKING LOST", "STAND UP STRAIGHT", "STAND STILL", "RAISE YOUR GUARD", "HOLD STILL" };
+    private string txtGetReady = "GET READY";
+    private string txtPausedResume = "PAUSED - PICK THE MODE TO RESUME";
+    private string txtPausedStepIn = "PAUSED - STEP BACK IN";
+    private string txtSelectMode = "SELECT A MODE";
+    private string txtStepIn = "STEP INTO THE PLAY AREA";
 
     void Start()
     {
         GameObject found = GameObject.Find("Localization");
         if (found != null) localization = found.GetComponent<LocalizationManager>();
+        textLanguage = -1; // anything read before the manager was found is plain English
         if (floorMarker != null) floorMat = floorMarker.material;
         UpdateFloor();
     }
@@ -158,7 +176,7 @@ public class StationPlayArea : UdonSharpBehaviour
         resumeAfterCalibration = state == AREA_PAUSED;
         state = AREA_CALIBRATING;
         StartCalibrationLoop();
-        RestartCapture(Networking.LocalPlayer, "HOLD A RELAXED GUARD");
+        RestartCapture(Networking.LocalPlayer, CAL_RELAXED_GUARD);
         return true;
     }
 
@@ -174,19 +192,21 @@ public class StationPlayArea : UdonSharpBehaviour
         resumeAfterCalibration = false;
     }
 
+    // The play area's prompt for the local player, in the current language; empty while a game is being played.
     public string StatusText()
     {
+        RefreshTexts();
         VRCPlayerApi player = Networking.LocalPlayer;
-        if (inside && Utilities.IsValid(player) && !player.IsUserInVR()) return "VR ONLY";
+        if (inside && Utilities.IsValid(player) && !player.IsUserInVR()) return txtVrOnly;
         if (state == AREA_CALIBRATING)
         {
             float left = Mathf.Max(0f, calibrationDuration - (Time.time - calStartedAt));
-            return string.Format("RAISE YOUR GUARD, HOLD STILL\n{0}  {1:0.0}s", calMessage, left);
+            return string.Format("{0}\n{1}  {2:0.0}s", txtCalibrating, txtCalMessages[calMessage], left);
         }
-        if (state == AREA_SETTLING) return "GET READY";
-        if (state == AREA_PAUSED) return inside ? "PAUSED - PICK THE MODE TO RESUME" : "PAUSED - STEP BACK IN";
+        if (state == AREA_SETTLING) return txtGetReady;
+        if (state == AREA_PAUSED) return inside ? txtPausedResume : txtPausedStepIn;
         if (state == AREA_PLAYING) return "";
-        return inside ? "SELECT A MODE" : "STEP INTO THE PLAY AREA";
+        return inside ? txtSelectMode : txtStepIn;
     }
 
     // The English name of a difficulty, the fallback for DifficultyText and for anything without a play area.
@@ -215,19 +235,38 @@ public class StationPlayArea : UdonSharpBehaviour
     // The name of a difficulty in the current language, English without the Localization manager or the key.
     public string DifficultyText(int difficulty)
     {
-        int level = Mathf.Clamp(difficulty, 0, DIFFICULTY_COUNT - 1);
+        RefreshTexts();
+        return txtDifficulties[Mathf.Clamp(difficulty, 0, DIFFICULTY_COUNT - 1)];
+    }
+
+    // Re-reads the difficulty names and status texts from the Localization tables when the language has changed.
+    private void RefreshTexts()
+    {
         int language = localization != null ? localization.CurrentLanguage : 0;
-        if (language != textLanguage)
-        {
-            textLanguage = language;
-            for (int i = 0; i < DIFFICULTY_COUNT; i++)
-            {
-                string key = DifficultyKey(i);
-                string text = localization != null ? localization.GetText(key) : key;
-                txtDifficulties[i] = text == key ? DifficultyName(i) : text;
-            }
-        }
-        return txtDifficulties[level];
+        if (language == textLanguage) return;
+        textLanguage = language;
+        for (int i = 0; i < DIFFICULTY_COUNT; i++) txtDifficulties[i] = TranslateOr(DifficultyKey(i), DifficultyName(i));
+        txtVrOnly = TranslateOr("stations.vronly", "VR ONLY");
+        txtCalibrating = TranslateOr("stations.calibrating", "RAISE YOUR GUARD, HOLD STILL");
+        txtCalMessages[CAL_RELAXED_GUARD] = TranslateOr("stations.calibrate.relaxedguard", "HOLD A RELAXED GUARD");
+        txtCalMessages[CAL_TRACKING_LOST] = TranslateOr("stations.calibrate.trackinglost", "TRACKING LOST");
+        txtCalMessages[CAL_STAND_UP] = TranslateOr("stations.calibrate.standup", "STAND UP STRAIGHT");
+        txtCalMessages[CAL_STAND_STILL] = TranslateOr("stations.calibrate.standstill", "STAND STILL");
+        txtCalMessages[CAL_RAISE_GUARD] = TranslateOr("stations.calibrate.raiseguard", "RAISE YOUR GUARD");
+        txtCalMessages[CAL_HOLD_STILL] = TranslateOr("stations.calibrate.holdstill", "HOLD STILL");
+        txtGetReady = TranslateOr("stations.getready", "GET READY");
+        txtPausedResume = TranslateOr("stations.paused.resume", "PAUSED - PICK THE MODE TO RESUME");
+        txtPausedStepIn = TranslateOr("stations.paused.stepin", "PAUSED - STEP BACK IN");
+        txtSelectMode = TranslateOr("stations.selectmode", "SELECT A MODE");
+        txtStepIn = TranslateOr("stations.stepin", "STEP INTO THE PLAY AREA");
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or the key.
+    private string TranslateOr(string key, string english)
+    {
+        if (localization == null) return english;
+        string text = localization.GetText(key);
+        return text == key ? english : text;
     }
 
     // a mode's tuning value for a difficulty from its easy/medium/hard table; fallback if the table is empty
@@ -303,7 +342,7 @@ public class StationPlayArea : UdonSharpBehaviour
         pausedAt = Time.time;
     }
 
-    private void RestartCapture(VRCPlayerApi player, string message)
+    private void RestartCapture(VRCPlayerApi player, int message)
     {
         calSamples = 0;
         calSumHead = 0f;
@@ -317,15 +356,15 @@ public class StationPlayArea : UdonSharpBehaviour
     private void TickCalibration(VRCPlayerApi player, float now)
     {
         float head = HeadHeight(player);
-        if (head <= 0.05f || !SampleGuard(player)) { RestartCapture(player, "TRACKING LOST"); return; }
-        if (head < player.GetAvatarEyeHeightAsMeters() * minUprightRatio) { RestartCapture(player, "STAND UP STRAIGHT"); return; }
+        if (head <= 0.05f || !SampleGuard(player)) { RestartCapture(player, CAL_TRACKING_LOST); return; }
+        if (head < player.GetAvatarEyeHeightAsMeters() * minUprightRatio) { RestartCapture(player, CAL_STAND_UP); return; }
 
         // tolerances are tuned for a play-height body, so scale them to the current one
         float k = Mathf.Clamp(head / PLAY_EYE_HEIGHT, 0.25f, 4f);
         Vector3 moved = player.GetPosition() - calRootStart;
         moved.y = 0f;
-        if (moved.magnitude > maxMove * k) { RestartCapture(player, "STAND STILL"); return; }
-        if (sampleL.y < -guardMaxDrop * k || sampleR.y < -guardMaxDrop * k) { RestartCapture(player, "RAISE YOUR GUARD"); return; }
+        if (moved.magnitude > maxMove * k) { RestartCapture(player, CAL_STAND_STILL); return; }
+        if (sampleL.y < -guardMaxDrop * k || sampleR.y < -guardMaxDrop * k) { RestartCapture(player, CAL_RAISE_GUARD); return; }
 
         if (calSamples >= 10)
         {
@@ -333,7 +372,7 @@ public class StationPlayArea : UdonSharpBehaviour
                 || Vector3.Distance(sampleL, calSumL / calSamples) > handTolerance * k
                 || Vector3.Distance(sampleR, calSumR / calSamples) > handTolerance * k)
             {
-                RestartCapture(player, "HOLD STILL");
+                RestartCapture(player, CAL_HOLD_STILL);
                 return;
             }
         }
@@ -350,7 +389,7 @@ public class StationPlayArea : UdonSharpBehaviour
     {
         float head = calSumHead / calSamples;
         float eye = player.GetAvatarEyeHeightAsMeters();
-        if (eye <= 0f) { RestartCapture(player, "TRACKING LOST"); return; }
+        if (eye <= 0f) { RestartCapture(player, CAL_TRACKING_LOST); return; }
 
         float desired = Mathf.Clamp(eye * PLAY_EYE_HEIGHT / head,
             player.GetAvatarEyeHeightMinimumAsMeters(), player.GetAvatarEyeHeightMaximumAsMeters());
