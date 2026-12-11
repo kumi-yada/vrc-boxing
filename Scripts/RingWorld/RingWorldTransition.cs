@@ -36,7 +36,8 @@ public class RingWorldTransition : UdonSharpBehaviour
 
     [Header("Effect")]
     public Renderer shell;
-    public float shellRadius = 3f;
+    [Tooltip("Distance of the hex tiles from the eyes (m). It always covers the whole view; bigger reads as a larger space around the player.")]
+    public float shellRadius = 10f;
     public float fadeTime = 0.8f;
     [Tooltip("Plain black, after the teleport and before the build starts")]
     public float holdTime = 0.7f;

@@ -44,6 +44,8 @@ public static class BoxingRingTransitionBuilder
     private static readonly Vector2 BoardSize = new Vector2(240f, 96f);
     private static readonly Vector2 ButtonSize = new Vector2(150f, 46f);
     private const float MetersPerUnit = 0.0025f;
+    // how far out the hex tiles sit around the eyes
+    private const float ShellRadius = 10f;
 
     private static readonly Type[] ProgramTypes = { typeof(RingWorldTransition), typeof(RingWorldStartButton) };
 
@@ -112,6 +114,7 @@ public static class BoxingRingTransitionBuilder
 
         RingWorldTransition transition = UdonSharpUndo.AddComponent<RingWorldTransition>(root);
         transition.ringSize = RingSize;
+        transition.shellRadius = ShellRadius;
         transition.destination = destination;
         transition.hideWhilePrompt = notice != null ? notice.gameObject : null;
 
