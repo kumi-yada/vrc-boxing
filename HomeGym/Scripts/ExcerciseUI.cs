@@ -35,6 +35,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     // Localization keys of the SFX levels, in GameSettings level order.
     private readonly string[] SfxKeys = { "settings.off", "settings.sfx.low", "settings.sfx.medium", "settings.sfx.high" };
+    // Localization keys of the Progress page's activity names, in PlayerProgress ACT_* order.
+    private readonly string[] ActivityKeys = { "progress.activity.exercise", "progress.activity.bag", "progress.activity.reaction", "progress.activity.combo", "progress.activity.slipgate" };
     // The fixed labels (tab names, captions, the Guide's texts) carry a LocalizedText with their key, put there by
     // Tools > Home Gym > Localize Exercise Menu Labels; only texts that change at runtime are looked up here.
 
@@ -277,6 +279,10 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtHolding = "Holding {0}";
     private string _txtGetInto = "Get into {0} position";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
+    // Progress and Quests texts, the activity names in PlayerProgress ACT_* order.
+    private string[] _activityNames = { "EXERCISES", "PUNCH BAGS", "REACTION", "COMBO", "SLIP GATE" };
+    private string _txtProgressUnavailable = "PROGRESS UNAVAILABLE";
+    private string _txtDailyQuests = "DAILY QUESTS";
     private bool _menuOpenedBefore;
 
     private ExerciseScores scores;
@@ -945,8 +951,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         return text == key ? fallback : text;
     }
 
-    // Re-reads the texts the menu builds at runtime (exercise and group names, Train and Settings values) when the
-    // language has changed since the last time.
+    // Re-reads the texts the menu builds at runtime (exercise and group names, Train, Settings, Progress and Quests
+    // values) when the language has changed since the last time.
     private void RefreshTexts()
     {
         if (_exerciseNames == null) return;
@@ -978,6 +984,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtHolding = Translate("exercise.holding");
         _txtGetInto = Translate("exercise.getinto");
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
+        for (int i = 0; i < _activityNames.Length && i < ActivityKeys.Length; i++) _activityNames[i] = TranslateOr(ActivityKeys[i], _activityNames[i]);
+        _txtProgressUnavailable = TranslateOr("progress.unavailable", _txtProgressUnavailable);
+        _txtDailyQuests = TranslateOr("quests.daily", _txtDailyQuests);
     }
 
     // The shown name of one of the tracker's (English) exercise groups.
@@ -1060,7 +1069,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             SetText(levelLabel, "-");
             SetText(titleLabel, "");
-            SetText(xpLabel, "PROGRESS UNAVAILABLE");
+            SetText(xpLabel, _txtProgressUnavailable);
             SetText(nextLevelLabel, "");
             SetText(totalXpLabel, "");
             SetText(dailyHeaderLabel, "TODAY'S XP");
@@ -1111,15 +1120,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private string GetActivityName(int activity)
     {
-        switch (activity)
-        {
-            case PlayerProgress.ACT_EXERCISE: return "EXERCISES";
-            case PlayerProgress.ACT_BAG: return "PUNCH BAGS";
-            case PlayerProgress.ACT_STATION + PlayerProgress.MODE_REACTION: return "REACTION";
-            case PlayerProgress.ACT_STATION + PlayerProgress.MODE_COMBO: return "COMBO";
-            case PlayerProgress.ACT_STATION + PlayerProgress.MODE_SLIP_GATE: return "SLIP GATE";
-            default: return "ACTIVITY " + activity;
-        }
+        if (activity >= 0 && activity < _activityNames.Length) return _activityNames[activity];
+        return "ACTIVITY " + activity;
     }
 
     // ── Quests ───────────────────────────────────────────────────────
@@ -1144,11 +1146,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         if (!ready)
         {
-            SetText(questHeaderLabel, "DAILY QUESTS");
+            SetText(questHeaderLabel, _txtDailyQuests);
             SetText(questResetLabel, quests == null ? "QUESTS UNAVAILABLE" : "LOADING...");
             return;
         }
-        SetText(questHeaderLabel, "DAILY QUESTS  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
+        SetText(questHeaderLabel, _txtDailyQuests + "  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
         SetText(questResetLabel, quests.GetResetText());
     }
 
