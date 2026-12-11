@@ -89,6 +89,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     [Header("Audio")]
     [SerializeField] private SfxSource clickSound;
+    [Tooltip("Played as the panel shows; left empty, showing it only buzzes the left hand.")]
     [SerializeField] private AudioClip openClip;
     [SerializeField] private AudioClip breakStartClip;
     [Tooltip("Played on each of the last seconds of a break.")]
@@ -116,6 +117,8 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private float _breakEnd;
     private int _lastCountdown;
     private bool _dialDragging;
+    // Set while the dial turns; saved once the finger lets go rather than on every step.
+    private bool _breakDirty;
 
     private int _sets = 1;
     private int _lastState = -1;
@@ -123,7 +126,8 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     void Start()
     {
-        _breakSeconds = defaultBreakSeconds;
+        // The saved length may already have been restored.
+        if (_breakSeconds <= 0) _breakSeconds = ClampBreak(defaultBreakSeconds);
         CollectPads();
         if (panel != null) panel.gameObject.SetActive(false);
     }
@@ -161,11 +165,6 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         if (!_enabled) Hide();
     }
 
-    public bool IsWristMenuEnabled()
-    {
-        return _enabled;
-    }
-
     public override void OnPlayerRestored(VRCPlayerApi player)
     {
         if (!player.isLocal || !Networking.IsOwner(gameObject)) return;
@@ -198,6 +197,11 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         _lastExercise = exercise;
 
         if (_breakRunning) UpdateBreak();
+        if (_breakDirty && !_dialDragging)
+        {
+            _breakDirty = false;
+            SaveBreakSeconds();
+        }
     }
 
     private bool SessionRunning()
@@ -425,8 +429,8 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         seconds = ClampBreak(seconds);
         if (seconds == _breakSeconds) return;
         _breakSeconds = seconds;
+        _breakDirty = true;
         if (_haptics) Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.02f, 0.25f, 200f);
-        SaveBreakSeconds();
     }
 
     private int ClampBreak(int seconds)
@@ -531,8 +535,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         if (dialFill != null)
         {
             dialFill.fillAmount = fraction;
-            Color color = _breakRunning ? dialRunningColor : dialIdleColor;
-            if (dialFill.color != color) dialFill.color = color;
+            dialFill.color = _breakRunning ? dialRunningColor : dialIdleColor;
         }
         if (knobPivot != null) knobPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * fraction);
 
