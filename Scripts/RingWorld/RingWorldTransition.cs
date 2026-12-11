@@ -1,0 +1,206 @@
+using UdonSharp;
+using UnityEngine;
+using VRC.SDKBase;
+
+// Takes the local player from the boxing ring into the BoxingRingWorld arena. While they stand in the ring a start
+// prompt shows up (RingWorldStartButton); starting fades the view to black through a sphere of hex tiles kept around
+// the head (HomeGym/HoloHexTransition), teleports the player to the centre of the arena while it is black, lights the
+// tile seams for a moment and then flips the tiles away in a wave starting from one point in front of the player, so
+// the arena looks like it is being built around them. Fully local: only the player who started sees the effect.
+[UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+public class RingWorldTransition : UdonSharpBehaviour
+{
+    private const int STATE_IDLE = 0;
+    private const int STATE_FADING = 1;
+    private const int STATE_HOLD = 2;
+    private const int STATE_BUILDING = 3;
+
+    [Header("Ring (local XZ box centred on this transform)")]
+    public Vector2 ringSize = new Vector2(1.62f, 1.62f);
+    public float exitMargin = 0.2f;
+    [Tooltip("Shown while the local player stands in the ring and no transition is running")]
+    public GameObject prompt;
+    [Tooltip("Hidden while the prompt is shown, e.g. the ring's notice board")]
+    public GameObject hideWhilePrompt;
+
+    [Header("Destination")]
+    [Tooltip("The player is teleported to this transform, facing its forward. Left empty, the scene's BoxingRingWorld.")]
+    public Transform destination;
+    [Tooltip("Where the build wave starts, in the destination's local space (default: on the floor ahead of the player)")]
+    public Vector3 revealOffset = new Vector3(0f, 0f, 2.5f);
+    public bool immobilizeDuringTransition = true;
+
+    [Header("Effect")]
+    public Renderer shell;
+    public float shellRadius = 3f;
+    public float fadeTime = 0.8f;
+    [Tooltip("Black with glowing seams, after the teleport and before the build starts")]
+    public float holdTime = 0.7f;
+    public float buildTime = 3.2f;
+
+    [Header("Sound")]
+    public SfxSource audioSource;
+    public AudioClip startClip;
+    public AudioClip buildClip;
+    public AudioClip doneClip;
+
+    private int state = STATE_IDLE;
+    private float stateStartedAt;
+    private bool inside;
+    private Material shellMat;
+    private Transform shellT;
+    private Vector3 originWorld;
+
+    void Start()
+    {
+        if (destination == null)
+        {
+            GameObject found = GameObject.Find("BoxingRingWorld");
+            if (found != null) destination = found.transform;
+        }
+        if (shell != null)
+        {
+            shellMat = shell.material;
+            shellT = shell.transform;
+            shell.gameObject.SetActive(false);
+        }
+        ShowPrompt(false);
+    }
+
+    void Update()
+    {
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (!Utilities.IsValid(player)) return;
+
+        if (state == STATE_IDLE)
+        {
+            UpdateInside(player);
+            ShowPrompt(inside && CanTransition());
+            return;
+        }
+
+        float k = (Time.time - stateStartedAt) / Mathf.Max(StateDuration(), 0.01f);
+        if (state == STATE_FADING)
+        {
+            SetLook(Smooth(k), 0f, 0f);
+            if (k >= 1f) ArriveInBlack(player);
+        }
+        else if (state == STATE_HOLD)
+        {
+            SetLook(1f, Smooth(k), 0f);
+            if (k >= 1f)
+            {
+                Enter(STATE_BUILDING);
+                Play(buildClip);
+            }
+        }
+        else if (state == STATE_BUILDING)
+        {
+            SetLook(1f, 1f, k);
+            if (k >= 1f) Finish(player);
+        }
+    }
+
+    public override void PostLateUpdate()
+    {
+        if (state == STATE_IDLE || shellT == null) return;
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (!Utilities.IsValid(player)) return;
+        // centred on the eyes every frame, so turning or walking never shows the edge of the effect
+        Vector3 head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
+        shellT.position = head;
+        shellT.rotation = Quaternion.identity;
+        shellT.localScale = Vector3.one * shellRadius;
+        if (shellMat != null)
+        {
+            Vector3 toOrigin = originWorld - head;
+            if (toOrigin.sqrMagnitude < 0.0001f) toOrigin = Vector3.down;
+            shellMat.SetVector("_Origin", toOrigin.normalized);
+        }
+    }
+
+    public bool CanTransition()
+    {
+        return state == STATE_IDLE && destination != null && shellMat != null;
+    }
+
+    // Called by the start button.
+    public void _StartTransition()
+    {
+        if (!CanTransition()) return;
+        VRCPlayerApi player = Networking.LocalPlayer;
+        if (!Utilities.IsValid(player)) return;
+        ShowPrompt(false);
+        if (immobilizeDuringTransition) player.Immobilize(true);
+        // until the teleport, the wave origin only matters for the seams, so point it ahead of the player
+        originWorld = player.GetPosition() + player.GetRotation() * revealOffset;
+        SetLook(0f, 0f, 0f);
+        shell.gameObject.SetActive(true);
+        Enter(STATE_FADING);
+        Play(startClip);
+    }
+
+    private void ArriveInBlack(VRCPlayerApi player)
+    {
+        player.TeleportTo(destination.position, destination.rotation);
+        originWorld = destination.TransformPoint(revealOffset);
+        inside = false;
+        Enter(STATE_HOLD);
+    }
+
+    private void Finish(VRCPlayerApi player)
+    {
+        Enter(STATE_IDLE);
+        SetLook(0f, 0f, 0f);
+        shell.gameObject.SetActive(false);
+        if (immobilizeDuringTransition) player.Immobilize(false);
+        Play(doneClip);
+    }
+
+    private void Enter(int next)
+    {
+        state = next;
+        stateStartedAt = Time.time;
+    }
+
+    private float StateDuration()
+    {
+        if (state == STATE_FADING) return fadeTime;
+        if (state == STATE_HOLD) return holdTime;
+        return buildTime;
+    }
+
+    private void SetLook(float fade, float grid, float progress)
+    {
+        if (shellMat == null) return;
+        shellMat.SetFloat("_Fade", fade);
+        shellMat.SetFloat("_Grid", grid);
+        shellMat.SetFloat("_Progress", Mathf.Clamp01(progress));
+    }
+
+    private void UpdateInside(VRCPlayerApi player)
+    {
+        Vector3 local = transform.InverseTransformPoint(player.GetPosition());
+        float margin = inside ? exitMargin : 0f;
+        inside = Mathf.Abs(local.x) <= ringSize.x * 0.5f + margin
+              && Mathf.Abs(local.z) <= ringSize.y * 0.5f + margin
+              && Mathf.Abs(local.y) < 1.5f;
+    }
+
+    private void ShowPrompt(bool show)
+    {
+        if (prompt != null && prompt.activeSelf != show) prompt.SetActive(show);
+        if (hideWhilePrompt != null && hideWhilePrompt.activeSelf == show) hideWhilePrompt.SetActive(!show);
+    }
+
+    private float Smooth(float k)
+    {
+        k = Mathf.Clamp01(k);
+        return k * k * (3f - 2f * k);
+    }
+
+    private void Play(AudioClip clip)
+    {
+        if (audioSource != null) audioSource.PlayClip(clip);
+    }
+}
