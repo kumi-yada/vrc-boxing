@@ -23,12 +23,20 @@ public class QuestBoard : UdonSharpBehaviour
     [Tooltip("Only refreshes while the local player is this close (m).")]
     public float refreshDistance = 15f;
 
-    private string[] monthNames = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+    // Localization keys of the month names, January first, with their English fallbacks.
+    private readonly string[] MonthKeys = { "quests.month.jan", "quests.month.feb", "quests.month.mar", "quests.month.apr",
+        "quests.month.may", "quests.month.jun", "quests.month.jul", "quests.month.aug", "quests.month.sep",
+        "quests.month.oct", "quests.month.nov", "quests.month.dec" };
+    private readonly string[] EnglishMonths = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
 
-    // Scene object, looked up by name on first use. The reset text is re-read from the Localization tables only when
-    // the language changes; without the manager the English fallback stays up.
+    // Scene object, looked up by name on first use. The texts are re-read from the Localization tables only when
+    // the language changes; without the manager the English fallbacks stay up.
     private LocalizationManager localization;
     private int _textLanguage = -1;
+    private string[] monthNames = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+    private string _txtLoading = "LOADING...";
+    private string _txtUtc = "UTC";
+    private string _txtDone = "DONE";
     private string _txtReset = "NEW QUESTS IN {0}H {1}M";
 
     void Start()
@@ -48,6 +56,7 @@ public class QuestBoard : UdonSharpBehaviour
 
     public void Refresh()
     {
+        RefreshTexts();
         bool ready = quests != null && quests.IsReady();
         if (rows != null)
         {
@@ -57,14 +66,13 @@ public class QuestBoard : UdonSharpBehaviour
 
         if (!ready)
         {
-            SetText(dateLabel, "LOADING...");
+            SetText(dateLabel, _txtLoading);
             SetText(resetLabel, "");
             return;
         }
         System.DateTime now = Networking.GetNetworkDateTime();
-        string date = (now.Day < 10 ? "0" : "") + now.Day + " " + monthNames[now.Month - 1] + " " + now.Year + " UTC";
-        SetText(dateLabel, date + "   //   " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT + " DONE");
-        RefreshTexts();
+        string date = (now.Day < 10 ? "0" : "") + now.Day + " " + monthNames[now.Month - 1] + " " + now.Year + " " + _txtUtc;
+        SetText(dateLabel, date + "   //   " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT + " " + _txtDone);
         int minutes = quests.GetMinutesToReset();
         int m = minutes % 60;
         SetText(resetLabel, _txtReset.Replace("{0}", (minutes / 60).ToString()).Replace("{1}", (m < 10 ? "0" : "") + m));
@@ -77,8 +85,18 @@ public class QuestBoard : UdonSharpBehaviour
         int language = localization.CurrentLanguage;
         if (language == _textLanguage) return;
         _textLanguage = language;
-        string text = localization.GetText("quests.reset");
-        _txtReset = text == "quests.reset" ? "NEW QUESTS IN {0}H {1}M" : text;
+        for (int i = 0; i < monthNames.Length && i < MonthKeys.Length; i++) monthNames[i] = TranslateOr(MonthKeys[i], EnglishMonths[i]);
+        _txtLoading = TranslateOr("quests.loading", "LOADING...");
+        _txtUtc = TranslateOr("quests.utc", "UTC");
+        _txtDone = TranslateOr("quests.done", "DONE");
+        _txtReset = TranslateOr("quests.reset", "NEW QUESTS IN {0}H {1}M");
+    }
+
+    // The text of `key` in the current language, or the English fallback for keys the tables don't have.
+    private string TranslateOr(string key, string fallback)
+    {
+        string text = localization.GetText(key);
+        return text == key ? fallback : text;
     }
 
     private void FindLocalization()
