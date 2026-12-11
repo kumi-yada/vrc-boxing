@@ -25,6 +25,12 @@ public class QuestBoard : UdonSharpBehaviour
 
     private string[] monthNames = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
 
+    // Scene object, looked up by name on first use. The reset text is re-read from the Localization tables only when
+    // the language changes; without the manager the English fallback stays up.
+    private LocalizationManager localization;
+    private int _textLanguage = -1;
+    private string _txtReset = "NEW QUESTS IN {0}H {1}M";
+
     void Start()
     {
         Refresh();
@@ -58,7 +64,28 @@ public class QuestBoard : UdonSharpBehaviour
         System.DateTime now = Networking.GetNetworkDateTime();
         string date = (now.Day < 10 ? "0" : "") + now.Day + " " + monthNames[now.Month - 1] + " " + now.Year + " UTC";
         SetText(dateLabel, date + "   //   " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT + " DONE");
-        SetText(resetLabel, quests.GetResetText());
+        RefreshTexts();
+        int minutes = quests.GetMinutesToReset();
+        int m = minutes % 60;
+        SetText(resetLabel, _txtReset.Replace("{0}", (minutes / 60).ToString()).Replace("{1}", (m < 10 ? "0" : "") + m));
+    }
+
+    private void RefreshTexts()
+    {
+        FindLocalization();
+        if (localization == null) return;
+        int language = localization.CurrentLanguage;
+        if (language == _textLanguage) return;
+        _textLanguage = language;
+        string text = localization.GetText("quests.reset");
+        _txtReset = text == "quests.reset" ? "NEW QUESTS IN {0}H {1}M" : text;
+    }
+
+    private void FindLocalization()
+    {
+        if (localization != null) return;
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
     }
 
     private void SetText(TextMeshProUGUI label, string text)
