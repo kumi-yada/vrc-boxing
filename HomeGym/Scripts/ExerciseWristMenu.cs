@@ -36,11 +36,11 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     [Tooltip("How far above the palm the panel floats (metres).")]
     [SerializeField] private float palmHover = 0.07f;
     [Tooltip("Palm normal against the direction to the head: dot needed to show, and to stay shown.")]
-    [SerializeField] private float showFacing = 0.55f;
-    [SerializeField] private float hideFacing = 0.3f;
+    [SerializeField] private float showFacing = 0.35f;
+    [SerializeField] private float hideFacing = 0.1f;
     [Tooltip("View direction against the direction to the hand: dot needed to show, and to stay shown.")]
-    [SerializeField] private float showGaze = 0.8f;
-    [SerializeField] private float hideGaze = 0.6f;
+    [SerializeField] private float showGaze = 0.6f;
+    [SerializeField] private float hideGaze = 0.4f;
     [Tooltip("Seconds the gesture must hold before the panel shows, and must be lost before it hides.")]
     [SerializeField] private float showDelay = 0.12f;
     [SerializeField] private float hideDelay = 0.35f;
