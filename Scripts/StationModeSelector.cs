@@ -11,7 +11,8 @@ using VRC.SDKBase;
 // the shared StationPlayArea) and starts it, so the pads go away and the dummy comes back. The difficulty pads fall
 // back to the mode pads after a while or when the player leaves the area. While a game is paused the mode pads come
 // back too: picking the paused mode resumes it at the difficulty it was started with, picking another drops it.
-// Fully local.
+// When a run finishes, its mode's board stays up with the run's summary in place of the generic board, until the
+// player picks a mode or resultsDuration passes. Fully local.
 //
 // Best runs: the local player's best grade and score per mode and difficulty (PlayerProgress's BestScore/BestGrade
 // keys, read straight from PlayerData) show as a grid on the generic board and, once a mode is picked, under each
@@ -86,6 +87,8 @@ public class StationModeSelector : UdonSharpBehaviour
     public float minPunchSpeed = 1.5f;
     [Tooltip("s the difficulty pads stay up without a pick before the mode pads come back")]
     public float difficultyMenuTimeout = 15f;
+    [Tooltip("s a finished run's board (its summary) stays up in place of the generic board, unless a mode is picked first")]
+    public float resultsDuration = 60f;
     [Tooltip("s after a row of pads appears before it takes a hit; the difficulty pads stand where the mode pads were, so this keeps the punch that picked a mode from also picking a difficulty")]
     public float menuArmDelay = 0.4f;
 
@@ -105,6 +108,9 @@ public class StationModeSelector : UdonSharpBehaviour
     private bool shownReady;
     private bool shownPaused;
     private bool pipsChasing;
+    // a run just finished: its mode's board shows the summary instead of the generic board
+    private bool showingResults;
+    private int runsAtGameStart;
 
     // Scene object, looked up by name in Start; the selector registers with it to repaint on a language change.
     // The board texts are re-read from the Localization tables only when the language changes.
@@ -138,7 +144,17 @@ public class StationModeSelector : UdonSharpBehaviour
             if (stage != STAGE_GAME) SetStage(STAGE_GAME);
             return;
         }
-        if (stage == STAGE_GAME) SetStage(STAGE_MODES);
+        if (stage == STAGE_GAME)
+        {
+            // the game ended: finished (its manager counted a run) rather than paused or called off while calibrating
+            showingResults = RunsCompleted() > runsAtGameStart;
+            SetStage(STAGE_MODES);
+        }
+        else if (showingResults && Time.time - menuShownAt > resultsDuration)
+        {
+            showingResults = false;
+            ShowBoards();
+        }
         else if (stage == STAGE_DIFFICULTY && (Time.time - menuShownAt > difficultyMenuTimeout || (playArea != null && !playArea.IsInside())))
             SetStage(STAGE_MODES);
         PaintMenu();
@@ -227,15 +243,14 @@ public class StationModeSelector : UdonSharpBehaviour
 
     private void SetStage(int next)
     {
+        if (next == STAGE_GAME && stage != STAGE_GAME) runsAtGameStart = RunsCompleted();
+        if (next != STAGE_MODES) showingResults = false;
         stage = next;
         menuShownAt = Time.time;
         if (menu != null) menu.SetActive(stage == STAGE_MODES);
         if (difficultyMenu != null) difficultyMenu.SetActive(stage == STAGE_DIFFICULTY);
         bool pad = stage != STAGE_GAME;
-        if (startBoard != null) startBoard.SetActive(pad);
-        if (modeBoards != null)
-            for (int i = 0; i < modeBoards.Length; i++)
-                if (modeBoards[i] != null) modeBoards[i].enabled = !pad;
+        ShowBoards();
         bool dummy = stage == STAGE_GAME;
         if (dummyRenderers != null)
             for (int i = 0; i < dummyRenderers.Length; i++)
@@ -245,6 +260,24 @@ public class StationModeSelector : UdonSharpBehaviour
                 if (dummyTargets[i] != null) dummyTargets[i].enabled = dummy;
         menuDirty = true;
         if (pad) PaintMenu();
+    }
+
+    // the generic board while the pads are up, except right after a run, when its mode's board keeps the summary up
+    private void ShowBoards()
+    {
+        bool generic = stage != STAGE_GAME && !showingResults;
+        if (startBoard != null) startBoard.SetActive(generic);
+        if (modeBoards != null)
+            for (int i = 0; i < modeBoards.Length; i++)
+                if (modeBoards[i] != null) modeBoards[i].enabled = !generic;
+    }
+
+    // the live mode's finished runs so far (its manager's runsCompleted), 0 without one
+    private int RunsCompleted()
+    {
+        if (current < 0 || modeManagers == null || current >= modeManagers.Length || modeManagers[current] == null) return 0;
+        object runs = modeManagers[current].GetProgramVariable("runsCompleted");
+        return runs != null ? (int)runs : 0;
     }
 
     // the pips are a static fade, except while calibrating, when a bright spot runs along them like a loader
