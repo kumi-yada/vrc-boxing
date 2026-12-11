@@ -28,7 +28,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
     private const int SETTING_HAPTICS = 2;
-    private const int SETTING_COUNT = 3;
+    private const int SETTING_WRIST_MENU = 3;
+    private const int SETTING_COUNT = 4;
 
     private const int TUNE_COUNT = 6;
 
@@ -142,9 +143,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI unitLabel;
     [SerializeField] private TextMeshProUGUI bestLabel;
     [SerializeField] private TextMeshProUGUI statusLabel;
+    [Tooltip("Hint under FINISH that the wrist menu is there, shown in VR while an exercise runs and the wrist menu is on.")]
+    [SerializeField] private TextMeshProUGUI wristHintLabel;
 
     [Header("Settings Page")]
     [SerializeField] private GameObject settingsPage;
+    [Tooltip("Toggles in SETTING_* order: Exercise HUD, Rep sound, Haptics, Exercise Wrist Menu.")]
     [SerializeField] private MenuPad[] settingPads;
     [Tooltip("One toggle per language (LocalizationManager table order); pads beyond the language count stay hidden.")]
     [SerializeField] private MenuPad[] languagePads;
@@ -227,6 +231,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _hudOn = true;
     private bool _repSoundOn = true;
     private bool _hapticsOn = true;
+    private bool _wristMenuOn = true;
     private GameSettings gameSettings;
     private bool _restored;
 
@@ -248,6 +253,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private DailyQuests quests;
     private ExcerciseTracker tracker;
     private ExerciseHud hud;
+    private ExerciseWristMenu wristMenu;
 
     void Start()
     {
@@ -289,6 +295,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             if (tracker == null) tracker = objects[i].GetComponentInChildren<ExcerciseTracker>();
             if (scores == null) scores = objects[i].GetComponentInChildren<ExerciseScores>();
             if (hud == null) hud = objects[i].GetComponentInChildren<ExerciseHud>();
+            if (wristMenu == null) wristMenu = objects[i].GetComponentInChildren<ExerciseWristMenu>();
         }
         if (tracker == null) return false;
         CacheExerciseGroups();
@@ -651,6 +658,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshPage();
     }
 
+    // FINISH on the wrist menu: the same as FINISH here, whether or not this menu has been opened yet.
+    public void FinishFromWrist()
+    {
+        if (!EnsureInitialized()) return;
+        _OnFinish();
+    }
+
     public void _OnFinish()
     {
         tracker.StopTracking();
@@ -681,6 +695,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             case SETTING_HUD: _hudOn = !_hudOn; break;
             case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
             case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
+            case SETTING_WRIST_MENU: _wristMenuOn = !_wristMenuOn; break;
         }
         ApplySettings();
         SaveSettings();
@@ -791,6 +806,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetText(infoLabel, tracker.GetExerciseGroup(exercise).ToUpper() + "  //  " + (tracker.IsHoldExercise(exercise) ? "HOLD" : "REPS"));
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
+        if (wristHintLabel != null)
+        {
+            SetActive(wristHintLabel.gameObject, _wristMenuOn && state != ExcerciseTracker.STATE_IDLE
+                                                 && Networking.LocalPlayer.IsUserInVR());
+        }
         UpdateSessionText();
     }
 
@@ -836,6 +856,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
+        if (settingPads.Length > SETTING_WRIST_MENU) SetToggle(settingPads[SETTING_WRIST_MENU], _wristMenuOn);
 
         SetText(sfxCaptionLabel, Translate("settings.sfx"));
         FindGameSettings();
@@ -1125,6 +1146,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (hud != null) hud.SetHudEnabled(_hudOn);
         if (repSound != null) repSound.mute = !_repSoundOn;
+        if (wristMenu != null) wristMenu.ApplySettings(_wristMenuOn, _hapticsOn);
     }
 
     private void FindGameSettings()
@@ -1141,6 +1163,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         PlayerData.SetBool("HandMenu.Hud", _hudOn);
         PlayerData.SetBool("HandMenu.RepSound", _repSoundOn);
         PlayerData.SetBool("HandMenu.Haptics", _hapticsOn);
+        PlayerData.SetBool(ExerciseWristMenu.KEY_ENABLED, _wristMenuOn);
     }
 
     public override void OnPlayerRestored(VRCPlayerApi player)
@@ -1151,6 +1174,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
+        if (PlayerData.TryGetBool(player, ExerciseWristMenu.KEY_ENABLED, out value)) _wristMenuOn = value;
         if (PlayerData.TryGetBool(player, KEY_MENU_OPENED, out value) && value) _menuOpenedBefore = true;
         // Opened before the data arrived: remember it now.
         else if (_menuOpenedBefore) PlayerData.SetBool(KEY_MENU_OPENED, true);
