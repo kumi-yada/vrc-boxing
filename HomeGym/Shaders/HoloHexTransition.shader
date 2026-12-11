@@ -1,6 +1,6 @@
 // The world transition into the boxing ring arena: a sphere of hexagonal tiles around the viewer (centred on the
-// camera, sized by the object scale; RingWorldTransition drives it), drawn on top of everything. _Fade takes the view to black, _Grid lights the hex seams so the
-// black reads as an empty virtual space, then _Progress sends a wave out from _Origin: each tile it reaches flips over
+// camera, sized by the object scale; RingWorldTransition drives it), drawn on top of everything. _Fade takes the view to plain black, then
+// _Progress sends a wave out from _Origin: each tile it reaches flips over
 // on its own axis, shows its holographic cyan back for a moment and dissolves, uncovering the world behind it, so the
 // arena looks like it is being built tile by tile. Expects the mesh from BoxingRingTransitionBuilder: unit sphere
 // positions with front faces turned inward, uv0 = (0 at the tile centre .. 1 on its rim, per-tile random), uv1 = tile
@@ -11,13 +11,11 @@ Shader "HomeGym/HoloHexTransition"
     {
         [HDR] _Color ("Holo Color", Color) = (0.2, 0.85, 1, 1)
         _Fade ("Black Fade", Range(0, 1)) = 0
-        _Grid ("Seam Glow", Range(0, 1)) = 0
         _Progress ("Build Progress", Range(0, 1)) = 0
         _Origin ("Wave Origin (world direction)", Vector) = (0, -0.5, 1, 0)
         _FlipWidth ("Flip Duration (fraction of build)", Range(0.02, 0.6)) = 0.16
         _Jitter ("Delay Jitter", Range(0, 0.3)) = 0.06
-        _Lead ("Wavefront Glow Lead", Range(0.01, 0.5)) = 0.12
-        _EdgeWidth ("Seam Width", Range(0.01, 0.4)) = 0.09
+        _EdgeWidth ("Flip Rim Width", Range(0.01, 0.4)) = 0.09
         _Lift ("Flip Lift", Range(0, 0.3)) = 0.06
         _ScanDensity ("Scan Lines per Tile", Float) = 7
     }
@@ -36,7 +34,7 @@ Shader "HomeGym/HoloHexTransition"
         Lighting Off
         ZWrite Off
         ZTest Always
-        // premultiplied, so the seams and the flipping backs can glow on top without covering what is behind them
+        // premultiplied, so the flipping backs can glow on top without covering what is behind them
         Blend One OneMinusSrcAlpha
 
         Pass
@@ -61,19 +59,16 @@ Shader "HomeGym/HoloHexTransition"
                 float4 pos : SV_POSITION;
                 float rim : TEXCOORD0;
                 float flip : TEXCOORD1;   // 0 untouched .. 1 gone
-                float near : TEXCOORD2;   // 0 far from the wave .. 1 at the wavefront
-                float2 face : TEXCOORD3;  // tile-local coordinates for the scan lines
+                float2 face : TEXCOORD2;  // tile-local coordinates for the scan lines
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
             fixed4 _Color;
             float _Fade;
-            float _Grid;
             float _Progress;
             float4 _Origin;
             float _FlipWidth;
             float _Jitter;
-            float _Lead;
             float _EdgeWidth;
             float _Lift;
             float _ScanDensity;
@@ -102,7 +97,6 @@ Shader "HomeGym/HoloHexTransition"
                 float front = _Progress * (1.0 + _FlipWidth);
                 float t = saturate((front - delay) / _FlipWidth);
                 o.flip = t;
-                o.near = saturate(1.0 - (delay - front) / _Lead) * step(t, 0.0001);
 
                 // flips away from the wave about the tile's own tangent axis, lifting slightly toward the viewer and
                 // shrinking away as it turns over
@@ -139,11 +133,8 @@ Shader "HomeGym/HoloHexTransition"
 
                 if (facing > 0)
                 {
-                    // the dark side: black, with glowing seams that brighten as the wave closes in and the whole tile
-                    // charging up cyan while it starts to turn
-                    float glow = (seam * (0.35 + i.near * 1.6) + i.near * i.near * 0.12) * _Grid;
-                    float charge = i.flip * 0.8;
-                    float3 rgb = holo * (glow + charge * (0.3 + seam));
+                    // the dark side: plain black until the wave reaches the tile, then charging up cyan as it turns
+                    float3 rgb = holo * (i.flip * 0.25);
                     return fixed4(rgb * _Fade, _Fade);
                 }
 

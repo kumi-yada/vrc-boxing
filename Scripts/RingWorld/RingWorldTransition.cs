@@ -5,8 +5,8 @@ using VRC.SDKBase;
 
 // Takes the local player from the boxing ring into the BoxingRingWorld arena. While they stand in the ring a start
 // prompt shows up (RingWorldStartButton); starting fades the view to black through a sphere of hex tiles kept around
-// the head (HomeGym/HoloHexTransition), teleports the player to the centre of the arena while it is black, lights the
-// tile seams for a moment and then flips the tiles away in a wave starting from one point in front of the player, so
+// the head (HomeGym/HoloHexTransition), teleports the player to the centre of the arena while it is black, holds
+// the black for a moment and then flips the tiles away in a wave starting from one point in front of the player, so
 // the arena looks like it is being built around them. Fully local: only the player who started sees the effect.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class RingWorldTransition : UdonSharpBehaviour
@@ -38,7 +38,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     public Renderer shell;
     public float shellRadius = 3f;
     public float fadeTime = 0.8f;
-    [Tooltip("Black with glowing seams, after the teleport and before the build starts")]
+    [Tooltip("Plain black, after the teleport and before the build starts")]
     public float holdTime = 0.7f;
     public float buildTime = 3.2f;
 
@@ -96,12 +96,12 @@ public class RingWorldTransition : UdonSharpBehaviour
         float k = (Time.time - stateStartedAt) / Mathf.Max(StateDuration(), 0.01f);
         if (state == STATE_FADING)
         {
-            SetLook(Smooth(k), 0f, 0f);
+            SetLook(Smooth(k), 0f);
             if (k >= 1f) ArriveInBlack(player);
         }
         else if (state == STATE_HOLD)
         {
-            SetLook(1f, Smooth(k), 0f);
+            SetLook(1f, 0f);
             if (k >= 1f)
             {
                 Enter(STATE_BUILDING);
@@ -110,7 +110,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         }
         else if (state == STATE_BUILDING)
         {
-            SetLook(1f, 1f, k);
+            SetLook(1f, k);
             if (k >= 1f) Finish(player);
         }
     }
@@ -146,9 +146,9 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (!Utilities.IsValid(player)) return;
         ShowPrompt(false);
         if (immobilizeDuringTransition) player.Immobilize(true);
-        // until the teleport, the wave origin only matters for the seams, so point it ahead of the player
+        // not used until the build starts after the teleport; just keeps the shader's origin sensible until then
         originWorld = player.GetPosition() + player.GetRotation() * revealOffset;
-        SetLook(0f, 0f, 0f);
+        SetLook(0f, 0f);
         shell.gameObject.SetActive(true);
         Enter(STATE_FADING);
         Play(startClip);
@@ -165,7 +165,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     private void Finish(VRCPlayerApi player)
     {
         Enter(STATE_IDLE);
-        SetLook(0f, 0f, 0f);
+        SetLook(0f, 0f);
         shell.gameObject.SetActive(false);
         if (immobilizeDuringTransition) player.Immobilize(false);
         Play(doneClip);
@@ -184,11 +184,10 @@ public class RingWorldTransition : UdonSharpBehaviour
         return buildTime;
     }
 
-    private void SetLook(float fade, float grid, float progress)
+    private void SetLook(float fade, float progress)
     {
         if (shellMat == null) return;
         shellMat.SetFloat("_Fade", fade);
-        shellMat.SetFloat("_Grid", grid);
         shellMat.SetFloat("_Progress", Mathf.Clamp01(progress));
     }
 

@@ -199,7 +199,6 @@ public static class BoxingRingTransitionBuilder
         m.shader = shader;
         m.SetColor("_Color", HoloMaterials.Cyan * 1.6f);
         m.SetFloat("_Fade", 0f);
-        m.SetFloat("_Grid", 0f);
         m.SetFloat("_Progress", 0f);
         EditorUtility.SetDirty(m);
         return m;
