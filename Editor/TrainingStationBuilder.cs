@@ -13,8 +13,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Generates the training station prefab (Assets/Scenes/TrainingStation.prefab): one stance mat, play area and holo
-// projector shared by the Reaction, Combo and Slip Gate modes, plus the START pad and the mode pads that pick and start
-// one. They stand in the dummy's place until a game starts: START first, then the mode pads.
+// projector shared by the Reaction, Combo and Slip Gate modes, plus the mode pads and the difficulty pads that pick and
+// start one. They stand in the dummy's place until a game starts: the mode pads first, then the difficulty pads.
 // The holograms (projector beam and glow, boards, pads) are powered down until the player steps into the play area.
 // Places one instance in the world scene where the three separate stations used to stand, removing them.
 // Rerunnable: the prefab is rebuilt from scratch and the scene instance keeps its overrides.
@@ -32,6 +32,14 @@ public static class TrainingStationBuilder
     private static readonly string[] ReplacedStations = { "ReactionStation", "ComboStation", "SlipGateStation" };
 
     private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
+    // StationPlayArea.DIFFICULTY_* order; cushion and accent colours go from green to red
+    private static readonly string[] DifficultyLabels = { "EASY", "MEDIUM", "HARD" };
+    private static readonly Color[] DifficultyHolos =
+    {
+        new Color(0.15f, 0.6f, 0.35f, 1f),
+        new Color(0.6f, 0.45f, 0.1f, 1f),
+        new Color(0.6f, 0.15f, 0.15f, 1f),
+    };
     // each mode's board, as its builder names it
     private const string StartBoardName = "StartBoard";
     private static readonly string[] BoardNames = { "HUD", "Marquee", "Scoreboard" };
@@ -110,22 +118,12 @@ public static class TrainingStationBuilder
 
             // the generic board shown while a pad is up; the mode boards stay hidden until a game is running
             StationLayout.Board(kit, root.transform, StartBoardName, "BOXING", out TextMeshProUGUI startText);
-            startText.text = "PUNCH TO START";
+            startText.text = "SELECT A MODE";
             selector.startBoard = startText.canvas.gameObject;
             selector.startText = startText;
             selector.modeBoards = managers.Select((m, i) => m.transform.Find(BoardNames[i]).GetComponent<Canvas>()).ToArray();
             selector.pipRows = new[] { selector.startBoard.transform }.Concat(selector.modeBoards.Select(c => c.transform))
                 .Select(board => board.Find("Pips").GetComponent<HoloPips>()).ToArray();
-
-            GameObject startPad = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out Image startFill, out Image startFrame);
-            PunchTarget startPunch = UdonSharpUndo.AddComponent<PunchTarget>(startPad);
-            StationLayout.Bounce(startPad, startPunch);
-            startPunch.hitEventReceiver = selector;
-            startPunch.hitEventName = "OnStartPad";
-            selector.startPad = startPad;
-            selector.startPunch = startPunch;
-            selector.startFill = startFill;
-            selector.startFrame = startFrame;
 
             GameObject menu = new GameObject("ModeSelect");
             menu.transform.SetParent(root.transform, false);
@@ -144,16 +142,37 @@ public static class TrainingStationBuilder
                 selector.buttonFills[i] = fill;
                 selector.buttonFrames[i] = frame;
             }
-            // START comes first, the mode pads only after it is punched
-            menu.SetActive(false);
+            selector.modeNames = ModeLabels.ToArray();
+
+            GameObject difficultyMenu = new GameObject("DifficultySelect");
+            difficultyMenu.transform.SetParent(root.transform, false);
+            int d = DifficultyLabels.Length;
+            selector.difficultyButtons = new PunchTarget[d];
+            selector.difficultyFills = new Image[d];
+            selector.difficultyFrames = new Image[d];
+            for (int i = 0; i < d; i++)
+            {
+                GameObject pad = StationLayout.DifficultyPad(kit, difficultyMenu.transform, i, d, DifficultyLabels[i], DifficultyHolos[i],
+                    selector.difficultyColors[i], out Image fill, out Image frame);
+                PunchTarget punch = UdonSharpUndo.AddComponent<PunchTarget>(pad);
+                StationLayout.Bounce(pad, punch);
+                punch.hitEventReceiver = selector;
+                punch.hitEventName = "OnDifficultyButton" + i;
+                selector.difficultyButtons[i] = punch;
+                selector.difficultyFills[i] = fill;
+                selector.difficultyFrames[i] = frame;
+            }
+            // the mode pads come first, the difficulty pads only after a mode is punched
+            difficultyMenu.SetActive(false);
 
             GameObject pads = new GameObject("Pads");
             pads.transform.SetParent(root.transform, false);
-            startPad.transform.SetParent(pads.transform, false);
             menu.transform.SetParent(pads.transform, false);
-            Power(root, area, pads, managers, startPad, selector.modeButtons);
+            difficultyMenu.transform.SetParent(pads.transform, false);
+            Power(root, area, pads, managers, selector.modeButtons, selector.difficultyButtons);
 
             selector.menu = menu;
+            selector.difficultyMenu = difficultyMenu;
             selector.dummyRenderers = dummyLooks.SelectMany(r => r).ToArray();
             selector.dummyTargets = DummyTargets((ReactionStationManager)managers[0], (ComboStationManager)managers[1]);
             selector.playArea = area;
@@ -184,7 +203,7 @@ public static class TrainingStationBuilder
 
     // the holograms power up in this order when the player steps in, and down in reverse when they leave
     private static void Power(GameObject root, StationPlayArea area, GameObject pads, UdonSharpBehaviour[] managers,
-        GameObject startPad, PunchTarget[] modePads)
+        PunchTarget[] modePads, PunchTarget[] difficultyPads)
     {
         Transform projector = root.transform.Find("HoloProjector");
         var parts = new List<(Transform t, int style, float start, float end)>
@@ -196,10 +215,12 @@ public static class TrainingStationBuilder
         for (int i = 0; i < managers.Length; i++)
             parts.Add((managers[i].transform.Find(BoardNames[i]), StationPower.STYLE_PANEL, 0.3f, 0.8f));
         const float padsFrom = 0.55f;
-        parts.Add((startPad.transform, StationPower.STYLE_POP, padsFrom, 1f));
-        // the mode pads pop in one after another
+        // the pads of a row pop in one after another; the difficulty row stands in the mode row's spots and is
+        // only shown on its own, so it shares the same windows
         for (int i = 0; i < modePads.Length; i++)
             parts.Add((modePads[i].transform, StationPower.STYLE_POP, padsFrom + 0.08f * i, 0.84f + 0.08f * i));
+        for (int i = 0; i < difficultyPads.Length; i++)
+            parts.Add((difficultyPads[i].transform, StationPower.STYLE_POP, padsFrom + 0.08f * i, 0.84f + 0.08f * i));
         if (parts.Any(p => p.t == null)) throw new Exception("A powered station part is missing");
 
         StationPower power = UdonSharpUndo.AddComponent<StationPower>(root);

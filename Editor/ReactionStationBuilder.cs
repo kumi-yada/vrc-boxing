@@ -12,7 +12,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Builds the Reaction mode of the training station (TrainingStationBuilder): the idle sparring dummy with its
-// hit spots and the scoreboard; the station's shared START pad (StationModeSelector) starts it.
+// hit spots and the scoreboard; the station's shared mode and difficulty pads (StationModeSelector) start it.
 public static class ReactionStationBuilder
 {
     private const string MaterialDir = "Assets/Materials/ReactionStation";
@@ -74,7 +74,7 @@ public static class ReactionStationBuilder
         dummyLook = StationLayout.DummyLook(dummy.transform);
 
         StationLayout.Board(kit, root.transform, "HUD", "REACTION", out TextMeshProUGUI hud);
-        hud.text = "PUNCH START";
+        hud.text = "SELECT A MODE";
 
         manager.hud = hud;
         manager.playArea = playArea;

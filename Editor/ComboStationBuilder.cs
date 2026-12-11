@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 // Builds the Combo Cutter mode of the training station (TrainingStationBuilder): the frozen holo coach with its
-// punch zone, the cue player and the marquee; the station's shared START pad (StationModeSelector) starts it.
+// punch zone, the cue player and the marquee; the station's shared mode and difficulty pads (StationModeSelector) start it.
 public static class ComboStationBuilder
 {
 

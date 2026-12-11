@@ -21,21 +21,18 @@ public static class StationLayout
     public const float BoardBodySize = 14f;
 
     // While no game is running the dummy is hidden and punch pads stand where it does, their faces on the dummy's
-    // face plane so they sit at the same straight-punch reach, all at head height: first the big START pad, then in
-    // its place the mode pads in a row (StationModeSelector ignores the mode pads for a moment after they appear, so
-    // the punch that hit START can't carry on into the middle one).
+    // face plane so they sit at the same straight-punch reach, all at head height: first the mode pads in a row, then
+    // in their place the difficulty pads (StationModeSelector ignores a row for a moment after it appears, so the
+    // punch that picked a mode can't carry on into the difficulty pad standing in the same spot).
     public const float ModePadDiameter = 0.2f;
     public const float ModePadSpacing = 0.3f;
     public const float ModePadHeight = StationPlayArea.PLAY_EYE_HEIGHT - 0.1f;
-    public const float StartPadDiameter = 0.28f;
-    public const float StartPadHeight = ModePadHeight;
     // the head bone sits about a head's depth behind the face
     private const float FaceInFrontOfHeadBone = 0.1f;
     private const float PadDepth = 0.12f;
 
     // drawn like the slip gate dummy's gloves: see-through with a near-solid rim and scan bands, so the pads read
     // as projected by the same holo projector as the dummy they stand in for
-    public static readonly Color StartPadHolo = new Color(0.15f, 0.6f, 0.35f, 1f);
     public static readonly Color ModePadHolo = new Color(0.1f, 0.45f, 0.55f, 1f);
     // the strike disc is filled in darker so the label on it stays readable
     private static readonly Color StrikeHolo = new Color(0.02f, 0.1f, 0.13f, 1f);
@@ -201,16 +198,22 @@ public static class StationLayout
         return HoloUi.BoardFrame(kit, parent, name, BoardPosition, BoardRotation, BoardSize, BoardScale, true, "", out title);
     }
 
-    public static GameObject StartPad(HoloUi.HoloKit kit, Transform parent, string name, Color accent, out Image fill, out Image frame)
-    {
-        Vector3 position = new Vector3(0f, StartPadHeight, PadFaceZ());
-        return PunchPad(kit, parent, name, position, StartPadDiameter, "START", PadMaterial("StartHolo", StartPadHolo, 0.3f), accent, out fill, out frame);
-    }
-
     public static GameObject ModePad(HoloUi.HoloKit kit, Transform parent, int index, int count, string label, out Image fill, out Image frame)
     {
-        Vector3 position = new Vector3((index - (count - 1) * 0.5f) * ModePadSpacing, ModePadHeight, PadFaceZ());
-        return PunchPad(kit, parent, "Mode" + label, position, ModePadDiameter, label, PadMaterial("ModeHolo", ModePadHolo, 0.3f), HoloUi.Cyan, out fill, out frame);
+        return PunchPad(kit, parent, "Mode" + label, RowPosition(index, count), ModePadDiameter, label, PadMaterial("ModeHolo", ModePadHolo, 0.3f), HoloUi.Cyan, out fill, out frame);
+    }
+
+    // same row as the mode pads, each difficulty drawn in its own colour (holo: the cushion, accent: halo and ring)
+    public static GameObject DifficultyPad(HoloUi.HoloKit kit, Transform parent, int index, int count, string label, Color holo, Color accent,
+        out Image fill, out Image frame)
+    {
+        string name = "Difficulty" + label;
+        return PunchPad(kit, parent, name, RowPosition(index, count), ModePadDiameter, label, PadMaterial(name + "Holo", holo, 0.3f), accent, out fill, out frame);
+    }
+
+    private static Vector3 RowPosition(int index, int count)
+    {
+        return new Vector3((index - (count - 1) * 0.5f) * ModePadSpacing, ModePadHeight, PadFaceZ());
     }
 
     // z of the pads' faces: on the dummy's face, so a pad is exactly as far away as the dummy it stands in for

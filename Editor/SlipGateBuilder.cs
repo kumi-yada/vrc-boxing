@@ -12,8 +12,8 @@ using UnityEngine.Rendering;
 
 // Builds the Slip Gate (dodge) mode of the training station (TrainingStationBuilder): the animated sparring dummy
 // (Assets/Models/dummy_target.fbx) with its animator controller and telegraph gloves, the head zone, the placeholder
-// telegraph/dodge/hit sounds (Assets/Sounds) and the scoreboard; the station's shared START pad (StationModeSelector)
-// starts it.
+// telegraph/dodge/hit sounds (Assets/Sounds) and the scoreboard; the station's shared mode and difficulty pads (StationModeSelector)
+// start it.
 public static class SlipGateBuilder
 {
     private const string MaterialDir = "Assets/Materials/SlipGate";
