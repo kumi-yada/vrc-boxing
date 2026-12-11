@@ -1014,7 +1014,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
         if (startPad != null) startPad.SetLabel(Translate("exercise.start"));
         if (finishPad != null) finishPad.SetLabel(Translate("exercise.finish"));
-        for (int i = 0; i < tabPads.Length && i < TabKeys.Length; i++) tabPads[i].SetLabel(Translate(TabKeys[i]));
+        for (int i = 0; i < tabPads.Length && i < TabKeys.Length; i++) if (tabPads[i] != null) tabPads[i].SetLabel(Translate(TabKeys[i]));
         if (guideBackPad != null) guideBackPad.SetLabel(Translate("menu.back"));
         if (guideNextPad != null) guideNextPad.SetLabel(Translate("menu.next"));
         SetText(sidebarCaption, Translate("menu.musclegroup"));
