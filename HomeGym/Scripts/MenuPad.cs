@@ -14,6 +14,8 @@ public class MenuPad : UdonSharpBehaviour
     public int argument;
     [Tooltip("Receives pointer clicks.")]
     public ExcerciseUI menu;
+    [Tooltip("Receives pointer clicks for pads on the wrist menu (left empty on the big menu).")]
+    public ExerciseWristMenu wristMenu;
 
     public Transform mover;
     public Image fill;
@@ -74,6 +76,7 @@ public class MenuPad : UdonSharpBehaviour
     public void PointerClick()
     {
         if (menu != null) menu.PointerPress(this);
+        else if (wristMenu != null) wristMenu.PointerPress(this);
     }
 
     // Lights the pad up briefly, for presses that didn't come from a finger pushing it in.
