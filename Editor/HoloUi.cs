@@ -111,15 +111,38 @@ public static class HoloUi
             AddDivider(kit, board, size.y - 34f, size.x - 24f);
         }
 
-        AddPips(kit, board, size);
+        AddPips(kit, board);
         return board;
     }
 
-    // The row of squares in a board's bottom right (children Pip0..); the station selector chases them while calibrating.
-    public static void AddPips(HoloKit kit, RectTransform board, Vector2 size)
+    public const float PipSize = 4f, PipSpacing = 7f, PipMarginRight = 10f, PipMarginBottom = 9f;
+
+    // The row of squares in a board's bottom right: an instance of the shared HoloPips prefab (children Pip0..) anchored
+    // to the corner, so any board size works. The station selector chases them while calibrating.
+    public static RectTransform AddPips(HoloKit kit, RectTransform board)
+    {
+        RectTransform pips = InstantiateKitPrefab(kit, "HoloPips", board, root => PipsRoot(root), BuildPips);
+        pips.name = "Pips";
+        return PipsRoot(pips);
+    }
+
+    private static RectTransform PipsRoot(RectTransform rt)
+    {
+        rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.anchoredPosition = new Vector2(-PipMarginRight, PipMarginBottom);
+        rt.sizeDelta = new Vector2((PipCount - 1) * PipSpacing + PipSize, PipSize);
+        return rt;
+    }
+
+    private static void BuildPips(HoloKit kit, RectTransform root)
     {
         for (int i = 0; i < PipCount; i++)
-            Place(AddImage(NewUi("Pip" + i, board), kit.Glow, WithAlpha(Cyan, PipRestAlpha(i))).rectTransform, size.x * 0.5f - 40f + i * 7f, 11f, 4f, 4f);
+        {
+            RectTransform pip = Anchored(NewUi("Pip" + i, root), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(PipSize, PipSize));
+            pip.anchoredPosition = new Vector2(PipSize * 0.5f + i * PipSpacing, 0f);
+            AddImage(pip, kit.Glow, WithAlpha(Cyan, PipRestAlpha(i)));
+        }
     }
 
     // Rotation that turns a canvas at `position` to face a player standing at `viewer` (canvases face along -z).

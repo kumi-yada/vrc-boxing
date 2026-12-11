@@ -117,7 +117,7 @@ public static class TrainingStationBuilder
             var pips = new List<Image>();
             foreach (Transform board in new[] { selector.startBoard.transform }.Concat(selector.modeBoards.Select(c => c.transform)))
                 for (int k = 0; k < HoloUi.PipCount; k++)
-                    pips.Add(board.Find("Pip" + k).GetComponent<Image>());
+                    pips.Add(board.Find("Pips/Pip" + k).GetComponent<Image>());
             selector.pips = pips.ToArray();
 
             GameObject startPad = StationLayout.StartPad(kit, root.transform, "StartPad", HoloUi.GoColor, out Image startFill, out Image startFrame);
