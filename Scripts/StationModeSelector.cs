@@ -2,6 +2,8 @@ using UdonSharp;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using VRC.SDK3.Persistence;
+using VRC.SDKBase;
 
 // One training station, several games. Until a game is running the dummy is hidden and punch pads stand in its
 // place: first one pad per mode ("SELECT A MODE"); punching a mode swaps them for the EASY / MEDIUM / HARD pads, and
@@ -10,6 +12,10 @@ using UnityEngine.UI;
 // back to the mode pads after a while or when the player leaves the area. While a game is paused the mode pads come
 // back too: picking the paused mode resumes it at the difficulty it was started with, picking another drops it.
 // Fully local.
+//
+// Best runs: the local player's best grade and score per mode and difficulty (PlayerProgress's BestScore/BestGrade
+// keys, read straight from PlayerData) show as a grid on the generic board and, once a mode is picked, under each
+// difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationModeSelector : UdonSharpBehaviour
 {
@@ -43,6 +49,16 @@ public class StationModeSelector : UdonSharpBehaviour
         new Color(1f, 0.3f, 0.3f, 1f),
     };
     public int defaultDifficulty = StationPlayArea.DIFFICULTY_MEDIUM;
+
+    [Header("Best runs (optional)")]
+    [Tooltip("PlayerProgress.MODE_* of each mode, same order as the modes; a mode without an entry uses its index")]
+    public int[] modeIds;
+    [Tooltip("One per difficulty pad, under it: the picked mode's best at that difficulty")]
+    public TextMeshProUGUI[] difficultyBestLabels;
+    [Tooltip("On the generic board: every mode's best at every difficulty")]
+    public TextMeshProUGUI bestsText;
+    [Tooltip("Left edge of each difficulty column in the bests grid, % of its width")]
+    public float[] bestsColumns = { 34f, 56f, 78f };
 
     [Header("Stage (what stands in front of the player)")]
     [Tooltip("Parent of the mode pads, shown whenever no game is running.")]
@@ -104,6 +120,17 @@ public class StationModeSelector : UdonSharpBehaviour
         else if (stage == STAGE_DIFFICULTY && (Time.time - menuShownAt > difficultyMenuTimeout || (playArea != null && !playArea.IsInside())))
             SetStage(STAGE_MODES);
         PaintMenu();
+    }
+
+    public override void OnPlayerRestored(VRCPlayerApi player)
+    {
+        if (Utilities.IsValid(player) && player.isLocal) menuDirty = true;
+    }
+
+    // a finished run can write a new best after the pads are already back
+    public override void OnPlayerDataUpdated(VRCPlayerApi player, PlayerData.Info[] infos)
+    {
+        if (Utilities.IsValid(player) && player.isLocal) menuDirty = true;
     }
 
     public void OnModeButton0() { PickMode(0); }
@@ -236,6 +263,7 @@ public class StationModeSelector : UdonSharpBehaviour
             // the last difficulty picked stands out
             Tint(fill, frame, !ready ? darkColor : new Color(c.r, c.g, c.b, i == difficulty ? 0.9f : 0.5f));
         }
+        PaintBests();
 
         if (startText == null) return;
         if (stage == STAGE_DIFFICULTY)
@@ -247,6 +275,68 @@ public class StationModeSelector : UdonSharpBehaviour
         if (paused) text += "\n" + ModeName(current) + " PAUSED - PICK IT TO RESUME";
         else if (!ready && playArea != null) text += "\n" + playArea.StatusText();
         startText.text = text;
+    }
+
+    // the grid on the generic board (the picked mode's row stands out while its difficulty pads are up) and the
+    // picked mode's best under each difficulty pad
+    private void PaintBests()
+    {
+        VRCPlayerApi local = Networking.LocalPlayer;
+        if (!Utilities.IsValid(local)) return;
+
+        int labels = difficultyBestLabels != null ? difficultyBestLabels.Length : 0;
+        for (int i = 0; i < labels; i++)
+        {
+            TextMeshProUGUI label = difficultyBestLabels[i];
+            if (label == null) continue;
+            string best = stage == STAGE_DIFFICULTY ? BestText(local, chosen, i) : "";
+            label.text = best == "" ? (stage == STAGE_DIFFICULTY ? "NO RUN YET" : "") : "BEST  " + best;
+        }
+
+        if (bestsText == null) return;
+        int columns = bestsColumns != null ? Mathf.Min(bestsColumns.Length, StationPlayArea.DIFFICULTY_COUNT) : 0;
+        string text = "<alpha=#99>BEST RUNS";
+        for (int d = 0; d < columns; d++)
+            text += "<pos=" + Mathf.RoundToInt(bestsColumns[d]) + "%>" + Colored(DifficultyColor(d), StationPlayArea.DifficultyName(d));
+        for (int m = 0; m < modeRoots.Length; m++)
+        {
+            bool dim = stage == STAGE_DIFFICULTY && m != chosen;
+            text += "\n" + (dim ? "<alpha=#66>" : "<alpha=#FF>") + ModeName(m);
+            for (int d = 0; d < columns; d++)
+            {
+                string best = BestText(local, m, d);
+                text += "<pos=" + Mathf.RoundToInt(bestsColumns[d]) + "%>" + (best == "" ? "-" : best);
+            }
+        }
+        bestsText.text = text;
+    }
+
+    // "A 87%", or "" with no run of that mode at that difficulty yet
+    private string BestText(VRCPlayerApi local, int mode, int level)
+    {
+        if (mode < 0) return "";
+        int id = modeIds != null && mode < modeIds.Length ? modeIds[mode] : mode;
+        if (!PlayerData.TryGetFloat(local, PlayerProgress.BestScoreKey(id, level), out float score)) return "";
+        string grade;
+        if (!PlayerData.TryGetString(local, PlayerProgress.BestGradeKey(id, level), out grade)) grade = "";
+        string pct = Mathf.RoundToInt(score) + "%";
+        return string.IsNullOrEmpty(grade) ? pct : grade + " " + pct;
+    }
+
+    private Color DifficultyColor(int level)
+    {
+        if (difficultyColors != null && level < difficultyColors.Length) return difficultyColors[level];
+        return availableColor;
+    }
+
+    private string Colored(Color c, string text)
+    {
+        return "<color=#" + Hex(c.r) + Hex(c.g) + Hex(c.b) + ">" + text + "</color>";
+    }
+
+    private string Hex(float channel)
+    {
+        return Mathf.RoundToInt(Mathf.Clamp01(channel) * 255f).ToString("X2");
     }
 
     private string ModeName(int mode)
