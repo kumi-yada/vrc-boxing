@@ -52,6 +52,12 @@ public class ExerciseHud : UdonSharpBehaviour
     private float _punch;
     private bool _hudEnabled = true;
 
+    // The exercise name comes from the Localization tables (key "exercise." + English name without spaces or dashes),
+    // as on the exercise menu and wrist menu, looked up again when the exercise or the language changes. Without the
+    // manager or the key the English name stays up.
+    private LocalizationManager localization;
+    private int _nameLanguage = -1;
+
     void Start()
     {
         if (!Networking.IsOwner(gameObject))
@@ -81,10 +87,12 @@ public class ExerciseHud : UdonSharpBehaviour
             return;
         }
 
-        if (exercise != _lastExercise)
+        int language = GetLanguage();
+        if (exercise != _lastExercise || language != _nameLanguage)
         {
             _lastExercise = exercise;
-            exerciseLabel.text = tracker.GetExerciseName(exercise).ToUpper();
+            _nameLanguage = language;
+            exerciseLabel.text = GetExerciseName(exercise).ToUpper();
         }
 
         if (state != _lastState)
@@ -126,6 +134,26 @@ public class ExerciseHud : UdonSharpBehaviour
         _hudEnabled = hudEnabled;
         _lastState = -1;
         _lastExercise = -2;
+    }
+
+    private int GetLanguage()
+    {
+        if (localization == null)
+        {
+            GameObject found = GameObject.Find("Localization");
+            if (found != null) localization = found.GetComponent<LocalizationManager>();
+            if (localization == null) return -1;
+        }
+        return localization.CurrentLanguage;
+    }
+
+    private string GetExerciseName(int exercise)
+    {
+        string english = tracker.GetExerciseName(exercise);
+        if (localization == null) return english;
+        string key = "exercise." + english.ToLower().Replace(" ", "").Replace("-", "");
+        string text = localization.GetText(key);
+        return text != key ? text : english;
     }
 
     private void UpdateGauge(int exercise, bool hold)
