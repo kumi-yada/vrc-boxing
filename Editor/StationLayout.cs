@@ -14,7 +14,7 @@ public static class StationLayout
 {
     // centred above and just behind the dummy, tilted down toward the player; a station needs about 1.4 m of
     // free floor in front of the player for the dummy and the board
-    public static readonly Vector3 BoardPosition = new Vector3(0f, 2.35f, 1.3f);
+    public static readonly Vector3 BoardPosition = new Vector3(0f, 1.95f, 1.3f);
     public static readonly Quaternion BoardRotation = Quaternion.Euler(-15f, 0f, 0f);
     public static readonly Vector2 BoardSize = new Vector2(300f, 200f);
     public const float BoardScale = 0.0045f;
