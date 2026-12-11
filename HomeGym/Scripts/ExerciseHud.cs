@@ -63,6 +63,17 @@ public class ExerciseHud : UdonSharpBehaviour
     private string _txtReps = "REPS";
     private string _txtTime = "TIME";
 
+    // Prompts under the gauge, from the hud.* keys.
+    private string _txtStandTall = "STAND TALL";
+    private string _txtHold = "HOLD";
+    private string _txtGoLower = "GO LOWER";
+    private string _txtGoHigher = "GO HIGHER";
+    private string _txtComeUp = "COME UP";
+    private string _txtGoDown = "GO DOWN";
+    private string _txtLookDown = "LOOK DOWN";
+    private string _txtLookUp = "LOOK UP";
+    private string _txtLevelHead = "LEVEL YOUR HEAD";
+
     void Start()
     {
         if (!Networking.IsOwner(gameObject))
@@ -102,6 +113,15 @@ public class ExerciseHud : UdonSharpBehaviour
                 _txtGetReady = Translate("exercise.getready", "GET READY");
                 _txtReps = Translate("exercise.reps", "REPS");
                 _txtTime = Translate("exercise.time", "TIME");
+                _txtStandTall = Translate("hud.standtall", "STAND TALL");
+                _txtHold = Translate("hud.hold", "HOLD");
+                _txtGoLower = Translate("hud.golower", "GO LOWER");
+                _txtGoHigher = Translate("hud.gohigher", "GO HIGHER");
+                _txtComeUp = Translate("hud.comeup", "COME UP");
+                _txtGoDown = Translate("hud.godown", "GO DOWN");
+                _txtLookDown = Translate("hud.lookdown", "LOOK DOWN");
+                _txtLookUp = Translate("hud.lookup", "LOOK UP");
+                _txtLevelHead = Translate("hud.levelhead", "LEVEL YOUR HEAD");
                 _lastCount = -1; // SetCount only rewrites the unit when the count changes.
             }
             exerciseLabel.text = GetExerciseName(exercise).ToUpper();
@@ -117,7 +137,7 @@ public class ExerciseHud : UdonSharpBehaviour
         {
             if (gauge.activeSelf) gauge.SetActive(false);
             SetCount(Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()), _txtGetReady);
-            SetPrompt("STAND TALL", activeColor);
+            SetPrompt(_txtStandTall, activeColor);
             return;
         }
 
@@ -208,9 +228,9 @@ public class ExerciseHud : UdonSharpBehaviour
             zoneImage.color = WithAlpha(goodColor, holding ? 0.45f : 0.2f);
             markerImage.color = holding ? goodColor : warnColor;
 
-            if (holding) SetPrompt("HOLD", goodColor);
-            else if (ratio >= b) SetPrompt("GO LOWER", warnColor);
-            else if (ratio <= a) SetPrompt("GO HIGHER", warnColor);
+            if (holding) SetPrompt(_txtHold, goodColor);
+            else if (ratio >= b) SetPrompt(_txtGoLower, warnColor);
+            else if (ratio <= a) SetPrompt(_txtGoHigher, warnColor);
             else SetPrompt(angleHint, warnColor);
             return;
         }
@@ -226,7 +246,7 @@ public class ExerciseHud : UdonSharpBehaviour
         if (reachedBottom)
         {
             markerImage.color = goodColor;
-            SetPrompt("COME UP", goodColor);
+            SetPrompt(_txtComeUp, goodColor);
         }
         else if (angleHint != "")
         {
@@ -236,7 +256,7 @@ public class ExerciseHud : UdonSharpBehaviour
         else
         {
             markerImage.color = activeColor;
-            SetPrompt("GO DOWN", goodColor);
+            SetPrompt(_txtGoDown, goodColor);
         }
     }
 
@@ -245,14 +265,14 @@ public class ExerciseHud : UdonSharpBehaviour
         float pitch = tracker.GetHeadPitch();
         float minPitch = tracker.GetExercisePitch(exercise);
         float maxPitch = tracker.GetExerciseMaxPitch(exercise);
-        if (minPitch > ExcerciseTracker.MIN_PITCH && pitch < minPitch) return "LOOK DOWN";
-        if (maxPitch > ExcerciseTracker.MIN_PITCH && pitch > maxPitch) return "LOOK UP";
+        if (minPitch > ExcerciseTracker.MIN_PITCH && pitch < minPitch) return _txtLookDown;
+        if (maxPitch > ExcerciseTracker.MIN_PITCH && pitch > maxPitch) return _txtLookUp;
 
         float side = tracker.GetHeadSidePitch();
         float minSide = tracker.GetExerciseSidePitch(exercise);
         float maxSide = tracker.GetExerciseSideMaxPitch(exercise);
-        if (minSide > ExcerciseTracker.MIN_PITCH && side < minSide) return "LEVEL YOUR HEAD";
-        if (maxSide > ExcerciseTracker.MIN_PITCH && side > maxSide) return "LEVEL YOUR HEAD";
+        if (minSide > ExcerciseTracker.MIN_PITCH && side < minSide) return _txtLevelHead;
+        if (maxSide > ExcerciseTracker.MIN_PITCH && side > maxSide) return _txtLevelHead;
         return "";
     }
 
