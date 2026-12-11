@@ -38,6 +38,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     // Localization keys of the HUD, Rep sound and Haptics captions (SETTING_* order); the Exercise Wrist Menu caption
     // is wristMenuCaptionLabel.
     private readonly string[] SettingCaptionKeys = { "settings.hud", "settings.repsound", "settings.haptics" };
+    // Localization keys of the tab names, in TAB_* order.
+    private readonly string[] TabKeys = { "menu.tab.train", "menu.tab.progress", "menu.tab.quests", "menu.tab.settings", "menu.tab.guide" };
 
     // The Guide tab: GUIDE_PAGE_COUNT pages of GUIDE_COLUMNS columns, each a title, an image and a short text.
     // Texts are localization keys, set in the Localization prefab's tables.
@@ -967,8 +969,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         return text == key ? fallback : text;
     }
 
-    // Re-reads the Train and Settings texts when the language has changed since the last time. Looked up here rather
-    // than through LocalizedText, as for the Guide, so every player's copy doesn't register its own listeners.
+    // Re-reads the tab names, static captions, Train and Settings texts when the language has changed since the last
+    // time. Looked up here rather than through LocalizedText, as for the Guide, so every player's copy doesn't register
+    // its own listeners.
     private void RefreshTexts()
     {
         if (_exerciseNames == null) return;
@@ -994,6 +997,16 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
         if (startPad != null) startPad.SetLabel(Translate("exercise.start"));
         if (finishPad != null) finishPad.SetLabel(Translate("exercise.finish"));
+        for (int i = 0; i < tabPads.Length && i < TabKeys.Length; i++) tabPads[i].SetLabel(Translate(TabKeys[i]));
+        if (guideBackPad != null) guideBackPad.SetLabel(Translate("menu.back"));
+        if (guideNextPad != null) guideNextPad.SetLabel(Translate("menu.next"));
+        SetText(sidebarCaption, Translate("menu.musclegroup"));
+        if (detailEmpty != null) SetText(detailEmpty.GetComponent<TextMeshProUGUI>(), Translate("menu.selectexercise"));
+        if (tuneDeck != null)
+        {
+            Transform tuneTitle = tuneDeck.Find("Title");
+            if (tuneTitle != null) SetText(tuneTitle.GetComponent<TextMeshProUGUI>(), Translate("menu.tune"));
+        }
 
         // The captions aren't serialized fields; they are the settings page's Label0.. children, in SETTING_* order.
         if (settingsPage != null)
