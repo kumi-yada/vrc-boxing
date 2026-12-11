@@ -24,7 +24,23 @@ public class LevelBoard : UdonSharpBehaviour
     // ids of the players whose data has loaded
     private DataList _restored = new DataList();
 
+    // Scene object, looked up by name in Start; the board registers with it to redraw on a language change. Level
+    // titles are re-read from the Localization tables only when the language changes; without the manager they stay
+    // in English (PlayerProgress.TitleForLevel).
+    private LocalizationManager localization;
+    private int _textLanguage = -1;
+    private const int TITLE_COUNT = 6;
+    private string[] _titleNames = new string[TITLE_COUNT];
+
     void Start()
+    {
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
+        if (localization != null) localization.Register(this);
+        Refresh();
+    }
+
+    public void _OnLanguageChanged()
     {
         Refresh();
     }
@@ -56,6 +72,7 @@ public class LevelBoard : UdonSharpBehaviour
 
     public void Refresh()
     {
+        RefreshTexts();
         int rows = nameLabels == null ? 0 : nameLabels.Length;
 
         int count = VRCPlayerApi.GetPlayerCount();
@@ -99,7 +116,7 @@ public class LevelBoard : UdonSharpBehaviour
                 int level = PlayerProgress.LevelForXp(xps[r]);
                 SetText(Get(rankLabels, r), (r + 1).ToString());
                 SetText(Get(nameLabels, r), listed[r].displayName.ToUpper());
-                SetText(Get(levelLabels, r), "LV " + level + "  " + PlayerProgress.TitleForLevel(level).ToUpper());
+                SetText(Get(levelLabels, r), "LV " + level + "  " + TitleName(level));
                 SetText(Get(xpLabels, r), xps[r] + " XP");
             }
             else
@@ -117,6 +134,32 @@ public class LevelBoard : UdonSharpBehaviour
             else if (n > rows) SetText(footerLabel, "+" + (n - rows) + " MORE");
             else SetText(footerLabel, n + (n == 1 ? " PLAYER" : " PLAYERS"));
         }
+    }
+
+    private void RefreshTexts()
+    {
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language == _textLanguage) return;
+        _textLanguage = language;
+        for (int i = 0; i < TITLE_COUNT; i++)
+        {
+            int level = i * PlayerProgress.LEVELS_PER_TITLE;
+            string title = PlayerProgress.TitleForLevel(level);
+            if (localization != null)
+            {
+                string key = PlayerProgress.TitleKeyForLevel(level);
+                string text = localization.GetText(key);
+                if (text != key) title = text;
+            }
+            _titleNames[i] = title.ToUpper();
+        }
+    }
+
+    // The translated, upper-cased title of `level`.
+    private string TitleName(int level)
+    {
+        int i = Mathf.Min(level / PlayerProgress.LEVELS_PER_TITLE, TITLE_COUNT - 1);
+        return _titleNames[i];
     }
 
     private TextMeshProUGUI Get(TextMeshProUGUI[] labels, int i)
