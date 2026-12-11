@@ -17,7 +17,6 @@ Shader "HomeGym/HoloHexTransition"
         _Jitter ("Delay Jitter", Range(0, 0.3)) = 0.06
         _EdgeWidth ("Flip Rim Width", Range(0.01, 0.4)) = 0.09
         _Lift ("Flip Lift", Range(0, 0.3)) = 0.06
-        _ScanDensity ("Scan Lines per Tile", Float) = 7
     }
 
     SubShader
@@ -59,7 +58,6 @@ Shader "HomeGym/HoloHexTransition"
                 float4 pos : SV_POSITION;
                 float rim : TEXCOORD0;
                 float flip : TEXCOORD1;   // 0 untouched .. 1 gone
-                float2 face : TEXCOORD2;  // tile-local coordinates for the scan lines
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -71,7 +69,6 @@ Shader "HomeGym/HoloHexTransition"
             float _Jitter;
             float _EdgeWidth;
             float _Lift;
-            float _ScanDensity;
 
             float3 Rotate(float3 p, float3 axis, float angle)
             {
@@ -105,7 +102,6 @@ Shader "HomeGym/HoloHexTransition"
                 axis = len > 1e-3 ? axis / len : normalize(cross(centre, abs(centre.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
                 float eased = t * t * (3.0 - 2.0 * t);
                 float3 local = v.vertex.xyz - centre;
-                o.face = float2(dot(local, axis), dot(local, normalize(cross(axis, centre)))) * 12.0;
                 local = Rotate(local, axis, eased * UNITY_PI);
                 local *= 1.0 - smoothstep(0.55, 1.0, t);
                 float3 p = centre * (1.0 - _Lift * sin(eased * UNITY_PI)) + local;
@@ -138,10 +134,9 @@ Shader "HomeGym/HoloHexTransition"
                     return fixed4(rgb * _Fade, _Fade);
                 }
 
-                // the holographic back: a see-through cyan pane with a bright rim and scan lines, fading out
+                // the holographic back: a see-through cyan pane with a bright rim, fading out
                 float fadeOut = 1.0 - smoothstep(0.6, 1.0, i.flip);
-                float scan = 0.5 + 0.5 * sin(i.face.y * _ScanDensity * UNITY_PI - _Time.y * 12.0);
-                float fill = (0.25 + 0.2 * scan) * fadeOut;
+                float fill = 0.35 * fadeOut;
                 float3 rgb = holo * (fill + seam * 2.0 * fadeOut);
                 return fixed4(rgb * _Fade, fill * 0.8 * _Fade);
             }
