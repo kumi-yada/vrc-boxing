@@ -32,6 +32,8 @@ public static class TrainingStationBuilder
     private static readonly string[] ReplacedStations = { "ReactionStation", "ComboStation", "SlipGateStation" };
 
     private static readonly string[] ModeLabels = { "REACTION", "COMBO", "DODGE" };
+    // their Localization keys, for the names on the start board (ModeLabels is the English fallback)
+    private static readonly string[] ModeLabelKeys = { "stations.mode.reaction", "stations.mode.combo", "stations.mode.dodge" };
     // the PlayerProgress mode each one reports its runs under, for the best-runs labels
     private static readonly int[] ModeIds = { PlayerProgress.MODE_REACTION, PlayerProgress.MODE_COMBO, PlayerProgress.MODE_SLIP_GATE };
     // StationPlayArea.DIFFICULTY_* order; cushion and accent colours go from green to red
@@ -146,6 +148,7 @@ public static class TrainingStationBuilder
                 selector.buttonFrames[i] = frame;
             }
             selector.modeNames = ModeLabels.ToArray();
+            selector.modeNameKeys = ModeLabelKeys.ToArray();
             selector.modeIds = ModeIds.ToArray();
 
             GameObject difficultyMenu = new GameObject("DifficultySelect");
