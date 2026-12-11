@@ -58,6 +58,11 @@ public class ExerciseHud : UdonSharpBehaviour
     private LocalizationManager localization;
     private int _nameLanguage = -1;
 
+    // Unit captions under the count, read from the same tables as the exercise menu's live count.
+    private string _txtGetReady = "GET READY";
+    private string _txtReps = "REPS";
+    private string _txtTime = "TIME";
+
     void Start()
     {
         if (!Networking.IsOwner(gameObject))
@@ -91,7 +96,14 @@ public class ExerciseHud : UdonSharpBehaviour
         if (exercise != _lastExercise || language != _nameLanguage)
         {
             _lastExercise = exercise;
-            _nameLanguage = language;
+            if (language != _nameLanguage)
+            {
+                _nameLanguage = language;
+                _txtGetReady = Translate("exercise.getready", "GET READY");
+                _txtReps = Translate("exercise.reps", "REPS");
+                _txtTime = Translate("exercise.time", "TIME");
+                _lastCount = -1; // SetCount only rewrites the unit when the count changes.
+            }
             exerciseLabel.text = GetExerciseName(exercise).ToUpper();
         }
 
@@ -104,7 +116,7 @@ public class ExerciseHud : UdonSharpBehaviour
         if (state == ExcerciseTracker.STATE_CALIBRATING)
         {
             if (gauge.activeSelf) gauge.SetActive(false);
-            SetCount(Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()), "GET READY");
+            SetCount(Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()), _txtGetReady);
             SetPrompt("STAND TALL", activeColor);
             return;
         }
@@ -116,7 +128,7 @@ public class ExerciseHud : UdonSharpBehaviour
         bool hold = tracker.IsHoldExercise(exercise);
         int count = hold ? Mathf.FloorToInt(tracker.GetHoldTime()) : tracker.GetRepCount();
         if (count > _lastCount && _lastCount >= 0 && !hold) _punch = 1f;
-        SetCount(count, hold ? "SECONDS" : "REPS");
+        SetCount(count, hold ? _txtTime : _txtReps);
 
         _punch = Mathf.Max(0f, _punch - Time.deltaTime * repPunchDecay);
         countLabel.transform.localScale = Vector3.one * (1f + _punch * repPunchScale);
@@ -154,6 +166,13 @@ public class ExerciseHud : UdonSharpBehaviour
         string key = "exercise." + english.ToLower().Replace(" ", "").Replace("-", "");
         string text = localization.GetText(key);
         return text != key ? text : english;
+    }
+
+    private string Translate(string key, string fallback)
+    {
+        if (localization == null) return fallback;
+        string text = localization.GetText(key);
+        return text != key ? text : fallback;
     }
 
     private void UpdateGauge(int exercise, bool hold)
