@@ -89,10 +89,14 @@ public class LocalizationManager : UdonSharpBehaviour
         return string.IsNullOrEmpty(s) ? key : s;
     }
 
+    // The name of language `index` in the current language: the "language.<code>" key (e.g. language.ja), or the
+    // table's display name when there is no such key.
     public string GetLanguageName(int index)
     {
         if (tables == null || index < 0 || index >= tables.Length || tables[index] == null) return "";
-        return tables[index].DisplayName;
+        string key = "language." + tables[index].LanguageCode;
+        string name = GetText(key);
+        return name == key ? tables[index].DisplayName : name;
     }
 
     public string[] GetAllLanguageCodes()
