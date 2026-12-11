@@ -12,15 +12,15 @@ using VRC.Udon;
 /// so every LocalizedText is set to localPlayerObjectOnly: only the local player's copy registers for language changes.
 ///
 /// Safe to run again: labels that already have a LocalizedText get it updated rather than a second one.
-/// Labels whose text is set at runtime (exercise and group names, on/off values, SFX levels, languages, progress)
-/// must not have one, as it would put its key back over that text on every language change: the tool removes any
-/// other LocalizedText from the menu, and the one on the MenuButton prefab, which every pad (also the wrist menu's)
-/// would inherit. The pads with a fixed label (tabs, START, FINISH, BACK, NEXT) get their own instead.
+/// Every pad's label has the LocalizedText of the MenuButton prefab: the pads with a fixed label (tabs, START, FINISH,
+/// BACK, NEXT) get their key as text here, the others are written through MenuPad.SetLabel, which shows the text as it
+/// is. The menu's other labels whose text is set at runtime (exercise details, progress) must not have one, as it
+/// would put its key back over that text on every language change, so the tool removes any LocalizedText the menu
+/// adds outside the fixed labels.
 /// </summary>
 public static class ExerciseMenuLocalizer
 {
     private const string MenuPrefabPath = "Assets/HomeGym/ExerciseMenu.prefab";
-    private const string MenuButtonPrefabPath = "Assets/HomeGym/MenuButton.prefab";
 
     // Tab names by the tab pad's argument (its ExcerciseUI TAB_* index).
     private static readonly string[] TabKeys = { "menu.tab.train", "menu.tab.progress", "menu.tab.quests", "menu.tab.settings", "menu.tab.guide" };
@@ -30,8 +30,6 @@ public static class ExerciseMenuLocalizer
     [MenuItem("Tools/Home Gym/Localize Exercise Menu Labels")]
     public static void Localize()
     {
-        RemoveFromMenuButton();
-
         GameObject root = PrefabUtility.LoadPrefabContents(MenuPrefabPath);
         try
         {
@@ -65,25 +63,8 @@ public static class ExerciseMenuLocalizer
         }
     }
 
-    // The MenuButton prefab's label is set at runtime on most pads, so it doesn't carry a LocalizedText itself.
-    private static void RemoveFromMenuButton()
-    {
-        GameObject root = PrefabUtility.LoadPrefabContents(MenuButtonPrefabPath);
-        try
-        {
-            LocalizedText[] found = root.GetComponentsInChildren<LocalizedText>(true);
-            if (found.Length == 0) return;
-            foreach (LocalizedText text in found) Remove(text);
-            PrefabUtility.SaveAsPrefabAsset(root, MenuButtonPrefabPath);
-            Debug.Log($"[ExerciseMenuLocalizer] Removed {found.Length} LocalizedText from {MenuButtonPrefabPath}.");
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(root);
-        }
-    }
-
-    // Removes every LocalizedText in the menu that isn't on one of the fixed labels.
+    // Removes every LocalizedText the menu adds outside the fixed labels. The ones the pads get from the MenuButton prefab
+    // stay: MenuPad.SetLabel writes through them.
     private static int RemoveOthers(GameObject root, HashSet<TextMeshProUGUI> keep)
     {
         int removed = 0;
@@ -91,11 +72,7 @@ public static class ExerciseMenuLocalizer
         {
             TextMeshProUGUI label = text.GetComponent<TextMeshProUGUI>();
             if (label != null && keep.Contains(label)) continue;
-            if (PrefabUtility.IsPartOfPrefabInstance(text) && !PrefabUtility.IsAddedComponentOverride(text))
-            {
-                Debug.LogWarning($"[ExerciseMenuLocalizer] '{text.gameObject.name}' gets its LocalizedText from a nested prefab; remove it there.", text);
-                continue;
-            }
+            if (PrefabUtility.IsPartOfPrefabInstance(text) && !PrefabUtility.IsAddedComponentOverride(text)) continue;
             Remove(text);
             removed++;
         }
@@ -109,7 +86,7 @@ public static class ExerciseMenuLocalizer
         if (backing != null) UnityEngine.Object.DestroyImmediate(backing);
     }
 
-    // Drops the overrides left pointing at removed components (e.g. the MenuButton prefab's LocalizedText).
+    // Drops the overrides left pointing at removed components.
     private static void RemoveUnusedOverrides(GameObject root)
     {
         var instances = new List<GameObject>();
