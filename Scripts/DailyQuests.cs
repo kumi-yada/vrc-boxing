@@ -515,18 +515,12 @@ public class DailyQuests : UdonSharpBehaviour
         return n;
     }
 
-    // Whole minutes (rounded up) until the next UTC midnight, when the quests roll over.
-    public int GetMinutesToReset()
+    // Time until the next UTC midnight, "5H 12M".
+    public string GetResetText()
     {
         System.DateTime now = Networking.GetNetworkDateTime();
         int secondsLeft = 86400 - (now.Hour * 3600 + now.Minute * 60 + now.Second);
-        return (secondsLeft + 59) / 60;
-    }
-
-    // Time until the next UTC midnight, "NEW QUESTS IN 5H 12M".
-    public string GetResetText()
-    {
-        int minutes = GetMinutesToReset();
+        int minutes = (secondsLeft + 59) / 60;
         int m = minutes % 60;
         return "NEW QUESTS IN " + (minutes / 60) + "H " + (m < 10 ? "0" : "") + m + "M";
     }
