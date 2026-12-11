@@ -11,6 +11,8 @@ using VRC.Udon;
 // each player (no [UdonSynced] fields, no network traffic), exactly how
 // PunchTarget already works; hits arrive via the PunchTarget hit hook routed
 // through ReactionStationPad.OnPadHit.
+//
+// The HUD texts come from the Localization tables (stations.* keys), and are English without the manager or a key.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class ReactionStationManager : UdonSharpBehaviour
 {
@@ -110,8 +112,19 @@ public class ReactionStationManager : UdonSharpBehaviour
     private int recentHead;
     private int recentCount;
 
+    // Scene object, looked up by name in Start; the HUD texts are re-read from its tables only when the language changes.
+    private LocalizationManager localization;
+    private int textLanguage = -1;
+    private string txtLive = "TIME {0:0.0}  SCORE {1}  HITS {2}";
+    private string txtResult = "SCORE {0}  HITS {1}";
+    private string txtTimes = "AVG {0:0.000}s  BEST {1:0.000}s  GRADE {2}";
+    private string txtReady = "READY";
+    private string txtGuardUp = "GUARD UP";
+
     void Start()
     {
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
         int size = recentPadCount < 1 ? 1 : recentPadCount;
         recentPads = new int[size];
         recentHead = 0;
@@ -392,30 +405,50 @@ public class ReactionStationManager : UdonSharpBehaviour
     private void UpdateHud()
     {
         if (hud == null) return;
+        RefreshTexts();
         string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
             // the last run's summary stays up until the next one starts
             if (hasResults)
-                hud.text = string.Format(
-                    "SCORE {0}  HITS {1}\nAVG {2:0.000}s  BEST {3:0.000}s  GRADE {4}\n{5}",
-                    lastScore, lastHits, lastAvgReaction, lastFastestReaction, lastGrade, status);
+                hud.text = string.Format(txtResult, lastScore, lastHits) + "\n"
+                    + string.Format(txtTimes, lastAvgReaction, lastFastestReaction, lastGrade) + "\n" + status;
             else
                 hud.text = status;
         }
         else if (state == STATE_PAUSED)
         {
-            hud.text = string.Format("TIME {0:0.0}  SCORE {1}  HITS {2}\n{3}", runRemaining, runScore, runHits, status);
+            hud.text = string.Format(txtLive, runRemaining, runScore, runHits) + "\n" + status;
         }
         else if (state == STATE_READY)
         {
-            hud.text = "READY\n" + (playArea != null ? playArea.DifficultyText(runDifficulty) : StationPlayArea.DifficultyName(runDifficulty));
+            hud.text = txtReady + "\n" + (playArea != null ? playArea.DifficultyText(runDifficulty) : StationPlayArea.DifficultyName(runDifficulty));
         }
         else
         {
-            hud.text = string.Format("TIME {0:0.0}  SCORE {1}  HITS {2}{3}",
-                Mathf.Max(0f, runEndTime - Time.time), runScore, runHits,
-                activePad < 0 && Time.time >= nextPadAt ? "\nGUARD UP" : "");
+            hud.text = string.Format(txtLive, Mathf.Max(0f, runEndTime - Time.time), runScore, runHits)
+                + (activePad < 0 && Time.time >= nextPadAt ? "\n" + txtGuardUp : "");
         }
+    }
+
+    // Re-reads the HUD texts from the Localization tables when the language has changed.
+    private void RefreshTexts()
+    {
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language == textLanguage) return;
+        textLanguage = language;
+        txtLive = TranslateOr("stations.reaction.live", "TIME {0:0.0}  SCORE {1}  HITS {2}");
+        txtResult = TranslateOr("stations.reaction.result", "SCORE {0}  HITS {1}");
+        txtTimes = TranslateOr("stations.reaction.times", "AVG {0:0.000}s  BEST {1:0.000}s  GRADE {2}");
+        txtReady = TranslateOr("stations.run.ready", "READY");
+        txtGuardUp = TranslateOr("stations.guardup", "GUARD UP");
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or the key.
+    private string TranslateOr(string key, string english)
+    {
+        if (localization == null) return english;
+        string text = localization.GetText(key);
+        return text == key ? english : text;
     }
 }
