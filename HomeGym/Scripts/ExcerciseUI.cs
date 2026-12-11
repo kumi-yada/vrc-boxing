@@ -173,10 +173,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private float progressRefreshSeconds = 1f;
 
     [Header("Quests Page")]
-    [Tooltip("Quest day streak on the left; today's three daily quests (DailyQuests slots) on the right.")]
+    [Tooltip("Today's three daily quests (DailyQuests slots) on the right.")]
     [SerializeField] private GameObject questsPage;
-    [Tooltip("QuestStreak prefab instance, shared with the quest wall panel.")]
-    [SerializeField] private QuestStreakView questStreak;
     [Tooltip("QuestRow prefab instances, one per quest slot, shared with the quest wall panel.")]
     [SerializeField] private QuestRowView[] questRows;
     [SerializeField] private TextMeshProUGUI questHeaderLabel;
@@ -1048,7 +1046,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (questsPage == null) return;
         bool ready = FindQuests() && quests.IsReady();
-        if (questStreak != null) questStreak.Show(quests);
         if (questRows != null)
         {
             for (int i = 0; i < questRows.Length; i++)

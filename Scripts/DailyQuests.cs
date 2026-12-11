@@ -3,10 +3,10 @@ using UnityEngine;
 using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 
-// Daily quests: three quests a day, the same for every player, plus a quest day streak.
+// Daily quests: three quests a day, the same for every player.
 //
 // The day is the UTC calendar day of the network (server) clock, Networking.GetNetworkDateTime(), so changing the
-// device clock neither skips to tomorrow's quests nor saves a streak. Each day picks one quest from each pool
+// device clock does not skip to tomorrow's quests. Each day picks one quest from each pool
 // (workout, station, other) by hashing the day key alone; every client runs the same code on the same day key and
 // gets the same three quests. A pick that matches the previous day's is moved on to the next quest in its pool.
 //
@@ -19,9 +19,7 @@ using VRC.SDKBase;
 // reward starts at questXp and grows by xpPerStep every time the goal actually grew. At the first load of a day the
 // level is snapshotted (Quests.Level), so a day's goals and rewards stay fixed even if the player levels up meanwhile.
 //
-// Completing a quest pays its reward (questXp plus xpPerStep per goal step, uncapped). Completing all three advances the quest streak and pays
-// streakBonusXp per streak day (up to streakBonusMaxDays). A missed day ends the streak: the next day with all
-// quests done starts again at 1.
+// Completing a quest pays its reward (questXp plus xpPerStep per goal step, uncapped).
 //
 // Key layout (all local player's PlayerData, owned by this behaviour):
 //   Quests.Day             int   day key (UTC days since 0001-01-01) the slots below belong to
@@ -31,8 +29,6 @@ using VRC.SDKBase;
 //   Quests.Id.<slot>       int   quest id in that slot (progress is dropped if the pool changed under it)
 //   Quests.Progress.<slot> int   progress toward the quest goal, clamped to the goal
 //   Quests.Done.<slot>     bool  completed and paid
-//   Quests.Streak          int   consecutive days with all quests done, ending at StreakDay
-//   Quests.StreakDay       int   last day key the streak was advanced
 //
 // Reports made before OnPlayerRestored are kept in memory and merged into the saved progress on restore;
 // completion is only judged after that, so nothing is paid twice.
@@ -68,8 +64,6 @@ public class DailyQuests : UdonSharpBehaviour
     public const string KEY_ID = "Quests.Id.";
     public const string KEY_PROGRESS = "Quests.Progress.";
     public const string KEY_DONE = "Quests.Done.";
-    public const string KEY_STREAK = "Quests.Streak";
-    public const string KEY_STREAK_DAY = "Quests.StreakDay";
 
     [Tooltip("The scene's PlayerProgress: pays the XP and shows the popups.")]
     public PlayerProgress progress;
@@ -77,10 +71,6 @@ public class DailyQuests : UdonSharpBehaviour
     [Header("Rewards")]
     [Tooltip("XP for each completed quest (not counted against the daily activity caps).")]
     public int questXp = 50;
-    [Tooltip("Bonus XP per streak day when all of a day's quests are done.")]
-    public int streakBonusXp = 20;
-    [Tooltip("The streak bonus stops growing after this many days.")]
-    public int streakBonusMaxDays = 7;
 
     [Header("Level steps")]
     [Tooltip("Every this many levels a quest's goal grows by its step (until its cap).")]
@@ -465,54 +455,6 @@ public class DailyQuests : UdonSharpBehaviour
         int reward = slotReward[slot];
         Announce("QUEST COMPLETE\n" + GetTitle(slot) + "  +" + reward + " XP", questCompleteClip);
         if (progress != null) progress.AddXp(reward);
-
-        if (AllDone()) OnAllDone();
-    }
-
-    private bool AllDone()
-    {
-        for (int s = 0; s < SLOT_COUNT; s++) if (slotQuest[s] >= 0 && !slotDone[s]) return false;
-        return true;
-    }
-
-    // ---- streak ----
-
-    private void OnAllDone()
-    {
-        int last = GetInt(KEY_STREAK_DAY);
-        if (last == dayKey) return;
-        int streak = last > 0 && dayKey - last == 1 ? GetInt(KEY_STREAK) + 1 : 1;
-        PlayerData.SetInt(KEY_STREAK, streak);
-        PlayerData.SetInt(KEY_STREAK_DAY, dayKey);
-
-        int bonus = StreakBonus(streak);
-        if (progress != null) progress.AddXp(bonus);
-    }
-
-    public int StreakBonus(int streak)
-    {
-        return Mathf.Max(0, streakBonusXp) * Mathf.Clamp(streak, 1, Mathf.Max(1, streakBonusMaxDays));
-    }
-
-    // The streak as it stands today: still alive if today or yesterday was done.
-    public int GetStreak()
-    {
-        if (!restored) return 0;
-        int last = GetInt(KEY_STREAK_DAY);
-        if (last <= 0) return 0;
-        return dayKey - last <= 1 ? GetInt(KEY_STREAK) : 0;
-    }
-
-    public bool IsStreakDoneToday()
-    {
-        return restored && GetInt(KEY_STREAK_DAY) == dayKey;
-    }
-
-    // What finishing today's quests would make the streak.
-    public int GetNextStreak()
-    {
-        if (IsStreakDoneToday()) return GetInt(KEY_STREAK);
-        return GetStreak() + 1;
     }
 
     // ---- reads for the board and the hand menu ----
@@ -571,20 +513,6 @@ public class DailyQuests : UdonSharpBehaviour
         int n = 0;
         for (int s = 0; s < SLOT_COUNT; s++) if (slotDone[s]) n++;
         return n;
-    }
-
-    public string GetStreakText()
-    {
-        int streak = GetStreak();
-        return streak + (streak == 1 ? " DAY" : " DAYS");
-    }
-
-    // One line under the streak: today's bonus, or what it was.
-    public string GetBonusText()
-    {
-        if (!restored) return "";
-        if (IsStreakDoneToday()) return "TODAY'S BONUS EARNED";
-        return "FINISH ALL 3: +" + StreakBonus(GetNextStreak()) + " XP";
     }
 
     // Time until the next UTC midnight, "5H 12M".
