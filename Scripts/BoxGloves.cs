@@ -75,8 +75,13 @@ public class BoxGloves : UdonSharpBehaviour
         if (localGloves != null || retryPending)
             return;
         VRCPlayerApi local = Networking.LocalPlayer;
-        if (local == null || playerGloves == null)
+        if (local == null)
             return;
+        if (playerGloves == null)
+        {
+            Debug.LogWarning("[BoxGloves] " + name + ": playerGloves is not assigned, so this rack cannot equip gloves.", this);
+            return;
+        }
 
         Component found = local.FindComponentInPlayerObjects(playerGloves);
         if (found == null)
