@@ -7,15 +7,20 @@ using VRC.SDKBase;
 
 // The local player's progression store: the one owner of every "Progress.*" PlayerData key.
 //
-// Key layout (Progress.Version = 1):
+// Key layout (Progress.Version = 2):
 //   Progress.Version                 int    layout version, written on first restore (bump + migrate in Migrate)
 //   Progress.Xp                      int    total XP
 //   Progress.Reps / .HoldSeconds / .Punches / .StationRuns   int   lifetime totals
-//   Progress.BestScore.<modeId>      float  best score % for a station mode
-//   Progress.BestGrade.<modeId>      string grade of that best run
+//   Progress.BestScore.<modeId>.<difficulty>   float  best score % for a station mode at a difficulty
+//   Progress.BestGrade.<modeId>.<difficulty>   string grade of that best run
+//                                    (difficulty = StationPlayArea.DIFFICULTY_*)
 //   Progress.LastDay                 int    last active local calendar day (days since 0001-01-01)
 //   Progress.XpDay                   int    local day the DailyXp counters below belong to
 //   Progress.DailyXp.<activity>      int    XP earned from an activity (ACT_*) on XpDay, capped at GetDailyXpCap
+//
+// Version 1 kept one best per mode (Progress.BestScore.<modeId> / Progress.BestGrade.<modeId>, no difficulty). Those
+// runs were played at what is now MEDIUM, so Migrate copies them to the MEDIUM keys; the old keys are left in place
+// (PlayerData has no delete) and no longer read or written.
 //
 // XP and levels: every activity converts its result into XP (see the XP table in the inspector), capped per activity
 // per local day so grinding one activity pays no more than a mix. The level is derived from Progress.Xp, never
@@ -36,7 +41,7 @@ using VRC.SDKBase;
 public class PlayerProgress : UdonSharpBehaviour
 {
     public const string ObjectName = "PlayerProgress";
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     public const int MODE_REACTION = 0;
     public const int MODE_COMBO = 1;
@@ -105,8 +110,7 @@ public class PlayerProgress : UdonSharpBehaviour
 
     private bool restored;
     private DataDictionary pendingAdds = new DataDictionary();       // key -> int delta
-    private DataDictionary pendingBestScore = new DataDictionary();  // modeId -> float
-    private DataDictionary pendingBestGrade = new DataDictionary();  // modeId -> string
+    private DataDictionary pendingBests = new DataDictionary();      // "<modeId>.<difficulty>" -> [modeId, difficulty, score, grade]
     private int pendingDay = -1;
     private DataDictionary pendingXp = new DataDictionary();         // activity -> raw (uncapped) int XP
 
@@ -135,7 +139,7 @@ public class PlayerProgress : UdonSharpBehaviour
     {
         AddInt(KEY_STATION_RUNS, 1);
         if (punches > 0) AddInt(KEY_PUNCHES, punches);
-        SetBestScore(modeId, scorePct, grade);
+        SetBestScore(modeId, difficulty, scorePct, grade);
         TouchDay();
         if (modeId >= 0 && modeId < MODE_COUNT) GrantXp(ACT_STATION + modeId, StationRunXp(difficulty, scorePct, grade));
         if (quests != null) quests.OnStationRun(modeId, scorePct, grade, punches);
@@ -304,16 +308,32 @@ public class PlayerProgress : UdonSharpBehaviour
     public int GetTotalStationRuns() { return GetInt(KEY_STATION_RUNS); }
     public int GetLastDay() { return GetInt(KEY_LAST_DAY); }
 
-    public float GetBestScore(int modeId)
+    // Best run of a station mode at a difficulty (StationPlayArea.DIFFICULTY_*); bests at other difficulties don't count.
+    public float GetBestScore(int modeId, int difficulty)
     {
-        if (PlayerData.TryGetFloat(Networking.LocalPlayer, KEY_BEST_SCORE + modeId, out float score)) return score;
+        if (PlayerData.TryGetFloat(Networking.LocalPlayer, BestScoreKey(modeId, difficulty), out float score)) return score;
         return 0f;
     }
 
-    public string GetBestGrade(int modeId)
+    public string GetBestGrade(int modeId, int difficulty)
     {
-        if (PlayerData.TryGetString(Networking.LocalPlayer, KEY_BEST_GRADE + modeId, out string grade)) return grade;
+        if (PlayerData.TryGetString(Networking.LocalPlayer, BestGradeKey(modeId, difficulty), out string grade)) return grade;
         return "";
+    }
+
+    public static string BestScoreKey(int modeId, int difficulty)
+    {
+        return KEY_BEST_SCORE + modeId + "." + ClampDifficulty(difficulty);
+    }
+
+    public static string BestGradeKey(int modeId, int difficulty)
+    {
+        return KEY_BEST_GRADE + modeId + "." + ClampDifficulty(difficulty);
+    }
+
+    private static int ClampDifficulty(int difficulty)
+    {
+        return Mathf.Clamp(difficulty, 0, StationPlayArea.DIFFICULTY_COUNT - 1);
     }
 
     // ---- XP ----
@@ -447,22 +467,29 @@ public class PlayerProgress : UdonSharpBehaviour
         PlayerData.SetInt(key, GetInt(key) + delta);
     }
 
-    private void SetBestScore(int modeId, float score, string grade)
+    private void SetBestScore(int modeId, int difficulty, float score, string grade)
     {
+        difficulty = ClampDifficulty(difficulty);
         if (!restored)
         {
-            if (!pendingBestScore.TryGetValue(modeId, out DataToken t) || score > t.Float)
+            string slot = modeId + "." + difficulty;
+            if (!pendingBests.TryGetValue(slot, out DataToken t) || score > t.DataList[2].Float)
             {
-                pendingBestScore[modeId] = score;
-                pendingBestGrade[modeId] = grade;
+                DataList best = new DataList();
+                best.Add(modeId);
+                best.Add(difficulty);
+                best.Add(score);
+                best.Add(grade);
+                pendingBests[slot] = best;
             }
             return;
         }
         // a first run always records, even a 0% one, so the mode shows a grade
-        bool first = !PlayerData.TryGetFloat(Networking.LocalPlayer, KEY_BEST_SCORE + modeId, out float previous);
+        string scoreKey = BestScoreKey(modeId, difficulty);
+        bool first = !PlayerData.TryGetFloat(Networking.LocalPlayer, scoreKey, out float previous);
         if (!first && score <= previous) return;
-        PlayerData.SetFloat(KEY_BEST_SCORE + modeId, score);
-        PlayerData.SetString(KEY_BEST_GRADE + modeId, grade);
+        PlayerData.SetFloat(scoreKey, score);
+        PlayerData.SetString(BestGradeKey(modeId, difficulty), grade);
     }
 
     private static int Today()
@@ -497,14 +524,13 @@ public class PlayerProgress : UdonSharpBehaviour
         }
         pendingAdds.Clear();
 
-        DataList modes = pendingBestScore.GetKeys();
-        for (int i = 0; i < modes.Count; i++)
+        DataList bests = pendingBests.GetValues();
+        for (int i = 0; i < bests.Count; i++)
         {
-            int modeId = modes[i].Int;
-            SetBestScore(modeId, pendingBestScore[modeId].Float, pendingBestGrade[modeId].String);
+            DataList best = bests[i].DataList;
+            SetBestScore(best[0].Int, best[1].Int, best[2].Float, best[3].String);
         }
-        pendingBestScore.Clear();
-        pendingBestGrade.Clear();
+        pendingBests.Clear();
 
         if (pendingDay >= 0)
         {
@@ -526,7 +552,26 @@ public class PlayerProgress : UdonSharpBehaviour
     {
         int version = GetInt(KEY_VERSION);
         if (version >= VERSION) return;
-        // version 0 = fresh player, nothing to convert
+        // version 0 = fresh player; each step is a no-op when its old keys are missing
+        if (version < 2) MigrateBestsToDifficulty();
         PlayerData.SetInt(KEY_VERSION, VERSION);
+    }
+
+    // 1 -> 2: the per-mode bests become the MEDIUM bests (the old runs used today's medium tuning). Runs before
+    // OnPlayerRestored are still queued, so a MEDIUM key here can only come from an earlier partial migration; the
+    // higher score wins.
+    private void MigrateBestsToDifficulty()
+    {
+        VRCPlayerApi local = Networking.LocalPlayer;
+        for (int modeId = 0; modeId < MODE_COUNT; modeId++)
+        {
+            if (!PlayerData.TryGetFloat(local, KEY_BEST_SCORE + modeId, out float score)) continue;
+            string grade;
+            if (!PlayerData.TryGetString(local, KEY_BEST_GRADE + modeId, out grade)) grade = "";
+            string scoreKey = BestScoreKey(modeId, StationPlayArea.DIFFICULTY_MEDIUM);
+            if (PlayerData.TryGetFloat(local, scoreKey, out float existing) && existing >= score) continue;
+            PlayerData.SetFloat(scoreKey, score);
+            PlayerData.SetString(BestGradeKey(modeId, StationPlayArea.DIFFICULTY_MEDIUM), grade);
+        }
     }
 }
