@@ -235,6 +235,51 @@ MonoBehaviour:
   - "PAUSED - PICK THE MODE TO RESUME"
   - "PAUSED - STEP BACK IN"
   - "STEP INTO THE PLAY AREA"
+  - "PAUSED"
+  - "READY"
+  - "CALIBRATING"
+  - "RUN COMPLETE"
+  - "GRADE {0}"
+  - "BEST STREAK {0}"
+  - "GUARD UP"
+  - "LEFT"
+  - "RIGHT"
+  - "JAB"
+  - "HOOK"
+  - "UPPERCUT"
+  - "HIT"
+  - "PERFECT"
+  - "GOOD"
+  - "MISS"
+  - "TIME {0:0.0}  SCORE {1}  HITS {2}"
+  - "SCORE {0}  HITS {1}"
+  - "AVG {0:0.000}s  BEST {1:0.000}s  GRADE {2}"
+  - "COMBO {0}/{1}"
+  - "COMBO {0}"
+  - "LANDED!"
+  - "{0} HAND - WANTED {1} {2}"
+  - "{0} - WANTED {1}"
+  - "TOO SLOW {0:0.0} m/s"
+  - "NEXT {0} {1}"
+  - "TRY {0}  ACCURACY {1:0.0}%  STREAK {2}"
+  - "COMBO {0}/{1}  ACCURACY {2:0.0}%"
+  - "ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}"
+  - "LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}"
+  - "SLIP"
+  - "DUCK"
+  - "LEAN BACK"
+  - "HIT"
+  - "OK"
+  - "EARLY"
+  - "TOO FAR"
+  - "{0}  GET SET {1:0.0}"
+  - "BACK TO CENTER"
+  - "DODGE {0}  HIT {1}  BEST {2}"
+  - "DODGE {0}  HIT {1}  STREAK {2}  BEST {3}"
+  - "GRADE {0}  SCORE {1:0}%"
+  - "DODGE {0}/{1}  ({2:0}%)"
+  - "PERFECT {0}  GOOD {1}  OK {2}"
+  - "LAST  GRADE {0}  SCORE {1:0}%  BEST STREAK {2}"
 --- !u!114 &3239010247294849364
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -492,6 +537,51 @@ MonoBehaviour:
   - "\u4E00\u6642\u505C\u6B62\u4E2D - \u30E2\u30FC\u30C9\u3092\u9078\u3076\u3068\u518D\u958B"
   - "\u4E00\u6642\u505C\u6B62\u4E2D - \u30A8\u30EA\u30A2\u306B\u623B\u3063\u3066"
   - "\u30D7\u30EC\u30A4\u30A8\u30EA\u30A2\u306B\u5165\u3063\u3066"
+  - "\u4E00\u6642\u505C\u6B62\u4E2D"
+  - "\u7528\u610F"
+  - "\u30AD\u30E3\u30EA\u30D6\u30EC\u30FC\u30B7\u30E7\u30F3\u4E2D"
+  - "\u30E9\u30F3\u5B8C\u4E86"
+  - "\u8A55\u4FA1 {0}"
+  - "\u6700\u9AD8\u9023\u7D9A {0}"
+  - "\u30AC\u30FC\u30C9\u3092\u4E0A\u3052\u3066"
+  - "\u5DE6"
+  - "\u53F3"
+  - "\u30B8\u30E3\u30D6"
+  - "\u30D5\u30C3\u30AF"
+  - "\u30A2\u30C3\u30D1\u30FC"
+  - "\u30D1\u30F3\u30C1"
+  - "\u30D1\u30FC\u30D5\u30A7\u30AF\u30C8"
+  - "\u30B0\u30C3\u30C9"
+  - "\u30DF\u30B9"
+  - "\u6B8B\u308A {0:0.0}  \u30B9\u30B3\u30A2 {1}  \u30D2\u30C3\u30C8 {2}"
+  - "\u30B9\u30B3\u30A2 {0}  \u30D2\u30C3\u30C8 {1}"
+  - "\u5E73\u5747 {0:0.000}\u79D2  \u6700\u901F {1:0.000}\u79D2  \u8A55\u4FA1 {2}"
+  - "\u30B3\u30F3\u30DC {0}/{1}"
+  - "\u30B3\u30F3\u30DC {0}"
+  - "\u6C7A\u307E\u3063\u305F\uFF01"
+  - "{0}\u624B - \u6B63\u89E3\u306F{1}{2}"
+  - "{0} - \u6B63\u89E3\u306F{1}"
+  - "\u9045\u3059\u304E {0:0.0} m/s"
+  - "\u6B21 {0}{1}"
+  - "\u6311\u6226 {0}  \u7CBE\u5EA6 {1:0.0}%  \u9023\u7D9A {2}"
+  - "\u30B3\u30F3\u30DC {0}/{1}  \u7CBE\u5EA6 {2:0.0}%"
+  - "\u7CBE\u5EA6 {0:0.0}%  \u30DD\u30A4\u30F3\u30C8 {1}/{2}  \u6700\u9AD8\u9023\u7D9A {3}"
+  - "\u524D\u56DE {0:0.0}%  \u8A55\u4FA1 {1}  \u6700\u9AD8\u9023\u7D9A {2}"
+  - "\u30B9\u30EA\u30C3\u30D7"
+  - "\u30C0\u30C3\u30AF"
+  - "\u30B9\u30A6\u30A7\u30FC"
+  - "\u88AB\u5F3E"
+  - "OK"
+  - "\u65E9\u3059\u304E"
+  - "\u52D5\u304D\u3059\u304E"
+  - "{0}  \u69CB\u3048\u3066 {1:0.0}"
+  - "\u4E2D\u592E\u306B\u623B\u3063\u3066"
+  - "\u56DE\u907F {0}  \u88AB\u5F3E {1}  \u6700\u9AD8 {2}"
+  - "\u56DE\u907F {0}  \u88AB\u5F3E {1}  \u9023\u7D9A {2}  \u6700\u9AD8 {3}"
+  - "\u8A55\u4FA1 {0}  \u30B9\u30B3\u30A2 {1:0}%"
+  - "\u56DE\u907F {0}/{1}  ({2:0}%)"
+  - "\u30D1\u30FC\u30D5\u30A7\u30AF\u30C8 {0}  \u30B0\u30C3\u30C9 {1}  OK {2}"
+  - "\u524D\u56DE  \u8A55\u4FA1 {0}  \u30B9\u30B3\u30A2 {1:0}%  \u6700\u9AD8\u9023\u7D9A {2}"
 --- !u!114 &7232875970082149616
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -754,6 +844,51 @@ MonoBehaviour:
   - stations.paused.resume
   - stations.paused.stepin
   - stations.stepin
+  - stations.run.paused
+  - stations.run.ready
+  - stations.run.calibrating
+  - stations.run.complete
+  - stations.run.grade
+  - stations.run.beststreak
+  - stations.guardup
+  - stations.hand.left
+  - stations.hand.right
+  - stations.punch.jab
+  - stations.punch.hook
+  - stations.punch.uppercut
+  - stations.punch.hit
+  - stations.call.perfect
+  - stations.call.good
+  - stations.call.miss
+  - stations.reaction.live
+  - stations.reaction.result
+  - stations.reaction.times
+  - stations.combo.number
+  - stations.combo.fallback
+  - stations.combo.landed
+  - stations.combo.wronghand
+  - stations.combo.wrongpunch
+  - stations.combo.tooslow
+  - stations.combo.next
+  - stations.combo.live
+  - stations.combo.paused
+  - stations.combo.result
+  - stations.combo.last
+  - stations.dodge.slip
+  - stations.dodge.duck
+  - stations.dodge.leanback
+  - stations.dodge.hit
+  - stations.dodge.ok
+  - stations.dodge.early
+  - stations.dodge.toofar
+  - stations.dodge.getset
+  - stations.dodge.center
+  - stations.dodge.counts
+  - stations.dodge.live
+  - stations.dodge.score
+  - stations.dodge.rate
+  - stations.dodge.tiers
+  - stations.dodge.last
 --- !u!114 &550665768700309691
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1014,6 +1149,51 @@ MonoBehaviour:
   - "\u5DF2\u6682\u505C - \u9009\u62E9\u6A21\u5F0F\u5373\u53EF\u7EE7\u7EED"
   - "\u5DF2\u6682\u505C - \u8BF7\u56DE\u5230\u533A\u57DF\u5185"
   - "\u8BF7\u8FDB\u5165\u6E38\u620F\u533A\u57DF"
+  - "\u5DF2\u6682\u505C"
+  - "\u51C6\u5907"
+  - "\u6821\u51C6\u4E2D"
+  - "\u672C\u8F6E\u5B8C\u6210"
+  - "\u8BC4\u7EA7 {0}"
+  - "\u6700\u4F73\u8FDE\u7EED {0}"
+  - "\u4E3E\u8D77\u9632\u5B88"
+  - "\u5DE6"
+  - "\u53F3"
+  - "\u523A\u62F3"
+  - "\u52FE\u62F3"
+  - "\u4E0A\u52FE\u62F3"
+  - "\u51FA\u62F3"
+  - "\u5B8C\u7F8E"
+  - "\u4E0D\u9519"
+  - "\u5931\u8BEF"
+  - "\u65F6\u95F4 {0:0.0}  \u5F97\u5206 {1}  \u547D\u4E2D {2}"
+  - "\u5F97\u5206 {0}  \u547D\u4E2D {1}"
+  - "\u5E73\u5747 {0:0.000}\u79D2  \u6700\u5FEB {1:0.000}\u79D2  \u8BC4\u7EA7 {2}"
+  - "\u8FDE\u51FB {0}/{1}"
+  - "\u8FDE\u51FB {0}"
+  - "\u6210\u529F\uFF01"
+  - "{0}\u624B - \u5E94\u4E3A{1}{2}"
+  - "{0} - \u5E94\u4E3A{1}"
+  - "\u592A\u6162 {0:0.0} m/s"
+  - "\u4E0B\u4E00\u4E2A {0}{1}"
+  - "\u5C1D\u8BD5 {0}  \u51C6\u786E\u7387 {1:0.0}%  \u8FDE\u7EED {2}"
+  - "\u8FDE\u51FB {0}/{1}  \u51C6\u786E\u7387 {2:0.0}%"
+  - "\u51C6\u786E\u7387 {0:0.0}%  \u5F97\u5206 {1}/{2}  \u6700\u4F73\u8FDE\u7EED {3}"
+  - "\u4E0A\u6B21 {0:0.0}%  \u8BC4\u7EA7 {1}  \u6700\u4F73\u8FDE\u7EED {2}"
+  - "\u4FA7\u95EA"
+  - "\u4E0B\u6F5C"
+  - "\u540E\u4EF0"
+  - "\u88AB\u51FB\u4E2D"
+  - "\u8FD8\u884C"
+  - "\u592A\u65E9"
+  - "\u5E45\u5EA6\u592A\u5927"
+  - "{0}  \u9884\u5907 {1:0.0}"
+  - "\u56DE\u5230\u4E2D\u95F4"
+  - "\u95EA\u907F {0}  \u88AB\u51FB\u4E2D {1}  \u6700\u4F73 {2}"
+  - "\u95EA\u907F {0}  \u88AB\u51FB\u4E2D {1}  \u8FDE\u7EED {2}  \u6700\u4F73 {3}"
+  - "\u8BC4\u7EA7 {0}  \u5F97\u5206 {1:0}%"
+  - "\u95EA\u907F {0}/{1}  ({2:0}%)"
+  - "\u5B8C\u7F8E {0}  \u4E0D\u9519 {1}  \u8FD8\u884C {2}"
+  - "\u4E0A\u6B21  \u8BC4\u7EA7 {0}  \u5F97\u5206 {1:0}%  \u6700\u4F73\u8FDE\u7EED {2}"
 --- !u!114 &1215920562943102383
 MonoBehaviour:
   m_ObjectHideFlags: 0
