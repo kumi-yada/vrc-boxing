@@ -97,7 +97,21 @@ public class DailyQuests : UdonSharpBehaviour
     private int[] qStep;
     private int[] qCap;
     private int[] qGoal;   // the level 1 goal
-    private string[] qTitle;
+    private string[] qTitle;      // English, "{s}" for the plural ending
+    private string[] qTitleKey;   // Localization key; key + ".one" is the goal-of-1 text where it exists
+
+    // Translated texts, re-read from the Localization tables only when the language changes. The scene's
+    // Localization object is looked up by name on first use; without it the English texts stay up.
+    private LocalizationManager localization;
+    private int _textLanguage = -1;
+    private string[] _txtTitle;
+    private string[] _txtTitleOne;
+    private string _txtWorkout = "WORKOUT";
+    private string _txtStation = "STATION";
+    private string _txtBonus = "BONUS";
+    private string _txtDone = "DONE";
+    private string _txtComplete = "QUEST COMPLETE";
+    private string _txtSeconds = "{0} / {1} s";
 
     private bool restored;
     private int dayKey = -1;
@@ -130,26 +144,27 @@ public class DailyQuests : UdonSharpBehaviour
         qCap = new int[max];
         qGoal = new int[max];
         qTitle = new string[max];
+        qTitleKey = new string[max];
         poolCount = 0;
 
         // Ids are positions in this whole list: add new quests at the very end (any category) and don't reorder or
         // remove, or every pick after the change moves (mid-day progress on a moved quest is dropped, never misattributed).
-        // AddQuest(category, type, target, start goal, step per levelsPerStep levels, cap, title)
-        AddQuest(CAT_WORKOUT, Q_REPS, ANY, 10, 5, 40, "Do {n} reps in total");
-        AddQuest(CAT_WORKOUT, Q_HOLD_TOTAL, ANY, 10, 5, 40, "Hold for {n} s in total");
-        AddQuest(CAT_WORKOUT, Q_VARIETY, ANY, 2, 1, 4, "Finish {n} different exercises");
-        AddQuest(CAT_WORKOUT, Q_EXERCISE_REPS, ANY, 10, 2, 20, "Do {n} reps in a single exercise");
-        AddQuest(CAT_WORKOUT, Q_SETS, ANY, 1, 1, 3, "Finish {n} exercise set{s}");
+        // AddQuest(category, type, target, start goal, step per levelsPerStep levels, cap, English title, title key)
+        AddQuest(CAT_WORKOUT, Q_REPS, ANY, 10, 5, 40, "Do {n} reps in total", "quests.title.reps");
+        AddQuest(CAT_WORKOUT, Q_HOLD_TOTAL, ANY, 10, 5, 40, "Hold for {n} s in total", "quests.title.holdtotal");
+        AddQuest(CAT_WORKOUT, Q_VARIETY, ANY, 2, 1, 4, "Finish {n} different exercises", "quests.title.variety");
+        AddQuest(CAT_WORKOUT, Q_EXERCISE_REPS, ANY, 10, 2, 20, "Do {n} reps in a single exercise", "quests.title.exercisereps");
+        AddQuest(CAT_WORKOUT, Q_SETS, ANY, 1, 1, 3, "Finish {n} exercise set{s}", "quests.title.sets");
 
-        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 10, 5, 40, "Land {n} punches in Combo Cutter");
-        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_REACTION, 10, 2, 30, "Hit {n} targets in Reaction");
-        AddQuest(CAT_STATION, Q_DODGES, PlayerProgress.MODE_SLIP_GATE, 10, 2, 30, "Dodge {n} attacks in Slip Gate");
+        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_COMBO, 10, 5, 40, "Land {n} punches in Combo Cutter", "quests.title.combo");
+        AddQuest(CAT_STATION, Q_MODE_PUNCHES, PlayerProgress.MODE_REACTION, 10, 2, 30, "Hit {n} targets in Reaction", "quests.title.reaction");
+        AddQuest(CAT_STATION, Q_DODGES, PlayerProgress.MODE_SLIP_GATE, 10, 2, 30, "Dodge {n} attacks in Slip Gate", "quests.title.dodges");
 
-        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches");
-        AddQuest(CAT_OTHER, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}");
+        AddQuest(CAT_OTHER, Q_PUNCHES, ANY, 30, 10, 100, "Land {n} punches", "quests.title.punches");
+        AddQuest(CAT_OTHER, Q_RUNS, ANY, 1, 1, 3, "Play {n} station round{s}", "quests.title.runs");
     }
 
-    private void AddQuest(int category, int type, int target, int goal, int step, int cap, string title)
+    private void AddQuest(int category, int type, int target, int goal, int step, int cap, string title, string titleKey)
     {
         if (poolCount >= qType.Length) return;
         qCategory[poolCount] = category;
@@ -159,6 +174,7 @@ public class DailyQuests : UdonSharpBehaviour
         qCap[poolCount] = cap;
         qGoal[poolCount] = goal;
         qTitle[poolCount] = title;
+        qTitleKey[poolCount] = titleKey;
         poolCount++;
     }
 
@@ -453,7 +469,8 @@ public class DailyQuests : UdonSharpBehaviour
         SaveSlot(slot);
 
         int reward = slotReward[slot];
-        Announce("QUEST COMPLETE\n" + GetTitle(slot) + "  +" + reward + " XP", questCompleteClip);
+        RefreshTexts();
+        Announce(_txtComplete + "\n" + GetTitle(slot) + "  +" + reward + " XP", questCompleteClip);
         if (progress != null) progress.AddXp(reward);
     }
 
@@ -481,18 +498,21 @@ public class DailyQuests : UdonSharpBehaviour
     {
         int q = GetQuest(slot);
         if (q < 0) return "";
-        return qTitle[q].Replace("{n}", slotGoal[slot].ToString()).Replace("{s}", slotGoal[slot] == 1 ? "" : "s");
+        RefreshTexts();
+        string title = slotGoal[slot] == 1 ? _txtTitleOne[q] : _txtTitle[q];
+        return title.Replace("{n}", slotGoal[slot].ToString());
     }
 
     public string GetCategoryName(int slot)
     {
         int q = GetQuest(slot);
         if (q < 0) return "";
+        RefreshTexts();
         switch (qCategory[q])
         {
-            case CAT_WORKOUT: return "WORKOUT";
-            case CAT_STATION: return "STATION";
-            default: return "BONUS";
+            case CAT_WORKOUT: return _txtWorkout;
+            case CAT_STATION: return _txtStation;
+            default: return _txtBonus;
         }
     }
 
@@ -501,11 +521,12 @@ public class DailyQuests : UdonSharpBehaviour
     {
         int q = GetQuest(slot);
         if (q < 0) return "";
-        if (IsDone(slot)) return "DONE  +" + slotReward[slot] + " XP";
+        RefreshTexts();
+        if (IsDone(slot)) return _txtDone + "  +" + slotReward[slot] + " XP";
         int type = qType[q];
-        string text = GetProgress(slot) + " / " + slotGoal[slot];
-        if (type == Q_HOLD_BEST || type == Q_HOLD_TOTAL) text += " s";
-        return text;
+        if (type == Q_HOLD_BEST || type == Q_HOLD_TOTAL)
+            return _txtSeconds.Replace("{0}", GetProgress(slot).ToString()).Replace("{1}", slotGoal[slot].ToString());
+        return GetProgress(slot) + " / " + slotGoal[slot];
     }
 
     public int GetDoneCount()
@@ -533,6 +554,54 @@ public class DailyQuests : UdonSharpBehaviour
         int today = Today();
         if (today != dayKey) PickDay(today);   // pending reports of another day are dropped
         LoadDay();
+    }
+
+    // ---- texts ----
+
+    // Re-reads the quest texts when the language changed (or on first use). Without the Localization object the
+    // English texts are used, with the "{s}" plural ending filled in.
+    private void RefreshTexts()
+    {
+        EnsurePool();
+        FindLocalization();
+        int language = localization != null ? localization.CurrentLanguage : -1;
+        if (language == _textLanguage && _txtTitle != null) return;
+        _textLanguage = language;
+        if (_txtTitle == null)
+        {
+            _txtTitle = new string[qTitle.Length];
+            _txtTitleOne = new string[qTitle.Length];
+        }
+        for (int i = 0; i < poolCount; i++)
+        {
+            // a translated title without a ".one" variant is used for a goal of 1 as well
+            string key = qTitleKey[i];
+            string text = localization != null ? localization.GetText(key) : key;
+            bool translated = text != key;
+            _txtTitle[i] = translated ? text : qTitle[i].Replace("{s}", "s");
+            _txtTitleOne[i] = TranslateOr(key + ".one", translated ? text : qTitle[i].Replace("{s}", ""));
+        }
+        _txtWorkout = TranslateOr("quests.category.workout", "WORKOUT");
+        _txtStation = TranslateOr("quests.category.station", "STATION");
+        _txtBonus = TranslateOr("quests.category.bonus", "BONUS");
+        _txtDone = TranslateOr("quests.done", "DONE");
+        _txtComplete = TranslateOr("quests.complete", "QUEST COMPLETE");
+        _txtSeconds = TranslateOr("quests.progress.seconds", "{0} / {1} s");
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or for missing keys.
+    private string TranslateOr(string key, string fallback)
+    {
+        if (localization == null) return fallback;
+        string text = localization.GetText(key);
+        return text == key ? fallback : text;
+    }
+
+    private void FindLocalization()
+    {
+        if (localization != null) return;
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
     }
 
     private void Announce(string message, AudioClip clip)
