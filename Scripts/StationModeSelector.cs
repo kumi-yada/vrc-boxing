@@ -15,7 +15,8 @@ using VRC.SDKBase;
 //
 // Best runs: the local player's best grade and score per mode and difficulty (PlayerProgress's BestScore/BestGrade
 // keys, read straight from PlayerData) show as a grid on the generic board and, once a mode is picked, under each
-// difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes.
+// difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes. Their
+// labels and difficulty headers come from the Localization tables (stations.* keys), English without the manager.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationModeSelector : UdonSharpBehaviour
 {
@@ -101,8 +102,20 @@ public class StationModeSelector : UdonSharpBehaviour
     private bool shownPaused;
     private bool pipsChasing;
 
+    // Scene object, looked up by name in Start; the selector registers with it to repaint on a language change.
+    // The best-runs texts are re-read from the Localization tables only when the language changes.
+    private LocalizationManager localization;
+    private int textLanguage = -1;
+    private string txtBestRuns = "BEST RUNS";
+    private string txtBest = "BEST";
+    private string txtNoRun = "NO RUN YET";
+    private string[] txtDifficulties = { "EASY", "MEDIUM", "HARD" };
+
     void Start()
     {
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
+        if (localization != null) localization.Register(this);
         difficulty = Mathf.Clamp(defaultDifficulty, 0, StationPlayArea.DIFFICULTY_COUNT - 1);
         Activate(Mathf.Clamp(defaultMode, 0, modeRoots.Length - 1));
         SetStage(CanSwitch() ? STAGE_MODES : STAGE_GAME);
@@ -120,6 +133,11 @@ public class StationModeSelector : UdonSharpBehaviour
         else if (stage == STAGE_DIFFICULTY && (Time.time - menuShownAt > difficultyMenuTimeout || (playArea != null && !playArea.IsInside())))
             SetStage(STAGE_MODES);
         PaintMenu();
+    }
+
+    public void _OnLanguageChanged()
+    {
+        menuDirty = true;
     }
 
     public override void OnPlayerRestored(VRCPlayerApi player)
@@ -283,6 +301,7 @@ public class StationModeSelector : UdonSharpBehaviour
     {
         VRCPlayerApi local = Networking.LocalPlayer;
         if (!Utilities.IsValid(local)) return;
+        RefreshTexts();
 
         int labels = difficultyBestLabels != null ? difficultyBestLabels.Length : 0;
         for (int i = 0; i < labels; i++)
@@ -290,14 +309,14 @@ public class StationModeSelector : UdonSharpBehaviour
             TextMeshProUGUI label = difficultyBestLabels[i];
             if (label == null) continue;
             string best = stage == STAGE_DIFFICULTY ? BestText(local, chosen, i) : "";
-            label.text = best == "" ? (stage == STAGE_DIFFICULTY ? "NO RUN YET" : "") : "BEST  " + best;
+            label.text = best == "" ? (stage == STAGE_DIFFICULTY ? txtNoRun : "") : txtBest + "  " + best;
         }
 
         if (bestsText == null) return;
         int columns = bestsColumns != null ? Mathf.Min(bestsColumns.Length, StationPlayArea.DIFFICULTY_COUNT) : 0;
-        string text = "<alpha=#99>BEST RUNS";
+        string text = "<alpha=#99>" + txtBestRuns;
         for (int d = 0; d < columns; d++)
-            text += "<pos=" + Mathf.RoundToInt(bestsColumns[d]) + "%>" + Colored(DifficultyColor(d), StationPlayArea.DifficultyName(d));
+            text += "<pos=" + Mathf.RoundToInt(bestsColumns[d]) + "%>" + Colored(DifficultyColor(d), DifficultyText(d));
         for (int m = 0; m < modeRoots.Length; m++)
         {
             bool dim = stage == STAGE_DIFFICULTY && m != chosen;
@@ -309,6 +328,32 @@ public class StationModeSelector : UdonSharpBehaviour
             }
         }
         bestsText.text = text;
+    }
+
+    private void RefreshTexts()
+    {
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language == textLanguage) return;
+        textLanguage = language;
+        txtBestRuns = TranslateOr("stations.bestruns", "BEST RUNS");
+        txtBest = TranslateOr("stations.best", "BEST");
+        txtNoRun = TranslateOr("stations.norun", "NO RUN YET");
+        txtDifficulties[0] = TranslateOr("stations.difficulty.easy", StationPlayArea.DifficultyName(StationPlayArea.DIFFICULTY_EASY));
+        txtDifficulties[1] = TranslateOr("stations.difficulty.medium", StationPlayArea.DifficultyName(StationPlayArea.DIFFICULTY_MEDIUM));
+        txtDifficulties[2] = TranslateOr("stations.difficulty.hard", StationPlayArea.DifficultyName(StationPlayArea.DIFFICULTY_HARD));
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or the key.
+    private string TranslateOr(string key, string fallback)
+    {
+        if (localization == null) return fallback;
+        string text = localization.GetText(key);
+        return text == key ? fallback : text;
+    }
+
+    private string DifficultyText(int level)
+    {
+        return level >= 0 && level < txtDifficulties.Length ? txtDifficulties[level] : StationPlayArea.DifficultyName(level);
     }
 
     // "A 87%", or "" with no run of that mode at that difficulty yet
