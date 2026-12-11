@@ -54,6 +54,9 @@ public class RingWorldTransition : UdonSharpBehaviour
     private Material shellMat;
     private Transform shellT;
     private Vector3 originWorld;
+    // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
+    private bool promptShown = true;
+    private bool noticeWasActive;
 
     // Scene object, looked up by name in Start; the prompt is re-read from its tables when the language changes and
     // stays English without it.
@@ -198,11 +201,20 @@ public class RingWorldTransition : UdonSharpBehaviour
               && Mathf.Abs(local.y) < 1.5f;
     }
 
+    // the notice only comes back if the prompt was what hid it
     private void ShowPrompt(bool show)
     {
+        if (show == promptShown) return;
+        promptShown = show;
         if (show) RefreshTexts();
-        if (prompt != null && prompt.activeSelf != show) prompt.SetActive(show);
-        if (hideWhilePrompt != null && hideWhilePrompt.activeSelf == show) hideWhilePrompt.SetActive(!show);
+        if (prompt != null) prompt.SetActive(show);
+        if (hideWhilePrompt == null) return;
+        if (show)
+        {
+            noticeWasActive = hideWhilePrompt.activeSelf;
+            hideWhilePrompt.SetActive(false);
+        }
+        else if (noticeWasActive) hideWhilePrompt.SetActive(true);
     }
 
     private void RefreshTexts()
