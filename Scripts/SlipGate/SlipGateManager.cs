@@ -15,6 +15,9 @@ using VRC.Udon;
 // to it, and a dodge must leave it the way the telegraph asks. telegraphColors /
 // telegraphClips here are the single source of the telegraph language and are
 // pushed to the dummy in Start.
+//
+// The scoreboard texts (legend, calls, stats, summary) come from the Localization tables (stations.* keys), and are
+// English without the manager or a key.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class SlipGateManager : UdonSharpBehaviour
 {
@@ -179,8 +182,35 @@ public class SlipGateManager : UdonSharpBehaviour
     private Color flashColor;
     private float flashUntil;
 
+    // Scene object, looked up by name in Start; the scoreboard texts are re-read from its tables only when the language changes.
+    private LocalizationManager localization;
+    private int textLanguage = -1;
+    private string txtSlip = "SLIP";
+    private string txtDuck = "DUCK";
+    private string txtLeanBack = "LEAN BACK";
+    private string txtHit = "HIT";
+    private string txtPerfect = "PERFECT";
+    private string txtGood = "GOOD";
+    private string txtOk = "OK";
+    private string txtEarly = "EARLY";
+    private string txtTooFar = "TOO FAR";
+    private string txtPaused = "PAUSED";
+    private string txtStandUp = "STAND UP STRAIGHT";
+    private string txtGetSet = "{0}  GET SET {1:0.0}";
+    private string txtBackToCenter = "BACK TO CENTER";
+    private string txtCounts = "DODGE {0}  HIT {1}  BEST {2}";
+    private string txtLive = "DODGE {0}  HIT {1}  STREAK {2}  BEST {3}";
+    private string txtScore = "GRADE {0}  SCORE {1:0}%";
+    private string txtComplete = "RUN COMPLETE";
+    private string txtRate = "DODGE {0}/{1}  ({2:0}%)";
+    private string txtTiers = "PERFECT {0}  GOOD {1}  OK {2}";
+    private string txtBestStreak = "BEST STREAK {0}";
+    private string txtLast = "LAST  GRADE {0}  SCORE {1:0}%  BEST STREAK {2}";
+
     void Start()
     {
+        GameObject found = GameObject.Find("Localization");
+        if (found != null) localization = found.GetComponent<LocalizationManager>();
         if (dummy != null)
         {
             dummy.telegraphColors = telegraphColors;
@@ -334,10 +364,11 @@ public class SlipGateManager : UdonSharpBehaviour
 
     private void ResolveAttack(int type, float hitAt, float dodgedSince, Vector3 off)
     {
+        RefreshTexts();
         gradedAttacks++;
         if (dodgedSince < 0f)
         {
-            Resolve(true, "HIT");
+            Resolve(true, txtHit);
             return;
         }
 
@@ -348,12 +379,12 @@ public class SlipGateManager : UdonSharpBehaviour
         int tier = Mathf.Min(timing, economy);
 
         string call;
-        if (tier == 2) { perfects++; call = "PERFECT"; }
-        else if (tier == 1) { goods++; call = "GOOD"; }
-        else { oks++; call = "OK"; }
-        if (timing < 2 && economy < 2) call += " - EARLY, TOO FAR";
-        else if (timing < 2) call += " - EARLY";
-        else if (economy < 2) call += " - TOO FAR";
+        if (tier == 2) { perfects++; call = txtPerfect; }
+        else if (tier == 1) { goods++; call = txtGood; }
+        else { oks++; call = txtOk; }
+        if (timing < 2 && economy < 2) call += " - " + txtEarly + ", " + txtTooFar;
+        else if (timing < 2) call += " - " + txtEarly;
+        else if (economy < 2) call += " - " + txtTooFar;
 
         Resolve(false, call);
         if (tier == 2) Flash(perfectFlash);
@@ -627,41 +658,76 @@ public class SlipGateManager : UdonSharpBehaviour
     private void UpdateScoreboard()
     {
         if (scoreboard == null) return;
+        RefreshTexts();
         string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_RESULTS)
         {
             int total = lastDodges + lastHits;
-            scoreboard.text = string.Format("GRADE {0}  SCORE {1:0}%\nRUN COMPLETE\nDODGE {2}/{3}  ({4:0}%)\nPERFECT {5}  GOOD {6}  OK {7}\nBEST STREAK {8}\n{9}",
-                lastGrade, lastScore, lastDodges, total, lastDodgeRate * 100f, lastPerfects, lastGoods, lastOks,
-                lastBestStreak, status);
+            scoreboard.text = string.Format(txtScore, lastGrade, lastScore) + "\n" + txtComplete
+                + "\n" + string.Format(txtRate, lastDodges, total, lastDodgeRate * 100f)
+                + "\n" + string.Format(txtTiers, lastPerfects, lastGoods, lastOks)
+                + "\n" + string.Format(txtBestStreak, lastBestStreak) + "\n" + status;
         }
         else if (state == STATE_IDLE)
         {
-            string legend = string.Format("<color=#{0}>SLIP</color>  <color=#{1}>DUCK</color>  <color=#{2}>LEAN BACK</color>",
-                Hex(ATTACK_STRAIGHT), Hex(ATTACK_HOOK), Hex(ATTACK_UPPERCUT));
-            string last = hasResults
-                ? string.Format("\nLAST  GRADE {0}  SCORE {1:0}%  BEST STREAK {2}", lastGrade, lastScore, lastBestStreak)
-                : "";
+            string legend = string.Format("<color=#{0}>{3}</color>  <color=#{1}>{4}</color>  <color=#{2}>{5}</color>",
+                Hex(ATTACK_STRAIGHT), Hex(ATTACK_HOOK), Hex(ATTACK_UPPERCUT), txtSlip, txtDuck, txtLeanBack);
+            string last = hasResults ? "\n" + string.Format(txtLast, lastGrade, lastScore, lastBestStreak) : "";
             scoreboard.text = legend + "\n" + status + last;
         }
         else if (state == STATE_PAUSED)
         {
-            scoreboard.text = string.Format("PAUSED\nDODGE {0}  HIT {1}  BEST {2}\n{3}",
-                dodges, hits, bestStreak, status);
+            scoreboard.text = txtPaused + "\n" + string.Format(txtCounts, dodges, hits, bestStreak) + "\n" + status;
         }
         else if (state == STATE_READY)
         {
-            string getSet = waitingForUpright ? "STAND UP STRAIGHT"
-                : string.Format("{0}  GET SET {1:0.0}", (playArea != null ? playArea.DifficultyText(runDifficulty) : StationPlayArea.DifficultyName(runDifficulty)), Mathf.Max(0f, readyEndsAt - Time.time));
-            scoreboard.text = string.Format("{0}\nDODGE {1}  HIT {2}  BEST {3}",
-                getSet, dodges, hits, bestStreak);
+            string getSet = waitingForUpright ? txtStandUp
+                : string.Format(txtGetSet, (playArea != null ? playArea.DifficultyText(runDifficulty) : StationPlayArea.DifficultyName(runDifficulty)), Mathf.Max(0f, readyEndsAt - Time.time));
+            scoreboard.text = getSet + "\n" + string.Format(txtCounts, dodges, hits, bestStreak);
         }
         else if (state == STATE_SESSION)
         {
             float left = Mathf.Max(0f, sessionEndsAt - Time.time);
-            scoreboard.text = string.Format("{0}:{1:00}\nDODGE {2}  HIT {3}  STREAK {4}  BEST {5}\n{6}",
-                Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f),
-                dodges, hits, streak, bestStreak, waitingForCenter ? "BACK TO CENTER" : lastCall);
+            scoreboard.text = string.Format("{0}:{1:00}", Mathf.FloorToInt(left / 60f), Mathf.FloorToInt(left % 60f))
+                + "\n" + string.Format(txtLive, dodges, hits, streak, bestStreak)
+                + "\n" + (waitingForCenter ? txtBackToCenter : lastCall);
         }
+    }
+
+    // Re-reads the scoreboard texts from the Localization tables when the language has changed.
+    private void RefreshTexts()
+    {
+        int language = localization != null ? localization.CurrentLanguage : 0;
+        if (language == textLanguage) return;
+        textLanguage = language;
+        txtSlip = TranslateOr("stations.dodge.slip", "SLIP");
+        txtDuck = TranslateOr("stations.dodge.duck", "DUCK");
+        txtLeanBack = TranslateOr("stations.dodge.leanback", "LEAN BACK");
+        txtHit = TranslateOr("stations.dodge.hit", "HIT");
+        txtPerfect = TranslateOr("stations.call.perfect", "PERFECT");
+        txtGood = TranslateOr("stations.call.good", "GOOD");
+        txtOk = TranslateOr("stations.dodge.ok", "OK");
+        txtEarly = TranslateOr("stations.dodge.early", "EARLY");
+        txtTooFar = TranslateOr("stations.dodge.toofar", "TOO FAR");
+        txtPaused = TranslateOr("stations.run.paused", "PAUSED");
+        txtStandUp = TranslateOr("stations.calibrate.standup", "STAND UP STRAIGHT");
+        txtGetSet = TranslateOr("stations.dodge.getset", "{0}  GET SET {1:0.0}");
+        txtBackToCenter = TranslateOr("stations.dodge.center", "BACK TO CENTER");
+        txtCounts = TranslateOr("stations.dodge.counts", "DODGE {0}  HIT {1}  BEST {2}");
+        txtLive = TranslateOr("stations.dodge.live", "DODGE {0}  HIT {1}  STREAK {2}  BEST {3}");
+        txtScore = TranslateOr("stations.dodge.score", "GRADE {0}  SCORE {1:0}%");
+        txtComplete = TranslateOr("stations.run.complete", "RUN COMPLETE");
+        txtRate = TranslateOr("stations.dodge.rate", "DODGE {0}/{1}  ({2:0}%)");
+        txtTiers = TranslateOr("stations.dodge.tiers", "PERFECT {0}  GOOD {1}  OK {2}");
+        txtBestStreak = TranslateOr("stations.run.beststreak", "BEST STREAK {0}");
+        txtLast = TranslateOr("stations.dodge.last", "LAST  GRADE {0}  SCORE {1:0}%  BEST STREAK {2}");
+    }
+
+    // The text of `key` in the current language, or the English fallback without the manager or the key.
+    private string TranslateOr(string key, string english)
+    {
+        if (localization == null) return english;
+        string text = localization.GetText(key);
+        return text == key ? english : text;
     }
 }
