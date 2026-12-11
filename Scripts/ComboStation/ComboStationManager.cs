@@ -100,6 +100,8 @@ public class ComboStationManager : UdonSharpBehaviour
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
     [HideInInspector] public int resultPunches;
+    // counts finished runs, so the StationModeSelector can tell one ended (and keep its board up for the summary)
+    [HideInInspector] public int runsCompleted;
     private PlayerProgress progress;
 
     // the scene's single PlayerProgress object is found by name; without one the run just isn't recorded
@@ -515,6 +517,7 @@ public class ComboStationManager : UdonSharpBehaviour
         resultDuration = Time.time - runStartedAt;
         resultPunches = lastPunches;
         hasResults = true;
+        runsCompleted++;
         state = STATE_RESULTS;
         restartArmedAt = Time.time + restartDebounce;
         if (zone != null) zone.SetLit(false);
@@ -525,7 +528,7 @@ public class ComboStationManager : UdonSharpBehaviour
             playArea.PlayEndGong();
         }
         Cue(ComboCuePlayer.CUE_RUN_COMPLETE);
-        if (marquee != null) marquee.Clear(IdleMarquee);
+        if (marquee != null) marquee.Clear("GRADE " + lastGrade);
         UpdateStats();
         ReportToProgress();
         if (runCompleteTarget != null && !string.IsNullOrEmpty(runCompleteEvent))
@@ -549,6 +552,7 @@ public class ComboStationManager : UdonSharpBehaviour
         if (areaState == StationPlayArea.AREA_CALIBRATING) marquee.Clear("CALIBRATING");
         else if (areaState == StationPlayArea.AREA_SETTLING) marquee.Clear("GET READY");
         else if (state == STATE_PAUSED) marquee.Clear("PAUSED");
+        else if (state == STATE_RESULTS) marquee.Clear("GRADE " + lastGrade);
         else marquee.Clear(IdleMarquee);
     }
 
@@ -598,10 +602,17 @@ public class ComboStationManager : UdonSharpBehaviour
         if (marquee == null) return;
         // while settling the title already reads GET READY
         string status = playArea != null && playArea.GetState() != StationPlayArea.AREA_SETTLING ? playArea.StatusText() : "";
-        if (state == STATE_IDLE || state == STATE_RESULTS)
+        if (state == STATE_IDLE)
         {
-            // no score readout after a run: just the status, pick a mode to go again
-            marquee.SetStats(status);
+            string results = hasResults
+                ? string.Format("LAST {0:0.0}%  GRADE {1}  BEST STREAK {2}", lastAccuracy, lastGrade, lastBestStreak)
+                : "";
+            marquee.SetStats(status + "\n" + results);
+        }
+        else if (state == STATE_RESULTS)
+        {
+            marquee.SetStats(string.Format("ACCURACY {0:0.0}%  POINTS {1}/{2}  BEST STREAK {3}\n{4}",
+                lastAccuracy, lastPoints, lastPunches * PERFECT_POINTS, lastBestStreak, status));
         }
         else if (state == STATE_PAUSED)
         {

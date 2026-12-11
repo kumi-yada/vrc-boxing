@@ -76,6 +76,8 @@ public class ReactionStationManager : UdonSharpBehaviour
     [HideInInspector] public string resultGrade = "";
     [HideInInspector] public float resultDuration;
     [HideInInspector] public int resultPunches;
+    // counts finished runs, so the StationModeSelector can tell one ended (and keep its board up for the summary)
+    [HideInInspector] public int runsCompleted;
     private PlayerProgress progress;
 
     // the scene's single PlayerProgress object is found by name; without one the run just isn't recorded
@@ -334,6 +336,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         resultDuration = lastDuration;
         resultPunches = runHits;
         hasResults = true;
+        runsCompleted++;
         state = STATE_IDLE;   // instantly back to Idle; START can be re-punched
         if (playArea != null)
         {
@@ -392,7 +395,13 @@ public class ReactionStationManager : UdonSharpBehaviour
         string status = playArea != null ? playArea.StatusText() : "";
         if (state == STATE_IDLE)
         {
-            hud.text = status;
+            // the last run's summary stays up until the next one starts
+            if (hasResults)
+                hud.text = string.Format(
+                    "SCORE {0}  HITS {1}\nAVG {2:0.000}s  BEST {3:0.000}s  GRADE {4}\n{5}",
+                    lastScore, lastHits, lastAvgReaction, lastFastestReaction, lastGrade, status);
+            else
+                hud.text = status;
         }
         else if (state == STATE_PAUSED)
         {
