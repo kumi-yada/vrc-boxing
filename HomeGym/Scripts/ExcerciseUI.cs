@@ -291,9 +291,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtToLevel = "{0} XP TO LV {1}";
     private string _txtLeft = "{0} LEFT";
     private string _txtCapped = "CAPPED";
-    private string _txtQuestsUnavailable = "QUESTS UNAVAILABLE";
-    private string _txtLoading = "LOADING...";
-    private string _txtQuestReset = "NEW QUESTS IN {0}H {1}M";
     // Translated level titles in TitleKeys order; null entries fall back to PlayerProgress.TitleForLevel.
     private string[] _titleNames = new string[6];
     private bool _menuOpenedBefore;
@@ -1006,9 +1003,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtToLevel = TranslateOr("progress.tolevel", _txtToLevel);
         _txtLeft = TranslateOr("progress.left", _txtLeft);
         _txtCapped = TranslateOr("progress.capped", _txtCapped);
-        _txtQuestsUnavailable = TranslateOr("quests.unavailable", _txtQuestsUnavailable);
-        _txtLoading = TranslateOr("quests.loading", _txtLoading);
-        _txtQuestReset = TranslateOr("quests.reset", _txtQuestReset);
         for (int i = 0; i < _titleNames.Length && i < TitleKeys.Length; i++)
             _titleNames[i] = TranslateOr(TitleKeys[i], PlayerProgress.TitleForLevel(i * PlayerProgress.LEVELS_PER_TITLE));
     }
@@ -1179,13 +1173,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (!ready)
         {
             SetText(questHeaderLabel, _txtDailyQuests);
-            SetText(questResetLabel, quests == null ? _txtQuestsUnavailable : _txtLoading);
+            SetText(questResetLabel, quests == null ? "QUESTS UNAVAILABLE" : "LOADING...");
             return;
         }
         SetText(questHeaderLabel, _txtDailyQuests + "  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
-        int minutes = quests.GetMinutesToReset();
-        int m = minutes % 60;
-        SetText(questResetLabel, _txtQuestReset.Replace("{0}", (minutes / 60).ToString()).Replace("{1}", (m < 10 ? "0" : "") + m));
+        SetText(questResetLabel, quests.GetResetText());
     }
 
     private void SetBar(RectTransform fill, float fraction)
