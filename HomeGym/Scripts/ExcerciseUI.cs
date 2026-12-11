@@ -37,6 +37,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     private readonly string[] SfxKeys = { "settings.off", "settings.sfx.low", "settings.sfx.medium", "settings.sfx.high" };
     // Localization keys of the Progress page's activity names, in PlayerProgress ACT_* order.
     private readonly string[] ActivityKeys = { "progress.activity.exercise", "progress.activity.bag", "progress.activity.reaction", "progress.activity.combo", "progress.activity.slipgate" };
+    // Localization keys of the level titles, one per PlayerProgress.LEVELS_PER_TITLE levels as in TitleForLevel.
+    private readonly string[] TitleKeys = { "progress.title.rookie", "progress.title.contender", "progress.title.champion", "progress.title.undisputed", "progress.title.legend", "progress.title.halloffamer" };
     // The fixed labels (tab names, captions, the Guide's texts) carry a LocalizedText with their key, put there by
     // Tools > Home Gym > Localize Exercise Menu Labels; only texts that change at runtime are looked up here.
 
@@ -283,6 +285,17 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string[] _activityNames = { "EXERCISES", "PUNCH BAGS", "REACTION", "COMBO", "SLIP GATE" };
     private string _txtProgressUnavailable = "PROGRESS UNAVAILABLE";
     private string _txtDailyQuests = "DAILY QUESTS";
+    private string _txtTodayXp = "TODAY'S XP";
+    private string _txtMaxLevel = "MAX LEVEL";
+    private string _txtTotalXp = "TOTAL {0} XP";
+    private string _txtToLevel = "{0} XP TO LV {1}";
+    private string _txtLeft = "{0} LEFT";
+    private string _txtCapped = "CAPPED";
+    private string _txtQuestsUnavailable = "QUESTS UNAVAILABLE";
+    private string _txtLoading = "LOADING...";
+    private string _txtQuestReset = "NEW QUESTS IN {0}H {1}M";
+    // Translated level titles in TitleKeys order; null entries fall back to PlayerProgress.TitleForLevel.
+    private string[] _titleNames = new string[6];
     private bool _menuOpenedBefore;
 
     private ExerciseScores scores;
@@ -987,6 +1000,17 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < _activityNames.Length && i < ActivityKeys.Length; i++) _activityNames[i] = TranslateOr(ActivityKeys[i], _activityNames[i]);
         _txtProgressUnavailable = TranslateOr("progress.unavailable", _txtProgressUnavailable);
         _txtDailyQuests = TranslateOr("quests.daily", _txtDailyQuests);
+        _txtTodayXp = TranslateOr("progress.todayxp", _txtTodayXp);
+        _txtMaxLevel = TranslateOr("progress.maxlevel", _txtMaxLevel);
+        _txtTotalXp = TranslateOr("progress.totalxp", _txtTotalXp);
+        _txtToLevel = TranslateOr("progress.tolevel", _txtToLevel);
+        _txtLeft = TranslateOr("progress.left", _txtLeft);
+        _txtCapped = TranslateOr("progress.capped", _txtCapped);
+        _txtQuestsUnavailable = TranslateOr("quests.unavailable", _txtQuestsUnavailable);
+        _txtLoading = TranslateOr("quests.loading", _txtLoading);
+        _txtQuestReset = TranslateOr("quests.reset", _txtQuestReset);
+        for (int i = 0; i < _titleNames.Length && i < TitleKeys.Length; i++)
+            _titleNames[i] = TranslateOr(TitleKeys[i], PlayerProgress.TitleForLevel(i * PlayerProgress.LEVELS_PER_TITLE));
     }
 
     // The shown name of one of the tracker's (English) exercise groups.
@@ -1072,7 +1096,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             SetText(xpLabel, _txtProgressUnavailable);
             SetText(nextLevelLabel, "");
             SetText(totalXpLabel, "");
-            SetText(dailyHeaderLabel, "TODAY'S XP");
+            SetText(dailyHeaderLabel, _txtTodayXp);
             SetBar(xpBarFill, 0f);
             for (int i = 0; i < PlayerProgress.ACT_COUNT; i++) SetActivityRow(i, "", 0f);
             return;
@@ -1082,28 +1106,28 @@ public class ExcerciseUI : UdonSharpBehaviour
         int into = progress.GetXpIntoLevel();
         int needed = progress.GetXpToNextLevel();
         SetText(levelLabel, level.ToString());
-        SetText(titleLabel, PlayerProgress.TitleForLevel(level).ToUpper());
+        SetText(titleLabel, GetTitle(level).ToUpper());
         if (level >= PlayerProgress.MAX_LEVEL)
         {
-            SetText(xpLabel, "MAX LEVEL");
+            SetText(xpLabel, _txtMaxLevel);
             SetText(nextLevelLabel, "");
             SetBar(xpBarFill, 1f);
         }
         else
         {
             SetText(xpLabel, into + " / " + needed + " XP");
-            SetText(nextLevelLabel, (needed - into) + " XP TO LV " + (level + 1));
+            SetText(nextLevelLabel, _txtToLevel.Replace("{0}", (needed - into).ToString()).Replace("{1}", (level + 1).ToString()));
             SetBar(xpBarFill, needed > 0 ? (float)into / needed : 0f);
         }
-        SetText(totalXpLabel, "TOTAL " + progress.GetXp() + " XP");
+        SetText(totalXpLabel, _txtTotalXp.Replace("{0}", progress.GetXp().ToString()));
 
-        SetText(dailyHeaderLabel, "TODAY'S XP");
+        SetText(dailyHeaderLabel, _txtTodayXp);
         for (int i = 0; i < PlayerProgress.ACT_COUNT; i++)
         {
             int earned = progress.GetDailyXp(i);
             int cap = progress.GetDailyXpCap(i);
             int left = Mathf.Max(0, cap - earned);
-            string value = earned + " / " + cap + "  -  " + (left > 0 ? left + " LEFT" : "CAPPED");
+            string value = earned + " / " + cap + "  -  " + (left > 0 ? _txtLeft.Replace("{0}", left.ToString()) : _txtCapped);
             SetActivityRow(i, value, cap > 0 ? (float)earned / cap : 0f);
         }
     }
@@ -1122,6 +1146,14 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (activity >= 0 && activity < _activityNames.Length) return _activityNames[activity];
         return "ACTIVITY " + activity;
+    }
+
+    // The level's title in the current language; titles step every LEVELS_PER_TITLE levels and the last one stays.
+    private string GetTitle(int level)
+    {
+        int index = Mathf.Clamp(level / PlayerProgress.LEVELS_PER_TITLE, 0, _titleNames.Length - 1);
+        string title = _titleNames[index];
+        return title != null ? title : PlayerProgress.TitleForLevel(level);
     }
 
     // ── Quests ───────────────────────────────────────────────────────
@@ -1147,11 +1179,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (!ready)
         {
             SetText(questHeaderLabel, _txtDailyQuests);
-            SetText(questResetLabel, quests == null ? "QUESTS UNAVAILABLE" : "LOADING...");
+            SetText(questResetLabel, quests == null ? _txtQuestsUnavailable : _txtLoading);
             return;
         }
         SetText(questHeaderLabel, _txtDailyQuests + "  " + quests.GetDoneCount() + "/" + DailyQuests.SLOT_COUNT);
-        SetText(questResetLabel, quests.GetResetText());
+        int minutes = quests.GetMinutesToReset();
+        int m = minutes % 60;
+        SetText(questResetLabel, _txtQuestReset.Replace("{0}", (minutes / 60).ToString()).Replace("{1}", (m < 10 ? "0" : "") + m));
     }
 
     private void SetBar(RectTransform fill, float fraction)
