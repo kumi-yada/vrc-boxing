@@ -271,6 +271,15 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtReps = "REPS";
     private string _txtOn = "ON";
     private string _txtOff = "OFF";
+    // Live session texts; {0} is the count or the (lowercased) exercise name.
+    private string _txtGetReady = "GET READY";
+    private string _txtTime = "TIME";
+    private string _txtBest = "BEST {0}";
+    private string _txtStandStill = "Stand tall and still";
+    private string _txtPressStart = "Press START when ready";
+    private string _txtGo = "Go!";
+    private string _txtHolding = "Holding {0}";
+    private string _txtGetInto = "Get into {0} position";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
     private bool _menuOpenedBefore;
 
@@ -994,6 +1003,14 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtReps = Translate("exercise.reps");
         _txtOn = Translate("settings.on");
         _txtOff = Translate("settings.off");
+        _txtGetReady = Translate("exercise.getready");
+        _txtTime = Translate("exercise.time");
+        _txtBest = Translate("exercise.best");
+        _txtStandStill = Translate("exercise.standstill");
+        _txtPressStart = Translate("exercise.pressstart");
+        _txtGo = Translate("exercise.go");
+        _txtHolding = Translate("exercise.holding");
+        _txtGetInto = Translate("exercise.getinto");
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
         if (startPad != null) startPad.SetLabel(Translate("exercise.start"));
         if (finishPad != null) finishPad.SetLabel(Translate("exercise.finish"));
@@ -1054,13 +1071,13 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (state == ExcerciseTracker.STATE_CALIBRATING)
         {
             SetText(countLabel, Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()).ToString());
-            SetText(unitLabel, "GET READY");
-            SetText(statusLabel, "Stand tall and still");
+            SetText(unitLabel, _txtGetReady);
+            SetText(statusLabel, _txtStandStill);
         }
         else
         {
             SetText(countLabel, hold ? FormatTime(tracker.GetHoldTime()) : tracker.GetRepCount().ToString());
-            SetText(unitLabel, hold ? "TIME" : "REPS");
+            SetText(unitLabel, hold ? _txtTime : _txtReps);
             SetText(statusLabel, GetStatusText(state, exercise, hold));
         }
 
@@ -1070,15 +1087,15 @@ public class ExcerciseUI : UdonSharpBehaviour
             return;
         }
         int best = scores.GetExerciseScore(exercise);
-        SetText(bestLabel, hold ? "BEST " + FormatTime(best) : "BEST " + best);
+        SetText(bestLabel, _txtBest.Replace("{0}", hold ? FormatTime(best) : best.ToString()));
     }
 
     private string GetStatusText(int state, int exercise, bool hold)
     {
-        if (state == ExcerciseTracker.STATE_IDLE) return "Press START when ready";
-        if (!hold) return "Go!";
-        string name = tracker.GetExerciseName(exercise).ToLower();
-        return tracker.GetIsInHoldPosition() ? "Holding " + name : "Get into " + name + " position";
+        if (state == ExcerciseTracker.STATE_IDLE) return _txtPressStart;
+        if (!hold) return _txtGo;
+        string name = _exerciseNames[exercise].ToLower();
+        return (tracker.GetIsInHoldPosition() ? _txtHolding : _txtGetInto).Replace("{0}", name);
     }
 
     // ── Progress ─────────────────────────────────────────────────────
