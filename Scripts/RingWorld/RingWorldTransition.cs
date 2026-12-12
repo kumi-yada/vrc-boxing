@@ -28,7 +28,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     public TextMeshProUGUI startText;
 
     [Header("Ring frame")]
-    [Tooltip("Pylons at the ring corners; rise up from the floor while the local player is in the ring")]
+    [Tooltip("Pylons at the ring corners. Each pylon's Base and Emitter stay; its other children (the hologram post and pad) rise up out of the emitter while the local player is in the ring")]
     public Transform pylons;
     [Tooltip("Ropes between the pylons, three per side; once the pylons are up each grows out of its side's starting pylon (right to left seen from outside the ring)")]
     public Transform ropes;
@@ -70,6 +70,11 @@ public class RingWorldTransition : UdonSharpBehaviour
     private bool noticeWasActive;
     // 0 = ring frame hidden, 1 = fully shown; pylons use the first part of the range, ropes the rest
     private float frameT;
+    private Transform[] holoParts;
+    private Vector3[] holoPos;
+    private Vector3[] holoScale;
+    private float[] holoPivotY;
+    private int holoCount;
     private int ropeCount;
     private Vector3[] ropeStart;
     private Vector3[] ropeDir;
@@ -96,6 +101,7 @@ public class RingWorldTransition : UdonSharpBehaviour
             shell.gameObject.SetActive(false);
         }
         ShowPrompt(false);
+        CachePylons();
         CacheRopes();
         SetFrame(0f);
     }
@@ -225,6 +231,37 @@ public class RingWorldTransition : UdonSharpBehaviour
         SetFrame(Mathf.MoveTowards(frameT, target, Time.deltaTime * speed));
     }
 
+    // The hologram parts of every pylon: all children except Base and Emitter, which stay visible. They grow out of
+    // the emitter's height (their own pylon's), so the pivot is that height in the pylon's local space.
+    private void CachePylons()
+    {
+        if (pylons == null) return;
+        int count = 0;
+        for (int p = 0; p < pylons.childCount; p++) count += pylons.GetChild(p).childCount;
+        holoParts = new Transform[count];
+        holoPos = new Vector3[count];
+        holoScale = new Vector3[count];
+        holoPivotY = new float[count];
+        int n = 0;
+        for (int p = 0; p < pylons.childCount; p++)
+        {
+            Transform pylon = pylons.GetChild(p);
+            Transform emitter = pylon.Find("Emitter");
+            float pivot = emitter != null ? emitter.localPosition.y : 0f;
+            for (int c = 0; c < pylon.childCount; c++)
+            {
+                Transform part = pylon.GetChild(c);
+                if (part == emitter || part.name == "Base") continue;
+                holoParts[n] = part;
+                holoPos[n] = part.localPosition;
+                holoScale[n] = part.localScale;
+                holoPivotY[n] = pivot;
+                n++;
+            }
+        }
+        holoCount = n;
+    }
+
     // Remembers where each rope runs (from its start pylon, in Ropes' local space) before it gets scaled down.
     // Seen from outside the ring each rope grows from the right end to the left end, i.e. the four sides chase
     // each other around the ring: the start is the end at -dir, with dir = (z, 0, -x) of the rope's position.
@@ -256,12 +293,19 @@ public class RingWorldTransition : UdonSharpBehaviour
         float pylonK = Mathf.Clamp01(t / pylonDur);
         float ropeK = Mathf.Clamp01((t - pylonDur) / ropeDur);
 
-        if (pylons != null)
+        float rise = EaseOut(pylonK);
+        for (int i = 0; i < holoCount; i++)
         {
+            Transform part = holoParts[i];
             bool visible = pylonK > 0f;
-            if (pylons.gameObject.activeSelf != visible) pylons.gameObject.SetActive(visible);
-            // grows up from the floor: the Pylons root sits at floor level
-            if (visible) pylons.localScale = new Vector3(1f, EaseOut(pylonK), 1f);
+            if (part.gameObject.activeSelf != visible) part.gameObject.SetActive(visible);
+            if (!visible) continue;
+            Vector3 pos = holoPos[i];
+            pos.y = holoPivotY[i] + (pos.y - holoPivotY[i]) * rise;
+            Vector3 scale = holoScale[i];
+            scale.y *= rise;
+            part.localPosition = pos;
+            part.localScale = scale;
         }
 
         if (ropes == null) return;
