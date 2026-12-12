@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: FloorGrid
-  m_Shader: {fileID: 4800000, guid: 36beb885c48247b6a7e6d69b850032df, type: 3}
+  m_Name: Light
+  m_Shader: {fileID: 4800000, guid: 32099065db4e4b1085eb5df9dd8a657e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,20 +25,12 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _EdgeFade: 0
-    - _FrameAlpha: 0.6
-    - _FrameWidth: 0.003
-    - _Gain: 1
-    - _GridAlpha: 0.22
-    - _LineWidth: 0.025
-    - _MajorEvery: 4
-    - _ScanAlpha: 0.15
-    - _ScanSpeed: 0.04
-    - _WaveAlpha: 0
-    - _WaveSpacing: 6
-    - _WaveSpeed: 1.2
+    - _Breathe: 0.15
+    - _Intensity: 1.8
+    - _PulseBoost: 1.4
+    - _PulseSpacing: 5
+    - _PulseSpeed: 1.75
     m_Colors:
-    - _Cells: {r: 24, g: 14.6, b: 0, a: 0}
-    - _Color: {r: 0.2, g: 0.85, b: 1, a: 0.45}
-    - _WaveCenter: {r: 0, g: 2.6, b: 0, a: 0}
+    - _Color: {r: 0.8679245, g: 0.9753977, b: 1, a: 1}
+    - _PulseAxis: {r: 0.70710677, g: 0, b: 0.70710677, a: 0}
   m_BuildTextureStacks: []
