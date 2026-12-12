@@ -40,11 +40,11 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Header("Floor grid")]
     [Tooltip("The ring's floor grid. Left empty, the Canvas next to this object under HoloRing.")]
     public Renderer floorGrid;
-    [Tooltip("Grid gain (scales its colour alpha) while nobody is in the ring; the material's own _Gain is 1")]
-    public float floorIdleGain = 0.4f;
-    [Tooltip("Grid gain while the local player stands in the ring")]
-    public float floorInsideGain = 2.5f;
-    [Tooltip("How fast the grid fades between its idle and inside look (gain per second)")]
+    [Tooltip("Same look as the training station's play area (StationPlayArea): color while nobody is in the ring")]
+    public Color floorIdleColor = new Color(0.1f, 0.6f, 0.7f, 0.12f);
+    [Tooltip("Color while the local player stands in the ring")]
+    public Color floorInsideColor = new Color(0.1f, 0.95f, 1f, 0.3f);
+    [Tooltip("How fast the grid fades between its idle and inside look (fraction per second)")]
     public float floorFadeSpeed = 6f;
 
     [Header("Destination")]
@@ -75,7 +75,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     private Material shellMat;
     private Transform shellT;
     private Material floorMat;
-    private float floorGain;
+    private float floorBlend;
     private Vector3 originWorld;
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
@@ -120,8 +120,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (floorGrid != null)
         {
             floorMat = floorGrid.material;
-            floorGain = floorIdleGain;
-            floorMat.SetFloat("_Gain", floorGain);
+            floorMat.color = floorIdleColor;
         }
         ShowPrompt(false);
         CachePylons();
@@ -245,10 +244,10 @@ public class RingWorldTransition : UdonSharpBehaviour
     private void UpdateFloorGrid()
     {
         if (floorMat == null) return;
-        float target = inside ? floorInsideGain : floorIdleGain;
-        if (floorGain == target) return;
-        floorGain = Mathf.MoveTowards(floorGain, target, Mathf.Max(floorFadeSpeed, 0.01f) * Time.deltaTime);
-        floorMat.SetFloat("_Gain", floorGain);
+        float target = inside ? 1f : 0f;
+        if (floorBlend == target) return;
+        floorBlend = Mathf.MoveTowards(floorBlend, target, Mathf.Max(floorFadeSpeed, 0.01f) * Time.deltaTime);
+        floorMat.color = Color.Lerp(floorIdleColor, floorInsideColor, floorBlend);
     }
 
     private float FrameDuration()
