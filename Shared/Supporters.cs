@@ -37,6 +37,10 @@ public class Supporters : UdonSharpBehaviour
     [Tooltip("Localization key for the text shown when the local player is a supporter")]
     public string supporterTextMessage = "THANK_YOU_SUPPORT";
 
+    [Header("Listeners")]
+    [Tooltip("Behaviours that get the custom event _OnSupportersChanged when the list finishes loading and whenever instance supporter presence changes. Perks should re-evaluate there. Until then every check reports false.")]
+    public UdonSharpBehaviour[] listeners;
+
     [Header("Auto Scroll")]
     [Tooltip("ScrollRect to auto-scroll vertically. Leave empty to disable.")]
     public ScrollRect autoScrollRect;
@@ -68,8 +72,18 @@ public class Supporters : UdonSharpBehaviour
         return _count;
     }
 
+    // Perk rule: perks for the supporter alone (cosmetic/convenience) check
+    // IsLocalSupporter(); anything that speeds up progression checks
+    // IsSupporterInInstance() so the whole instance benefits.
+    // All checks are false until the list has loaded (or if it never loads).
+    public bool IsLocalSupporter()
+    {
+        return IsSupporter(Networking.LocalPlayer);
+    }
+
     public bool IsSupporter(VRCPlayerApi player)
     {
+        if (!_loaded) return false;
         if (!Utilities.IsValid(player)) return false;
         return _FindNameIndex(player.displayName) >= 0;
     }
@@ -79,11 +93,12 @@ public class Supporters : UdonSharpBehaviour
     // instead of IsSupporter(Networking.LocalPlayer).
     public bool IsSupporterInInstance()
     {
-        return _supporterInInstance;
+        return _loaded && _supporterInInstance;
     }
 
     public bool IsSupporterDisplayName(string displayName)
     {
+        if (!_loaded) return false;
         return _FindNameIndex(displayName) >= 0;
     }
 
@@ -168,21 +183,26 @@ public class Supporters : UdonSharpBehaviour
         _UpdateListText();
         _UpdateSupporterObjects();
         _UpdateSupporterText();
+        _NotifyListeners();
         Debug.Log($"[Supporters] Loaded {_count} supporters");
     }
 
     public override void OnPlayerJoined(VRCPlayerApi player)
     {
         if (!_loaded) return; // the load-scan below already covers players present then
+        bool before = _supporterInInstance;
         if (IsSupporter(player)) _supporterInInstance = true;
         _UpdateSupporterText();
+        if (before != _supporterInInstance) _NotifyListeners();
     }
 
     public override void OnPlayerLeft(VRCPlayerApi player)
     {
         if (!_loaded) return;
+        bool before = _supporterInInstance;
         _supporterInInstance = _ScanPlayersForSupporter(player);
         _UpdateSupporterText();
+        if (before != _supporterInInstance) _NotifyListeners();
     }
 
     // Checks every player in the instance against the loaded list. The leaving
@@ -213,6 +233,16 @@ public class Supporters : UdonSharpBehaviour
         else
         {
             Debug.LogError($"[Supporters] Load failed after {MaxRetries} retries: {result.ErrorCode} {result.Error}");
+        }
+    }
+
+    private void _NotifyListeners()
+    {
+        if (listeners == null) return;
+        for (int i = 0; i < listeners.Length; i++)
+        {
+            if (listeners[i] == null) continue;
+            listeners[i].SendCustomEvent("_OnSupportersChanged");
         }
     }
 
