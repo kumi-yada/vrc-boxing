@@ -40,7 +40,9 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Header("Floor grid")]
     [Tooltip("The ring's floor grid. Left empty, the Canvas next to this object under HoloRing.")]
     public Renderer floorGrid;
-    [Tooltip("Multiplier on the grid's brightness while the local player stands in the ring (1 = the idle look)")]
+    [Tooltip("Grid gain (scales its colour alpha) while nobody is in the ring; the material's own _Gain is 1")]
+    public float floorIdleGain = 0.4f;
+    [Tooltip("Grid gain while the local player stands in the ring")]
     public float floorInsideGain = 2.5f;
     [Tooltip("How fast the grid fades between its idle and inside look (gain per second)")]
     public float floorFadeSpeed = 6f;
@@ -73,8 +75,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     private Material shellMat;
     private Transform shellT;
     private Material floorMat;
-    private float floorIdleGain = 1f;
-    private float floorGain = 1f;
+    private float floorGain;
     private Vector3 originWorld;
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
@@ -119,8 +120,8 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (floorGrid != null)
         {
             floorMat = floorGrid.material;
-            floorIdleGain = floorMat.GetFloat("_Gain");
             floorGain = floorIdleGain;
+            floorMat.SetFloat("_Gain", floorGain);
         }
         ShowPrompt(false);
         CachePylons();
@@ -244,9 +245,9 @@ public class RingWorldTransition : UdonSharpBehaviour
     private void UpdateFloorGrid()
     {
         if (floorMat == null) return;
-        float target = inside ? floorIdleGain * floorInsideGain : floorIdleGain;
+        float target = inside ? floorInsideGain : floorIdleGain;
         if (floorGain == target) return;
-        floorGain = Mathf.MoveTowards(floorGain, target, Mathf.Max(floorFadeSpeed, 0.01f) * Time.deltaTime * floorIdleGain);
+        floorGain = Mathf.MoveTowards(floorGain, target, Mathf.Max(floorFadeSpeed, 0.01f) * Time.deltaTime);
         floorMat.SetFloat("_Gain", floorGain);
     }
 
