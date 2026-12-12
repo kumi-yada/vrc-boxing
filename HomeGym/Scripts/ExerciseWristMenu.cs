@@ -13,6 +13,8 @@ using VRC.Udon;
 /// It holds a break timer set on a watch-like dial (drag the right fingertip around it, or point at it with the
 /// VRChat pointer), a set counter that counts a set each time a break starts, and FINISH for the running exercise.
 /// The right index fingertip presses its pads, as on the big menu.
+/// The break timer and the set counter live here; the exercise menu (ExcerciseUI) shows and drives the same ones
+/// through the public methods below, so both always agree.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise Wrist Menu")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
@@ -117,8 +119,9 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private float _breakEnd;
     private int _lastCountdown;
     private bool _dialDragging;
-    // Set while the dial turns; saved once the finger lets go rather than on every step.
+    // Set while a dial turns; saved once it has rested a moment rather than on every step.
     private bool _breakDirty;
+    private float _lastDialTurn;
 
     private int _sets = 1;
     private int _lastState = -1;
@@ -215,7 +218,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         _lastExercise = exercise;
 
         if (_breakRunning) UpdateBreak();
-        if (_breakDirty && !_dialDragging)
+        if (_breakDirty && Time.time - _lastDialTurn > 0.5f)
         {
             _breakDirty = false;
             SaveBreakSeconds();
@@ -425,30 +428,48 @@ public class ExerciseWristMenu : UdonSharpBehaviour
             _dialDragging = false;
             return;
         }
-        Vector3 p = dial.InverseTransformPoint(tip);
-        float z = p.z / localUnitsPerMeter;
-        float r = new Vector2(p.x, p.y).magnitude;
-        bool touching = z <= 0.008f && z >= -dialReach && r >= dialInnerRadius && r <= dialOuterRadius;
-        if (!touching)
+        int seconds = ReadDial(dial, localUnitsPerMeter, dialInnerRadius, dialOuterRadius, tip);
+        if (seconds < 0)
         {
             _dialDragging = false;
             return;
         }
+        TurnDial(seconds, _dialDragging, true);
+        _dialDragging = true;
+    }
 
+    // The break length the fingertip points at on a dial face (whole steps, clockwise from the top), or -1 while
+    // the tip is off the dial's band. Shared with the exercise menu's dial.
+    public int ReadDial(RectTransform dialFace, float unitsPerMeter, float innerRadius, float outerRadius, Vector3 tip)
+    {
+        Vector3 p = dialFace.InverseTransformPoint(tip);
+        float z = p.z / unitsPerMeter;
+        float r = new Vector2(p.x, p.y).magnitude;
+        if (z > 0.008f || z < -dialReach || r < innerRadius || r > outerRadius) return -1;
         float angle = Mathf.Atan2(p.x, p.y) * Mathf.Rad2Deg;
         if (angle < 0f) angle += 360f;
-        int seconds = Mathf.RoundToInt(angle / 360f * dialMaxSeconds / dialStepSeconds) * dialStepSeconds;
-        // Past the top the angle wraps; while dragging, hold at whichever end the finger came from.
-        if (_dialDragging && Mathf.Abs(seconds - _breakSeconds) > dialMaxSeconds / 2)
+        return Mathf.RoundToInt(angle / 360f * dialMaxSeconds / dialStepSeconds) * dialStepSeconds;
+    }
+
+    // Sets the break length from a dial read. Past the top the angle wraps; while dragging, it holds at whichever end
+    // the finger came from.
+    public void TurnDial(int seconds, bool dragging, bool rightHand)
+    {
+        if (_breakRunning) return;
+        if (dragging && Mathf.Abs(seconds - _breakSeconds) > dialMaxSeconds / 2)
         {
             seconds = _breakSeconds > dialMaxSeconds / 2 ? dialMaxSeconds : dialStepSeconds;
         }
-        _dialDragging = true;
         seconds = ClampBreak(seconds);
         if (seconds == _breakSeconds) return;
         _breakSeconds = seconds;
         _breakDirty = true;
-        if (_haptics) Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.02f, 0.25f, 200f);
+        _lastDialTurn = Time.time;
+        if (_haptics)
+        {
+            Networking.LocalPlayer.PlayHapticEventInHand(
+                rightHand ? VRC_Pickup.PickupHand.Right : VRC_Pickup.PickupHand.Left, 0.02f, 0.25f, 200f);
+        }
     }
 
     private int ClampBreak(int seconds)
@@ -495,18 +516,17 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     public void _OnBreak()
     {
-        if (_breakRunning) StopBreak(false);
-        else StartBreak();
+        ToggleBreak();
     }
 
     public void _OnSetMinus()
     {
-        if (_sets > 1) _sets--;
+        StepSets(-1);
     }
 
     public void _OnSetPlus()
     {
-        if (_sets < 99) _sets++;
+        StepSets(1);
     }
 
     public void _OnFinish()
@@ -519,9 +539,56 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     public void _OnDialSegment()
     {
-        if (_breakRunning || dialSegments == null || dialSegments.Length == 0) return;
-        _breakSeconds = ClampBreak(Mathf.RoundToInt((_padArg + 1) * (float)dialMaxSeconds / dialSegments.Length));
+        if (dialSegments != null) SetBreakFromSegment(_padArg, dialSegments.Length);
+    }
+
+    // ── Shared with the exercise menu ────────────────────────────────
+
+    // Starts a break, or skips the one running. A break only starts while an exercise runs.
+    public void ToggleBreak()
+    {
+        if (_breakRunning) StopBreak(false);
+        else if (SessionRunning()) StartBreak();
+    }
+
+    public void StepSets(int delta)
+    {
+        _sets = Mathf.Clamp(_sets + delta, 1, 99);
+    }
+
+    // Segment `index` of `count` around a dial sets the break to (index + 1) / count of a full turn.
+    public void SetBreakFromSegment(int index, int count)
+    {
+        if (_breakRunning || count <= 0) return;
+        _breakSeconds = ClampBreak(Mathf.RoundToInt((index + 1) * (float)dialMaxSeconds / count));
         SaveBreakSeconds();
+    }
+
+    public bool IsBreakRunning()
+    {
+        return _breakRunning;
+    }
+
+    public int GetBreakSeconds()
+    {
+        return _breakSeconds;
+    }
+
+    public float GetBreakTimeLeft()
+    {
+        return _breakRunning ? Mathf.Max(0f, _breakEnd - Time.time) : 0f;
+    }
+
+    public int GetSets()
+    {
+        return _sets;
+    }
+
+    // How full a dial is drawn: the time left of the running break, or the break length out of a full turn.
+    public float GetDialFraction()
+    {
+        if (_breakRunning) return _breakSeconds > 0 ? GetBreakTimeLeft() / _breakSeconds : 0f;
+        return (float)_breakSeconds / dialMaxSeconds;
     }
 
     // ── Display ──────────────────────────────────────────────────────
@@ -581,20 +648,9 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         else SetText(countLabel, hold ? _txtHold.Replace("{0}", FormatTime(tracker.GetHoldTime()))
                                       : _txtReps.Replace("{0}", tracker.GetRepCount().ToString()));
 
-        float fraction;
-        if (_breakRunning)
-        {
-            float left = Mathf.Max(0f, _breakEnd - Time.time);
-            SetText(timeLabel, FormatTime(Mathf.Ceil(left)));
-            SetText(timeCaption, _txtRest);
-            fraction = _breakSeconds > 0 ? left / _breakSeconds : 0f;
-        }
-        else
-        {
-            SetText(timeLabel, FormatTime(_breakSeconds));
-            SetText(timeCaption, _txtBreak);
-            fraction = (float)_breakSeconds / dialMaxSeconds;
-        }
+        float fraction = GetDialFraction();
+        SetText(timeLabel, FormatTime(_breakRunning ? Mathf.Ceil(GetBreakTimeLeft()) : (float)_breakSeconds));
+        SetText(timeCaption, _breakRunning ? _txtRest : _txtBreak);
         if (dialFill != null)
         {
             dialFill.fillAmount = fraction;

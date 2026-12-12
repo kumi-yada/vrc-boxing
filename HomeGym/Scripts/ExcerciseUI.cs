@@ -103,6 +103,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [Tooltip("Pivot at the centre of the main panel.")]
     [SerializeField] private Transform deck;
     [SerializeField] private Transform deckBody;
+    [Tooltip("The threshold tuning panel, a separate canvas to the right of the main panel; shown only to supporters.")]
     [SerializeField] private Transform tuneDeck;
     [Tooltip("Horizontal distance from the head to the panel centre when it opens.")]
     [SerializeField] private float menuDistance = 0.45f;
@@ -146,8 +147,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private GameObject detailPage;
     [Tooltip("Shown on the right while no exercise is selected.")]
     [SerializeField] private GameObject detailEmpty;
-    [Tooltip("Panel units the details slide right to sit centred while the tuning column is hidden.")]
-    [SerializeField] private float detailCenterShift;
     [SerializeField] private TextMeshProUGUI nameLabel;
     [SerializeField] private TextMeshProUGUI infoLabel;
     [SerializeField] private MenuPad startPad;
@@ -158,6 +157,31 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI statusLabel;
     [Tooltip("Hint under FINISH that the wrist menu is there, shown in VR while an exercise runs and the wrist menu is on.")]
     [SerializeField] private TextMeshProUGUI wristHintLabel;
+
+    [Header("Train Break And Sets")]
+    [Tooltip("Right column of the details: the wrist menu's break dial, START BREAK and set counter. The wrist menu "
+             + "keeps the timer and the sets; this column shows and drives the same ones.")]
+    [SerializeField] private GameObject breakColumn;
+    [SerializeField] private MenuPad breakPad;
+    [SerializeField] private MenuPad setMinusPad;
+    [SerializeField] private MenuPad setPlusPad;
+    [Tooltip("Invisible pointer targets around the dial, clockwise from the top; segment i sets (i + 1) / count of the dial.")]
+    [SerializeField] private MenuPad[] dialSegments;
+    [SerializeField] private TextMeshProUGUI breakTimeLabel;
+    [SerializeField] private TextMeshProUGUI breakCaptionLabel;
+    [SerializeField] private TextMeshProUGUI setLabel;
+    [Tooltip("Centre of the dial; fingertip positions are read in its space.")]
+    [SerializeField] private RectTransform breakDial;
+    [SerializeField] private Image breakDialFill;
+    [Tooltip("Turned about the dial centre so its child knob sits at the end of the fill.")]
+    [SerializeField] private RectTransform breakKnobPivot;
+    [Tooltip("Canvas units per metre of the menu panel.")]
+    [SerializeField] private float panelUnitsPerMeter = 500f;
+    [Tooltip("Band of the dial a fingertip drags along, in canvas units from the centre.")]
+    [SerializeField] private float breakDialInnerRadius = 24f;
+    [SerializeField] private float breakDialOuterRadius = 50f;
+    [SerializeField] private Color breakDialIdleColor = new Color(0.3f, 0.9f, 1f, 0.75f);
+    [SerializeField] private Color breakDialRunningColor = new Color(0.3f, 1f, 0.65f, 0.85f);
 
     [Header("Settings Page")]
     [SerializeField] private GameObject settingsPage;
@@ -226,6 +250,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private int _lastRepCount = -1;
     private int _lastExercise = -2;
     private int _lastTuneExercise = -2;
+    private bool _breakDialDragging;
 
     private MenuPad[] _pads;
     private int _padArg;
@@ -272,6 +297,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtGo = "Go!";
     private string _txtHolding = "Holding {0}";
     private string _txtGetInto = "Get into {0} position";
+    // The break column's texts, shared with the wrist menu (keys "wristmenu.*").
+    private string _txtBreak = "BREAK";
+    private string _txtRest = "REST";
+    private string _txtSet = "SET {0}";
+    private string _txtNextSet = "NEXT SET {0}";
+    private string _txtStartBreak = "START BREAK";
+    private string _txtSkipBreak = "SKIP BREAK";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
     // Progress texts, the activity names in PlayerProgress ACT_* order.
     private string[] _activityNames = { "EXERCISES", "PUNCH BAGS", "REACTION", "COMBO", "SLIP GATE" };
@@ -303,7 +335,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = tabPads.Length + 5 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length;
+        int count = tabPads.Length + 8 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
@@ -312,6 +344,10 @@ public class ExcerciseUI : UdonSharpBehaviour
         _pads[n++] = groupBackPad;
         _pads[n++] = guideBackPad;
         _pads[n++] = guideNextPad;
+        // The dial segments are pointer targets only (fingers turn the dial itself), so they are not probed.
+        _pads[n++] = breakPad;
+        _pads[n++] = setMinusPad;
+        _pads[n++] = setPlusPad;
         for (int i = 0; i < listPads.Length; i++) _pads[n++] = listPads[i];
         for (int i = 0; i < settingPads.Length; i++) _pads[n++] = settingPads[i];
         for (int i = 0; i < languagePads.Length; i++) _pads[n++] = languagePads[i];
@@ -412,6 +448,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         {
             UpdateSessionText();
         }
+        // The break counts down and the wrist menu may change the sets meanwhile.
+        if (_tab == TAB_TRAIN && exercise != ExcerciseTracker.EXERCISE_NONE) RefreshBreak();
     }
 
     public override void PostLateUpdate()
@@ -433,6 +471,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         HoldPlace(head, leftTip, rightTip, dt);
         UpdateUnfold(dt);
         UpdatePads(leftTip, rightTip, dt);
+        UpdateBreakDial(leftTip, rightTip);
     }
 
     // Opens level with the view direction (ignoring head pitch), a little below the eyes, turned to face the head.
@@ -509,6 +548,28 @@ public class ExcerciseUI : UdonSharpBehaviour
             if (pad.Probe(leftTip, rightTip, fingerRadius, dt) && pressed == null) pressed = pad;
         }
         if (pressed != null) OnPadPressed(pressed, true, pressed.pressedByRight);
+    }
+
+    // Either fingertip dragged around the dial band sets the break length, as on the wrist menu.
+    private void UpdateBreakDial(Vector3 leftTip, Vector3 rightTip)
+    {
+        if (!_interactive || wristMenu == null || breakDial == null || !breakDial.gameObject.activeInHierarchy
+            || wristMenu.IsBreakRunning() || !Networking.LocalPlayer.IsUserInVR())
+        {
+            _breakDialDragging = false;
+            return;
+        }
+        int seconds = wristMenu.ReadDial(breakDial, panelUnitsPerMeter, breakDialInnerRadius, breakDialOuterRadius, rightTip);
+        bool right = seconds >= 0;
+        if (!right) seconds = wristMenu.ReadDial(breakDial, panelUnitsPerMeter, breakDialInnerRadius, breakDialOuterRadius, leftTip);
+        if (seconds < 0)
+        {
+            _breakDialDragging = false;
+            return;
+        }
+        wristMenu.TurnDial(seconds, _breakDialDragging, right);
+        _breakDialDragging = true;
+        RefreshBreak();
     }
 
     private Vector3 GetFingertip(VRCPlayerApi player, bool right)
@@ -773,6 +834,30 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshGuide();
     }
 
+    public void _OnBreak()
+    {
+        if (wristMenu != null) wristMenu.ToggleBreak();
+        RefreshBreak();
+    }
+
+    public void _OnSetMinus()
+    {
+        if (wristMenu != null) wristMenu.StepSets(-1);
+        RefreshBreak();
+    }
+
+    public void _OnSetPlus()
+    {
+        if (wristMenu != null) wristMenu.StepSets(1);
+        RefreshBreak();
+    }
+
+    public void _OnDialSegment()
+    {
+        if (wristMenu != null && dialSegments != null) wristMenu.SetBreakFromSegment(_padArg, dialSegments.Length);
+        RefreshBreak();
+    }
+
     public void _OnTunePad()
     {
         int exercise = tracker.GetSelectedExercise();
@@ -807,12 +892,6 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         bool tune = train && !none && IsLocalSupporter();
         if (tuneDeck != null) SetActive(tuneDeck.gameObject, tune);
-        if (detailPage != null)
-        {
-            Vector3 p = detailPage.transform.localPosition;
-            p.x = tune ? 0f : detailCenterShift;
-            detailPage.transform.localPosition = p;
-        }
         if (tune && exercise != _lastTuneExercise)
         {
             _lastTuneExercise = exercise;
@@ -850,6 +929,42 @@ public class ExcerciseUI : UdonSharpBehaviour
             SetActive(wristHintLabel.gameObject, hint);
         }
         UpdateSessionText();
+        RefreshBreak();
+    }
+
+    // The wrist menu's break timer and set counter. The dial can be set at any time; the break and the sets only
+    // count while an exercise runs, so their pads show only then.
+    private void RefreshBreak()
+    {
+        bool shown = wristMenu != null;
+        SetActive(breakColumn, shown);
+        if (!shown) return;
+        bool running = tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE;
+        bool onBreak = wristMenu.IsBreakRunning();
+
+        float fraction = wristMenu.GetDialFraction();
+        SetText(breakTimeLabel, FormatTime(onBreak ? Mathf.Ceil(wristMenu.GetBreakTimeLeft()) : (float)wristMenu.GetBreakSeconds()));
+        SetText(breakCaptionLabel, onBreak ? _txtRest : _txtBreak);
+        if (breakDialFill != null)
+        {
+            breakDialFill.fillAmount = fraction;
+            breakDialFill.color = onBreak ? breakDialRunningColor : breakDialIdleColor;
+        }
+        if (breakKnobPivot != null) breakKnobPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * fraction);
+
+        if (breakPad != null)
+        {
+            SetActive(breakPad.gameObject, running);
+            breakPad.SetLabel(onBreak ? _txtSkipBreak : _txtStartBreak);
+            SetLatched(breakPad, onBreak);
+        }
+        if (setMinusPad != null) SetActive(setMinusPad.gameObject, running);
+        if (setPlusPad != null) SetActive(setPlusPad.gameObject, running);
+        if (setLabel != null)
+        {
+            SetActive(setLabel.gameObject, running);
+            SetText(setLabel, (onBreak ? _txtNextSet : _txtSet).Replace("{0}", wristMenu.GetSets().ToString()));
+        }
     }
 
     // The sidebar lists the muscle groups, or the chosen group's exercises under the sticky back button.
@@ -975,6 +1090,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtGo = Translate("exercise.go");
         _txtHolding = Translate("exercise.holding");
         _txtGetInto = Translate("exercise.getinto");
+        _txtBreak = TranslateOr("wristmenu.break", _txtBreak);
+        _txtRest = TranslateOr("wristmenu.rest", _txtRest);
+        _txtSet = TranslateOr("wristmenu.set", _txtSet);
+        _txtNextSet = TranslateOr("wristmenu.nextset", _txtNextSet);
+        _txtStartBreak = TranslateOr("wristmenu.startbreak", _txtStartBreak);
+        _txtSkipBreak = TranslateOr("wristmenu.skipbreak", _txtSkipBreak);
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);
         for (int i = 0; i < _activityNames.Length && i < ActivityKeys.Length; i++) _activityNames[i] = TranslateOr(ActivityKeys[i], _activityNames[i]);
         _txtProgressUnavailable = TranslateOr("progress.unavailable", _txtProgressUnavailable);
