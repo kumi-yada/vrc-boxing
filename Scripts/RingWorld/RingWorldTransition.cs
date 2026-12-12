@@ -65,6 +65,10 @@ public class RingWorldTransition : UdonSharpBehaviour
     public AudioClip startClip;
     public AudioClip buildClip;
     public AudioClip doneClip;
+    [Tooltip("Played when the local player steps into the ring (the ropes rise)")]
+    public AudioClip openClip;
+    [Tooltip("Played when the local player leaves the ring (the ropes lower)")]
+    public AudioClip closeClip;
 
     private int state = STATE_IDLE;
     private float stateStartedAt;
@@ -139,7 +143,9 @@ public class RingWorldTransition : UdonSharpBehaviour
 
         if (state == STATE_IDLE)
         {
+            bool wasInside = inside;
             UpdateInside(player);
+            if (inside != wasInside) Play(inside ? openClip : closeClip);
             ShowPrompt(inside && CanTransition());
             if (promptShown) RefreshTexts();
             return;

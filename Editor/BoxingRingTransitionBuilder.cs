@@ -128,6 +128,8 @@ public static class BoxingRingTransitionBuilder
         transition.startClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/メニューを開く4.mp3");
         transition.buildClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/データ表示2.mp3");
         transition.doneClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/試合開始のゴング.mp3");
+        transition.openClip = transition.startClip;
+        transition.closeClip = transition.buildClip;
 
         transition.shell = BuildShell(root.transform);
 
