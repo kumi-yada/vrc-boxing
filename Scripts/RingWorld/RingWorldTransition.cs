@@ -27,6 +27,12 @@ public class RingWorldTransition : UdonSharpBehaviour
     public TextMeshProUGUI bodyText;
     public TextMeshProUGUI startText;
 
+    [Header("Ropes")]
+    [Tooltip("Hidden while nobody is in the ring; rises into view when the local player steps in")]
+    public Transform ropes;
+    public float ropesRiseTime = 0.45f;
+    public float ropesLowerTime = 0.25f;
+
     [Header("Destination")]
     [Tooltip("The player is teleported to this transform, facing its forward. Left empty, the scene's BoxingRingWorld.")]
     public Transform destination;
@@ -58,6 +64,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
     private bool noticeWasActive;
+    private float ropesK;
 
     // Scene object, looked up by name in Start; the prompt is re-read from its tables when the language changes and
     // stays English without it.
@@ -80,12 +87,14 @@ public class RingWorldTransition : UdonSharpBehaviour
             shell.gameObject.SetActive(false);
         }
         ShowPrompt(false);
+        SetRopes(0f);
     }
 
     void Update()
     {
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
+        UpdateRopes();
 
         if (state == STATE_IDLE)
         {
@@ -190,6 +199,30 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (shellMat == null) return;
         shellMat.SetFloat("_Fade", fade);
         shellMat.SetFloat("_Progress", Mathf.Clamp01(progress));
+    }
+
+    // Ropes grow up from the floor (vertical scale, with a little overshoot) while the player is in the ring and
+    // shrink away again when they leave; fully down they are deactivated.
+    private void UpdateRopes()
+    {
+        if (ropes == null) return;
+        float target = inside ? 1f : 0f;
+        if (Mathf.Approximately(ropesK, target)) return;
+        float time = target > ropesK ? ropesRiseTime : ropesLowerTime;
+        ropesK = Mathf.MoveTowards(ropesK, target, Time.deltaTime / Mathf.Max(time, 0.01f));
+        SetRopes(ropesK);
+    }
+
+    private void SetRopes(float k)
+    {
+        ropesK = k;
+        if (ropes == null) return;
+        bool visible = k > 0f;
+        if (ropes.gameObject.activeSelf != visible) ropes.gameObject.SetActive(visible);
+        if (!visible) return;
+        float eased = 1f - (1f - k) * (1f - k);
+        float overshoot = Mathf.Sin(k * Mathf.PI) * 0.08f;
+        ropes.localScale = new Vector3(1f, eased + overshoot, 1f);
     }
 
     private void UpdateInside(VRCPlayerApi player)

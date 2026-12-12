@@ -116,6 +116,7 @@ public static class BoxingRingTransitionBuilder
         transition.ringSize = RingSize;
         transition.shellRadius = ShellRadius;
         transition.destination = destination;
+        transition.ropes = ring.Find("Ropes");
         transition.hideWhilePrompt = notice != null ? notice.gameObject : null;
 
         // heard wherever the player ends up, so it plays flat instead of from the ring
