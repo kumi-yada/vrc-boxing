@@ -26,6 +26,8 @@ public class RingWorldTransition : UdonSharpBehaviour
     public TextMeshProUGUI titleText;
     public TextMeshProUGUI bodyText;
     public TextMeshProUGUI startText;
+    [Tooltip("Seconds the prompt takes to grow in; it shrinks away this many times faster, see Hide Speed")]
+    public float promptShowTime = 0.3f;
 
     [Header("Ring frame")]
     [Tooltip("Ropes between the pylons, three per side; while the local player is in the ring each grows out of its side's starting pylon (right to left seen from outside the ring)")]
@@ -81,6 +83,9 @@ public class RingWorldTransition : UdonSharpBehaviour
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
     private bool noticeWasActive;
+    // 0 = prompt hidden, 1 = fully shown; each child of the prompt scales around its own centre
+    private float promptBlend;
+    private Vector3[] promptBaseScale;
     // seconds into the rope animation: 0 = ropes hidden, ropesRiseTime = fully grown (the pylons are always shown)
     private float frameT;
     private int ropeCount;
@@ -129,7 +134,9 @@ public class RingWorldTransition : UdonSharpBehaviour
             floorMat = floorGrid.material;
             floorMat.color = floorIdleColor;
         }
+        CachePrompt();
         ShowPrompt(false);
+        SetPromptBlend(0f);
         CacheRopes();
         SetFrame(0f);
     }
@@ -140,6 +147,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (!Utilities.IsValid(player)) return;
         UpdateFrame();
         UpdateFloorGrid();
+        UpdatePrompt();
 
         if (state == STATE_IDLE)
         {
@@ -336,20 +344,56 @@ public class RingWorldTransition : UdonSharpBehaviour
               && Mathf.Abs(local.y) < 1.5f;
     }
 
-    // the notice only comes back if the prompt was what hid it
+    private void CachePrompt()
+    {
+        if (prompt == null) return;
+        int n = prompt.transform.childCount;
+        promptBaseScale = new Vector3[n];
+        for (int i = 0; i < n; i++) promptBaseScale[i] = prompt.transform.GetChild(i).localScale;
+    }
+
+    // Sets the target; UpdatePrompt animates towards it. The notice swaps out immediately and only comes back
+    // once the prompt has shrunk away, and only if the prompt was what hid it.
     private void ShowPrompt(bool show)
     {
         if (show == promptShown) return;
         promptShown = show;
-        if (show) RefreshTexts();
-        if (prompt != null) prompt.SetActive(show);
-        if (hideWhilePrompt == null) return;
         if (show)
         {
-            noticeWasActive = hideWhilePrompt.activeSelf;
-            hideWhilePrompt.SetActive(false);
+            RefreshTexts();
+            if (hideWhilePrompt != null)
+            {
+                if (hideWhilePrompt.activeSelf) noticeWasActive = true;
+                hideWhilePrompt.SetActive(false);
+            }
         }
-        else if (noticeWasActive) hideWhilePrompt.SetActive(true);
+    }
+
+    private void UpdatePrompt()
+    {
+        float target = promptShown ? 1f : 0f;
+        if (promptBlend == target) return;
+        float speed = 1f / Mathf.Max(promptShowTime, 0.01f);
+        if (!promptShown) speed *= hideSpeed;
+        SetPromptBlend(Mathf.MoveTowards(promptBlend, target, Time.deltaTime * speed));
+        if (promptBlend == 0f && hideWhilePrompt != null && noticeWasActive)
+        {
+            noticeWasActive = false;
+            hideWhilePrompt.SetActive(true);
+        }
+    }
+
+    private void SetPromptBlend(float blend)
+    {
+        promptBlend = blend;
+        if (prompt == null) return;
+        bool visible = blend > 0f;
+        if (prompt.activeSelf != visible) prompt.SetActive(visible);
+        if (!visible || promptBaseScale == null) return;
+        // ease out with a little overshoot when growing in
+        float k = promptShown ? 1f + 2.70158f * Mathf.Pow(blend - 1f, 3f) + 1.70158f * Mathf.Pow(blend - 1f, 2f) : Smooth(blend);
+        for (int i = 0; i < promptBaseScale.Length; i++)
+            prompt.transform.GetChild(i).localScale = promptBaseScale[i] * k;
     }
 
     private void RefreshTexts()
