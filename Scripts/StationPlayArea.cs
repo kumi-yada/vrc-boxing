@@ -115,7 +115,6 @@ public class StationPlayArea : UdonSharpBehaviour
     private string txtPausedResume = "PAUSED - PICK THE MODE TO RESUME";
     private string txtPausedStepIn = "PAUSED - STEP BACK IN";
     private string txtSelectMode = "SELECT A MODE";
-    private string txtStepIn = "STEP INTO THE PLAY AREA";
 
     void Start()
     {
@@ -206,7 +205,7 @@ public class StationPlayArea : UdonSharpBehaviour
         if (state == AREA_SETTLING) return txtGetReady;
         if (state == AREA_PAUSED) return inside ? txtPausedResume : txtPausedStepIn;
         if (state == AREA_PLAYING) return "";
-        return inside ? txtSelectMode : txtStepIn;
+        return inside ? txtSelectMode : "";
     }
 
     // The English name of a difficulty, the fallback for DifficultyText and for anything without a play area.
@@ -258,7 +257,6 @@ public class StationPlayArea : UdonSharpBehaviour
         txtPausedResume = TranslateOr("stations.paused.resume", "PAUSED - PICK THE MODE TO RESUME");
         txtPausedStepIn = TranslateOr("stations.paused.stepin", "PAUSED - STEP BACK IN");
         txtSelectMode = TranslateOr("stations.selectmode", "SELECT A MODE");
-        txtStepIn = TranslateOr("stations.stepin", "STEP INTO THE PLAY AREA");
     }
 
     // The text of `key` in the current language, or the English fallback without the manager or the key.
