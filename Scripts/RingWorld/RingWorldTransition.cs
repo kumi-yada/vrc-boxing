@@ -33,7 +33,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Tooltip("Ropes between the pylons, three per side; while the local player is in the ring each grows out of its side's starting pylon (right to left seen from outside the ring)")]
     public Transform ropes;
     public float ropesRiseTime = 0.45f;
-    [Tooltip("Seconds the pylons take to rise out of the floor before the ropes grow; the Pylons object next to Ropes")]
+    [Tooltip("Seconds the pylons' holographic parts take to rise out of the floor before the ropes grow; the Pylons object next to Ropes")]
     public float pylonsRiseTime = 0.35f;
     [Tooltip("Hiding plays the same animation backwards, this many times faster")]
     public float hideSpeed = 1.6f;
@@ -92,7 +92,10 @@ public class RingWorldTransition : UdonSharpBehaviour
     // (0 = everything hidden, FrameDuration() = fully shown)
     private float frameT;
     private Transform pylons;
-    private float[] pylonBaseScaleY;
+    private Transform[] pylonParts;
+    private float[] pylonPartScaleY;
+    private float[] pylonPartPosY;
+    private int pylonPartCount;
     private int ropeCount;
     private Vector3[] ropeStart;
     private Vector3[] ropeDir;
@@ -315,14 +318,33 @@ public class RingWorldTransition : UdonSharpBehaviour
         }
     }
 
-    // The Pylons object is a sibling of Ropes; each pylon grows up from the floor (its origin) by scaling in Y.
+    // The Pylons object is a sibling of Ropes. Every part of a pylon except its solid Base is holographic and grows
+    // up from the floor: scaling in Y and moving in Y by the same factor keeps its bottom on the floor.
     private void CachePylons()
     {
         if (ropes == null || ropes.parent == null) return;
         pylons = ropes.parent.Find("Pylons");
         if (pylons == null) return;
-        pylonBaseScaleY = new float[pylons.childCount];
-        for (int i = 0; i < pylonBaseScaleY.Length; i++) pylonBaseScaleY[i] = pylons.GetChild(i).localScale.y;
+        int count = 0;
+        for (int i = 0; i < pylons.childCount; i++) count += pylons.GetChild(i).childCount;
+        pylonParts = new Transform[count];
+        pylonPartScaleY = new float[count];
+        pylonPartPosY = new float[count];
+        int n = 0;
+        for (int i = 0; i < pylons.childCount; i++)
+        {
+            Transform pylon = pylons.GetChild(i);
+            for (int j = 0; j < pylon.childCount; j++)
+            {
+                Transform part = pylon.GetChild(j);
+                if (part.name == "Base") continue;
+                pylonParts[n] = part;
+                pylonPartScaleY[n] = part.localScale.y;
+                pylonPartPosY[n] = part.localPosition.y;
+                n++;
+            }
+        }
+        pylonPartCount = n;
     }
 
     private void SetFrame(float t)
@@ -332,21 +354,19 @@ public class RingWorldTransition : UdonSharpBehaviour
         float pylonK = Mathf.Clamp01(t / pylonTime);
         float ropeK = Mathf.Clamp01((t - pylonTime) / Mathf.Max(ropesRiseTime, 0.01f));
 
-        if (pylons != null)
+        float rise = EaseOut(pylonK);
+        bool pylonsVisible = pylonK > 0f;
+        for (int i = 0; i < pylonPartCount; i++)
         {
-            bool pylonsVisible = pylonK > 0f;
-            if (pylons.gameObject.activeSelf != pylonsVisible) pylons.gameObject.SetActive(pylonsVisible);
-            if (pylonsVisible)
-            {
-                float rise = EaseOut(pylonK);
-                for (int i = 0; i < pylonBaseScaleY.Length; i++)
-                {
-                    Transform pylon = pylons.GetChild(i);
-                    Vector3 scale = pylon.localScale;
-                    scale.y = Mathf.Max(pylonBaseScaleY[i] * rise, 0.0001f);
-                    pylon.localScale = scale;
-                }
-            }
+            Transform part = pylonParts[i];
+            if (part.gameObject.activeSelf != pylonsVisible) part.gameObject.SetActive(pylonsVisible);
+            if (!pylonsVisible) continue;
+            Vector3 scale = part.localScale;
+            scale.y = Mathf.Max(pylonPartScaleY[i] * rise, 0.0001f);
+            part.localScale = scale;
+            Vector3 pos = part.localPosition;
+            pos.y = pylonPartPosY[i] * rise;
+            part.localPosition = pos;
         }
 
         if (ropes == null) return;
