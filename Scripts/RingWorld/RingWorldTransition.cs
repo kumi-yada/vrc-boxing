@@ -284,7 +284,7 @@ public class RingWorldTransition : UdonSharpBehaviour
 
     private void UpdateFrame()
     {
-        if (ropes == null && pylons == null) return;
+        if (ropes == null && pylonScripts == null) return;
         float target = inside ? FrameDuration() : 0f;
         if (Mathf.Approximately(frameT, target)) return;
         float speed = inside ? 1f : hideSpeed;
