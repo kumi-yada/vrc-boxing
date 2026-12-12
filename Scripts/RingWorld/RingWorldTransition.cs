@@ -37,6 +37,14 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Tooltip("Hiding plays the same animation backwards, this many times faster")]
     public float hideSpeed = 1.6f;
 
+    [Header("Floor grid")]
+    [Tooltip("The ring's floor grid. Left empty, the Canvas next to this object under HoloRing.")]
+    public Renderer floorGrid;
+    [Tooltip("Multiplier on the grid's brightness while the local player stands in the ring (1 = the idle look)")]
+    public float floorInsideGain = 2.5f;
+    [Tooltip("How fast the grid fades between its idle and inside look (gain per second)")]
+    public float floorFadeSpeed = 6f;
+
     [Header("Destination")]
     [Tooltip("The player is teleported to this transform, facing its forward. Left empty, the scene's BoxingRingWorld.")]
     public Transform destination;
@@ -64,6 +72,9 @@ public class RingWorldTransition : UdonSharpBehaviour
     private bool inside;
     private Material shellMat;
     private Transform shellT;
+    private Material floorMat;
+    private float floorIdleGain = 1f;
+    private float floorGain = 1f;
     private Vector3 originWorld;
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
@@ -100,6 +111,17 @@ public class RingWorldTransition : UdonSharpBehaviour
             shellT = shell.transform;
             shell.gameObject.SetActive(false);
         }
+        if (floorGrid == null && transform.parent != null)
+        {
+            Transform canvas = transform.parent.Find("Canvas");
+            if (canvas != null) floorGrid = canvas.GetComponent<Renderer>();
+        }
+        if (floorGrid != null)
+        {
+            floorMat = floorGrid.material;
+            floorIdleGain = floorMat.GetFloat("_Gain");
+            floorGain = floorIdleGain;
+        }
         ShowPrompt(false);
         CachePylons();
         CacheRopes();
@@ -111,6 +133,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
         UpdateFrame();
+        UpdateFloorGrid();
 
         if (state == STATE_IDLE)
         {
@@ -215,6 +238,16 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (shellMat == null) return;
         shellMat.SetFloat("_Fade", fade);
         shellMat.SetFloat("_Progress", Mathf.Clamp01(progress));
+    }
+
+    // the floor grid glows stronger while the local player is in the ring, like the training station's floor marker
+    private void UpdateFloorGrid()
+    {
+        if (floorMat == null) return;
+        float target = inside ? floorIdleGain * floorInsideGain : floorIdleGain;
+        if (floorGain == target) return;
+        floorGain = Mathf.MoveTowards(floorGain, target, Mathf.Max(floorFadeSpeed, 0.01f) * Time.deltaTime * floorIdleGain);
+        floorMat.SetFloat("_Gain", floorGain);
     }
 
     private float FrameDuration()
