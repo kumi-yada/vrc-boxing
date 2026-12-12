@@ -223,16 +223,17 @@ public static class WristMenuBuilder
         }
     }
 
-    private static AudioClip LoadClip(string path)
+    internal static AudioClip LoadClip(string path)
     {
         AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         if (clip == null) Debug.LogWarning("[WristMenuBuilder] Missing " + path);
         return clip;
     }
 
-    // An instance of the menu's button prefab, rescaled from the big menu's canvas units to the wrist canvas.
-    private static MenuPad NewPad(GameObject buttonPrefab, RectTransform parent, string name, float x, float y, float width, float height,
-        Color accent, string text, float fontSize, string eventName, int argument)
+    // An instance of the menu's button prefab, rescaled from the big menu's canvas units to the wrist canvas (or a
+    // canvas of the given scale, metres per unit).
+    internal static MenuPad NewPad(GameObject buttonPrefab, RectTransform parent, string name, float x, float y, float width, float height,
+        Color accent, string text, float fontSize, string eventName, int argument, float scale = WristScale)
     {
         GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(buttonPrefab, parent);
         go.name = name;
@@ -244,9 +245,9 @@ public static class WristMenuBuilder
         float faceUnits = face != null ? -face.localPosition.z : 5f;
         pad.eventName = eventName;
         pad.argument = argument;
-        pad.localUnitsPerMeter = 1f / WristScale;
-        pad.size = new Vector2(width, height) * WristScale;
-        pad.restHeight = faceUnits * WristScale;
+        pad.localUnitsPerMeter = 1f / scale;
+        pad.size = new Vector2(width, height) * scale;
+        pad.restHeight = faceUnits * scale;
         pad.travel = PadTravel;
         StylePad(pad, accent, text, fontSize);
         RecordPadOverrides(pad);
@@ -254,11 +255,11 @@ public static class WristMenuBuilder
     }
 
     // An invisible pointer target on the dial: a raycast image, a UI Button and a bare MenuPad carrying the segment.
-    private static MenuPad NewSegment(RectTransform dial, string name, Vector2 position, int index)
+    internal static MenuPad NewSegment(RectTransform dial, string name, Vector2 position, int index, float size = 9f, float scale = WristScale)
     {
         RectTransform rt = NewUi(name, dial);
         rt.anchoredPosition = position;
-        rt.sizeDelta = new Vector2(9f, 9f);
+        rt.sizeDelta = new Vector2(size, size);
         Image target = rt.gameObject.AddComponent<Image>();
         target.color = new Color(1f, 1f, 1f, 0f);
         target.raycastTarget = true;
@@ -266,8 +267,8 @@ public static class WristMenuBuilder
         MenuPad pad = UdonSharpUndo.AddComponent<MenuPad>(rt.gameObject);
         pad.eventName = "_OnDialSegment";
         pad.argument = index;
-        pad.localUnitsPerMeter = 1f / WristScale;
-        pad.size = rt.sizeDelta * WristScale;
+        pad.localUnitsPerMeter = 1f / scale;
+        pad.size = rt.sizeDelta * scale;
         UdonSharpEditorUtility.CopyProxyToUdon(pad);
         AddPointerClick(rt.gameObject, target, pad);
         return pad;
@@ -421,7 +422,7 @@ public static class WristMenuBuilder
 
     // ── Helpers (as the menu's pads are built) ──────────────────────
 
-    private static void StylePad(MenuPad pad, Color accent, string text, float fontSize)
+    internal static void StylePad(MenuPad pad, Color accent, string text, float fontSize)
     {
         pad.baseColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.35f);
         pad.frameColor = WithAlpha(accent, 0.5f);
@@ -437,13 +438,13 @@ public static class WristMenuBuilder
         UdonSharpEditorUtility.CopyProxyToUdon(pad);
     }
 
-    private static Image TickOf(MenuPad pad)
+    internal static Image TickOf(MenuPad pad)
     {
         return pad.mover.Find("Face/Tick").GetComponent<Image>();
     }
 
     // Fields set directly on a prefab instance are only saved once they are recorded as overrides.
-    private static void RecordPadOverrides(MenuPad pad)
+    internal static void RecordPadOverrides(MenuPad pad)
     {
         PrefabUtility.RecordPrefabInstancePropertyModifications(pad.gameObject);
         PrefabUtility.RecordPrefabInstancePropertyModifications(pad.transform);
@@ -456,7 +457,7 @@ public static class WristMenuBuilder
     }
 
     // Makes a world canvas clickable by the VRChat pointer. The collider is a trigger so the player can't bump into it.
-    private static void AddPointerTarget(RectTransform canvas, Vector3 center, Vector2 size)
+    internal static void AddPointerTarget(RectTransform canvas, Vector3 center, Vector2 size)
     {
         canvas.gameObject.AddComponent<GraphicRaycaster>();
         BoxCollider collider = canvas.gameObject.AddComponent<BoxCollider>();
@@ -466,7 +467,7 @@ public static class WristMenuBuilder
         canvas.gameObject.AddComponent<VRCUiShape>();
     }
 
-    private static void SetLayerRecursive(Transform root, int layer)
+    internal static void SetLayerRecursive(Transform root, int layer)
     {
         root.gameObject.layer = layer;
         foreach (Transform child in root) SetLayerRecursive(child, layer);
