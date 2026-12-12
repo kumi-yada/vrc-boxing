@@ -22,6 +22,10 @@ public class ComboMarquee : UdonSharpBehaviour
     public TMP_Text[] cardIcons;
     public TMP_Text[] cardLabels;
 
+    [Header("Layout (cards are centered and shrunk to fit when a combo has more than 3 steps)")]
+    public float cardSpacing = 90f;
+    public float boardUsableWidth = 276f;
+
     [Header("Flip")]
     public float flipDuration = 0.25f;
     public float flipStagger = 0.15f;
@@ -39,14 +43,23 @@ public class ComboMarquee : UdonSharpBehaviour
     private Quaternion[] cardBaseRot;
     private float flipStart = -999f;
     private int shownCount;
+    private Vector3[] cardBaseScale;
+    private float[] cardBaseY;
 
     void Start()
     {
         int n = cards != null ? cards.Length : 0;
         cardBaseRot = new Quaternion[n];
+        cardBaseScale = new Vector3[n];
+        cardBaseY = new float[n];
         for (int i = 0; i < n; i++)
         {
-            if (cards[i] != null) cardBaseRot[i] = cards[i].localRotation;
+            if (cards[i] != null)
+            {
+                cardBaseRot[i] = cards[i].localRotation;
+                cardBaseScale[i] = cards[i].localScale;
+                cardBaseY[i] = cards[i].localPosition.y;
+            }
             if (i >= shownCount && cards[i] != null) cards[i].gameObject.SetActive(false);
         }
     }
@@ -95,6 +108,7 @@ public class ComboMarquee : UdonSharpBehaviour
         if (title != null) title.text = text;
         if (cards == null) return;
         shownCount = Mathf.Min(count, cards.Length);
+        LayoutCards(shownCount);
         for (int i = 0; i < cards.Length; i++)
         {
             if (cards[i] == null) continue;
@@ -116,6 +130,21 @@ public class ComboMarquee : UdonSharpBehaviour
             SetCard(i, CARD_PENDING);
         }
         flipStart = Time.time;
+    }
+
+    // Centers the shown cards in a row; past what fits at full spacing they are packed closer and scaled down together.
+    private void LayoutCards(int count)
+    {
+        if (cardBaseScale == null || count <= 0) return;
+        float spacing = Mathf.Min(cardSpacing, boardUsableWidth / count);
+        float k = spacing / Mathf.Max(cardSpacing, 0.001f);
+        for (int i = 0; i < count; i++)
+        {
+            if (cards[i] == null) continue;
+            Vector3 p = cards[i].localPosition;
+            cards[i].localPosition = new Vector3((i - (count - 1) * 0.5f) * spacing, p.y, p.z);
+            cards[i].localScale = cardBaseScale[i] * k;
+        }
     }
 
     public void SetStep(int activeStep)

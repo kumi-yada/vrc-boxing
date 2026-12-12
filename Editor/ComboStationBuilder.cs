@@ -75,6 +75,9 @@ public static class ComboStationBuilder
         return DummyModel.FindBone(modelGo.transform, DummyModel.Head);
     }
 
+    // most punches a combo can show; ComboMarquee re-centers and shrinks the cards to fit the combo called
+    private const int MaxCombo = 6;
+
     // title on top, one flip card per punch, run stats along the bottom; ComboMarquee tints the card fill and frame
     private static ComboMarquee BuildMarquee(HoloUi.HoloKit kit, Transform parent)
     {
@@ -86,14 +89,14 @@ public static class ComboStationBuilder
         ComboMarquee marquee = UdonSharpUndo.AddComponent<ComboMarquee>(board.gameObject);
         marquee.title = title;
         marquee.stats = stats;
-        marquee.cards = new Transform[3];
-        marquee.cardFaces = new Image[3];
-        marquee.cardFrames = new Image[3];
-        marquee.cardIcons = new TMP_Text[3];
-        marquee.cardLabels = new TMP_Text[3];
-        for (int i = 0; i < 3; i++)
+        marquee.cards = new Transform[MaxCombo];
+        marquee.cardFaces = new Image[MaxCombo];
+        marquee.cardFrames = new Image[MaxCombo];
+        marquee.cardIcons = new TMP_Text[MaxCombo];
+        marquee.cardLabels = new TMP_Text[MaxCombo];
+        for (int i = 0; i < MaxCombo; i++)
         {
-            RectTransform card = HoloUi.Place(HoloUi.NewUi("Card" + (i + 1), board), (i - 1) * 90f, 108f, 76f, 84f);
+            RectTransform card = HoloUi.Place(HoloUi.NewUi("Card" + (i + 1), board), (i - (MaxCombo - 1) * 0.5f) * 90f, 108f, 76f, 84f);
             marquee.cards[i] = card;
             marquee.cardFaces[i] = HoloUi.AddSliced(HoloUi.Stretch(HoloUi.NewUi("Fill", card)), kit.Panel, kit.Fill, HoloUi.PanelColor, HoloUi.PadSliceScale);
             marquee.cardFrames[i] = HoloUi.AddSliced(HoloUi.Stretch(HoloUi.NewUi("Frame", card)), kit.Glow, kit.Frame, HoloUi.Cyan, HoloUi.PadSliceScale);
