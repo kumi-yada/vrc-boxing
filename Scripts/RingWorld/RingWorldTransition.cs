@@ -88,11 +88,22 @@ public class RingWorldTransition : UdonSharpBehaviour
     // stays English without it.
     private LocalizationManager localization;
     private int textLanguage = -1;
+    // Scene object "Supporters", looked up in Start; the arena is open only while a supporter is in the instance.
+    private Supporters supporters;
+    private GameObject startButton;
+    private int shownSupporterState = -1;
 
     void Start()
     {
         GameObject loc = GameObject.Find("Localization");
         if (loc != null) localization = loc.GetComponent<LocalizationManager>();
+        GameObject sup = GameObject.Find("Supporters");
+        if (sup != null) supporters = sup.GetComponent<Supporters>();
+        if (prompt != null)
+        {
+            Transform button = prompt.transform.Find("StartButton");
+            if (button != null) startButton = button.gameObject;
+        }
         if (destination == null)
         {
             GameObject found = GameObject.Find("BoxingRingWorld");
@@ -130,6 +141,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         {
             UpdateInside(player);
             ShowPrompt(inside && CanTransition());
+            if (promptShown) RefreshTexts();
             return;
         }
 
@@ -178,10 +190,15 @@ public class RingWorldTransition : UdonSharpBehaviour
         return state == STATE_IDLE && destination != null && shellMat != null;
     }
 
+    private bool HasSupporter()
+    {
+        return supporters != null && supporters.IsSupporterInInstance();
+    }
+
     // Called by the start button.
     public void _StartTransition()
     {
-        if (!CanTransition()) return;
+        if (!CanTransition() || !HasSupporter()) return;
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
         ShowPrompt(false);
@@ -332,11 +349,22 @@ public class RingWorldTransition : UdonSharpBehaviour
     private void RefreshTexts()
     {
         int language = localization != null ? localization.CurrentLanguage : 0;
-        if (language == textLanguage) return;
+        int supporterState = HasSupporter() ? 1 : 0;
+        if (language == textLanguage && supporterState == shownSupporterState) return;
         textLanguage = language;
-        if (titleText != null) titleText.text = TranslateOr("tutorial.ring.title", "BOXING RING");
-        if (bodyText != null) bodyText.text = TranslateOr("ring.enter.body", "ENTER THE VIRTUAL ARENA");
-        if (startText != null) startText.text = TranslateOr("ring.enter.start", "START");
+        shownSupporterState = supporterState;
+        if (startButton != null) startButton.SetActive(supporterState == 1);
+        if (supporterState == 1)
+        {
+            if (titleText != null) titleText.text = TranslateOr("tutorial.ring.title", "BOXING RING");
+            if (bodyText != null) bodyText.text = TranslateOr("ring.enter.body", "ENTER THE VIRTUAL ARENA");
+            if (startText != null) startText.text = TranslateOr("ring.enter.start", "START");
+        }
+        else
+        {
+            if (titleText != null) titleText.text = TranslateOr("ring.wip.title", "Work in progress");
+            if (bodyText != null) bodyText.text = TranslateOr("ring.wip.body", "Supporters can playtest this earlier");
+        }
     }
 
     // The text of `key` in the current language, or the English fallback without the manager or the key.
