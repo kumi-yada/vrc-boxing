@@ -276,15 +276,27 @@ public static class TrainingStationBuilder
     {
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         bool placed = false;
+        GameObject prefabAsset = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         foreach (GameObject go in scene.GetRootGameObjects())
         {
-            if (go.name == RootName) placed = true;
-            else if (ReplacedStations.Contains(go.name)) UnityEngine.Object.DestroyImmediate(go);
+            if (ReplacedStations.Contains(go.name)) UnityEngine.Object.DestroyImmediate(go);
+        }
+        // instances may sit under a parent object, so look through the whole hierarchy, not just the roots
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == RootName || PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject) == prefabAsset)
+                {
+                    placed = true;
+                    break;
+                }
+            }
+            if (placed) break;
         }
         if (!placed)
         {
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefabAsset, scene);
             instance.transform.SetPositionAndRotation(ScenePosition, SceneRotation);
         }
         EditorSceneManager.MarkSceneDirty(scene);
