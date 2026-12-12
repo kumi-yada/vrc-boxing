@@ -2,13 +2,13 @@ using UdonSharp;
 using UnityEngine;
 
 // Sits on the root of the ring's Pylon prefab. RingWorldTransition calls SetRise while the local player enters and
-// leaves the ring: every child except the solid Base is holographic and grows up from the floor (scaling in Y and
+// leaves the ring: every child except the solid Base and the Emitter is holographic and grows up from the floor (scaling in Y and
 // moving in Y by the same factor keeps its bottom on the floor). Fully local, no syncing.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class RingPylon : UdonSharpBehaviour
 {
-    [Tooltip("Name of the child that stays put; every other child animates")]
-    public string fixedChildName = "Base";
+    [Tooltip("Names of the children that stay put and always stay visible; every other child animates")]
+    public string[] fixedChildNames = new string[] { "Base", "Emitter" };
 
     private bool cached;
     private Transform[] parts;
@@ -35,6 +35,13 @@ public class RingPylon : UdonSharpBehaviour
         }
     }
 
+    private bool IsFixed(string childName)
+    {
+        for (int i = 0; i < fixedChildNames.Length; i++)
+            if (fixedChildNames[i] == childName) return true;
+        return false;
+    }
+
     // Lazy so it works whichever of this Start and the caller's runs first.
     private void Cache()
     {
@@ -47,7 +54,7 @@ public class RingPylon : UdonSharpBehaviour
         for (int i = 0; i < count; i++)
         {
             Transform child = transform.GetChild(i);
-            if (child.name == fixedChildName) continue;
+            if (IsFixed(child.name)) continue;
             parts[n] = child;
             baseScaleY[n] = child.localScale.y;
             basePosY[n] = child.localPosition.y;
