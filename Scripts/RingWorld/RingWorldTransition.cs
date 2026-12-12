@@ -28,11 +28,8 @@ public class RingWorldTransition : UdonSharpBehaviour
     public TextMeshProUGUI startText;
 
     [Header("Ring frame")]
-    [Tooltip("Pylons at the ring corners. Each pylon's Base and Emitter stay; its other children (the hologram post and pad) rise up out of the emitter while the local player is in the ring")]
-    public Transform pylons;
-    [Tooltip("Ropes between the pylons, three per side; once the pylons are up each grows out of its side's starting pylon (right to left seen from outside the ring)")]
+    [Tooltip("Ropes between the pylons, three per side; while the local player is in the ring each grows out of its side's starting pylon (right to left seen from outside the ring)")]
     public Transform ropes;
-    public float pylonsRiseTime = 0.35f;
     public float ropesRiseTime = 0.45f;
     [Tooltip("Hiding plays the same animation backwards, this many times faster")]
     public float hideSpeed = 1.6f;
@@ -80,13 +77,8 @@ public class RingWorldTransition : UdonSharpBehaviour
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
     private bool noticeWasActive;
-    // 0 = ring frame hidden, 1 = fully shown; pylons use the first part of the range, ropes the rest
+    // seconds into the rope animation: 0 = ropes hidden, ropesRiseTime = fully grown (the pylons are always shown)
     private float frameT;
-    private Transform[] holoParts;
-    private Vector3[] holoPos;
-    private Vector3[] holoScale;
-    private float[] holoPivotY;
-    private int holoCount;
     private int ropeCount;
     private Vector3[] ropeStart;
     private Vector3[] ropeDir;
@@ -123,7 +115,6 @@ public class RingWorldTransition : UdonSharpBehaviour
             floorMat.color = floorIdleColor;
         }
         ShowPrompt(false);
-        CachePylons();
         CacheRopes();
         SetFrame(0f);
     }
@@ -252,47 +243,16 @@ public class RingWorldTransition : UdonSharpBehaviour
 
     private float FrameDuration()
     {
-        return Mathf.Max(pylonsRiseTime, 0.01f) + Mathf.Max(ropesRiseTime, 0.01f);
+        return Mathf.Max(ropesRiseTime, 0.01f);
     }
 
     private void UpdateFrame()
     {
-        if (pylons == null && ropes == null) return;
+        if (ropes == null) return;
         float target = inside ? FrameDuration() : 0f;
         if (Mathf.Approximately(frameT, target)) return;
         float speed = inside ? 1f : hideSpeed;
         SetFrame(Mathf.MoveTowards(frameT, target, Time.deltaTime * speed));
-    }
-
-    // The hologram parts of every pylon: all children except Base and Emitter, which stay visible. They grow out of
-    // the emitter's height (their own pylon's), so the pivot is that height in the pylon's local space.
-    private void CachePylons()
-    {
-        if (pylons == null) return;
-        int count = 0;
-        for (int p = 0; p < pylons.childCount; p++) count += pylons.GetChild(p).childCount;
-        holoParts = new Transform[count];
-        holoPos = new Vector3[count];
-        holoScale = new Vector3[count];
-        holoPivotY = new float[count];
-        int n = 0;
-        for (int p = 0; p < pylons.childCount; p++)
-        {
-            Transform pylon = pylons.GetChild(p);
-            Transform emitter = pylon.Find("Emitter");
-            float pivot = emitter != null ? emitter.localPosition.y : 0f;
-            for (int c = 0; c < pylon.childCount; c++)
-            {
-                Transform part = pylon.GetChild(c);
-                if (part == emitter || part.name == "Base") continue;
-                holoParts[n] = part;
-                holoPos[n] = part.localPosition;
-                holoScale[n] = part.localScale;
-                holoPivotY[n] = pivot;
-                n++;
-            }
-        }
-        holoCount = n;
     }
 
     // Remembers where each rope runs (from its start pylon, in Ropes' local space) before it gets scaled down.
@@ -321,25 +281,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     private void SetFrame(float t)
     {
         frameT = t;
-        float pylonDur = Mathf.Max(pylonsRiseTime, 0.01f);
-        float ropeDur = Mathf.Max(ropesRiseTime, 0.01f);
-        float pylonK = Mathf.Clamp01(t / pylonDur);
-        float ropeK = Mathf.Clamp01((t - pylonDur) / ropeDur);
-
-        float rise = EaseOut(pylonK);
-        for (int i = 0; i < holoCount; i++)
-        {
-            Transform part = holoParts[i];
-            bool visible = pylonK > 0f;
-            if (part.gameObject.activeSelf != visible) part.gameObject.SetActive(visible);
-            if (!visible) continue;
-            Vector3 pos = holoPos[i];
-            pos.y = holoPivotY[i] + (pos.y - holoPivotY[i]) * rise;
-            Vector3 scale = holoScale[i];
-            scale.y *= rise;
-            part.localPosition = pos;
-            part.localScale = scale;
-        }
+        float ropeK = Mathf.Clamp01(t / Mathf.Max(ropesRiseTime, 0.01f));
 
         if (ropes == null) return;
         bool ropesVisible = ropeK > 0f;

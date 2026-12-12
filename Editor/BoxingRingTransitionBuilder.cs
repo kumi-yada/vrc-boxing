@@ -116,7 +116,6 @@ public static class BoxingRingTransitionBuilder
         transition.ringSize = RingSize;
         transition.shellRadius = ShellRadius;
         transition.destination = destination;
-        transition.pylons = ring.Find("Pylons");
         transition.ropes = ring.Find("Ropes");
         transition.hideWhilePrompt = notice != null ? notice.gameObject : null;
 
