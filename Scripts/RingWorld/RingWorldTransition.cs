@@ -27,11 +27,15 @@ public class RingWorldTransition : UdonSharpBehaviour
     public TextMeshProUGUI bodyText;
     public TextMeshProUGUI startText;
 
-    [Header("Ropes")]
-    [Tooltip("Hidden while nobody is in the ring; rises into view when the local player steps in")]
+    [Header("Ring frame")]
+    [Tooltip("Pylons at the ring corners; rise up from the floor while the local player is in the ring")]
+    public Transform pylons;
+    [Tooltip("Ropes between the pylons, three per side; once the pylons are up each grows out of its side's starting pylon (right to left seen from outside the ring)")]
     public Transform ropes;
+    public float pylonsRiseTime = 0.35f;
     public float ropesRiseTime = 0.45f;
-    public float ropesLowerTime = 0.25f;
+    [Tooltip("Hiding plays the same animation backwards, this many times faster")]
+    public float hideSpeed = 1.6f;
 
     [Header("Destination")]
     [Tooltip("The player is teleported to this transform, facing its forward. Left empty, the scene's BoxingRingWorld.")]
@@ -64,7 +68,12 @@ public class RingWorldTransition : UdonSharpBehaviour
     // starts true so the first ShowPrompt(false) in Start hides the prompt the builder leaves active
     private bool promptShown = true;
     private bool noticeWasActive;
-    private float ropesK;
+    // 0 = ring frame hidden, 1 = fully shown; pylons use the first part of the range, ropes the rest
+    private float frameT;
+    private int ropeCount;
+    private Vector3[] ropeStart;
+    private Vector3[] ropeDir;
+    private float[] ropeLength;
 
     // Scene object, looked up by name in Start; the prompt is re-read from its tables when the language changes and
     // stays English without it.
@@ -87,14 +96,15 @@ public class RingWorldTransition : UdonSharpBehaviour
             shell.gameObject.SetActive(false);
         }
         ShowPrompt(false);
-        SetRopes(0f);
+        CacheRopes();
+        SetFrame(0f);
     }
 
     void Update()
     {
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
-        UpdateRopes();
+        UpdateFrame();
 
         if (state == STATE_IDLE)
         {
@@ -201,28 +211,78 @@ public class RingWorldTransition : UdonSharpBehaviour
         shellMat.SetFloat("_Progress", Mathf.Clamp01(progress));
     }
 
-    // Ropes grow up from the floor (vertical scale, with a little overshoot) while the player is in the ring and
-    // shrink away again when they leave; fully down they are deactivated.
-    private void UpdateRopes()
+    private float FrameDuration()
     {
-        if (ropes == null) return;
-        float target = inside ? 1f : 0f;
-        if (Mathf.Approximately(ropesK, target)) return;
-        float time = target > ropesK ? ropesRiseTime : ropesLowerTime;
-        ropesK = Mathf.MoveTowards(ropesK, target, Time.deltaTime / Mathf.Max(time, 0.01f));
-        SetRopes(ropesK);
+        return Mathf.Max(pylonsRiseTime, 0.01f) + Mathf.Max(ropesRiseTime, 0.01f);
     }
 
-    private void SetRopes(float k)
+    private void UpdateFrame()
     {
-        ropesK = k;
+        if (pylons == null && ropes == null) return;
+        float target = inside ? FrameDuration() : 0f;
+        if (Mathf.Approximately(frameT, target)) return;
+        float speed = inside ? 1f : hideSpeed;
+        SetFrame(Mathf.MoveTowards(frameT, target, Time.deltaTime * speed));
+    }
+
+    // Remembers where each rope runs (from its start pylon, in Ropes' local space) before it gets scaled down.
+    // Seen from outside the ring each rope grows from the right end to the left end, i.e. the four sides chase
+    // each other around the ring: the start is the end at -dir, with dir = (z, 0, -x) of the rope's position.
+    private void CacheRopes()
+    {
         if (ropes == null) return;
-        bool visible = k > 0f;
-        if (ropes.gameObject.activeSelf != visible) ropes.gameObject.SetActive(visible);
-        if (!visible) return;
-        float eased = 1f - (1f - k) * (1f - k);
-        float overshoot = Mathf.Sin(k * Mathf.PI) * 0.08f;
-        ropes.localScale = new Vector3(1f, eased + overshoot, 1f);
+        ropeCount = ropes.childCount;
+        ropeStart = new Vector3[ropeCount];
+        ropeDir = new Vector3[ropeCount];
+        ropeLength = new float[ropeCount];
+        for (int i = 0; i < ropeCount; i++)
+        {
+            Transform rope = ropes.GetChild(i);
+            Vector3 c = rope.localPosition;
+            Vector3 dir = new Vector3(c.z, 0f, -c.x).normalized;
+            // a cylinder mesh is 2 units tall along its local Y
+            float length = rope.localScale.y * 2f;
+            ropeDir[i] = dir;
+            ropeLength[i] = length;
+            ropeStart[i] = c - dir * (length * 0.5f);
+        }
+    }
+
+    private void SetFrame(float t)
+    {
+        frameT = t;
+        float pylonDur = Mathf.Max(pylonsRiseTime, 0.01f);
+        float ropeDur = Mathf.Max(ropesRiseTime, 0.01f);
+        float pylonK = Mathf.Clamp01(t / pylonDur);
+        float ropeK = Mathf.Clamp01((t - pylonDur) / ropeDur);
+
+        if (pylons != null)
+        {
+            bool visible = pylonK > 0f;
+            if (pylons.gameObject.activeSelf != visible) pylons.gameObject.SetActive(visible);
+            // grows up from the floor: the Pylons root sits at floor level
+            if (visible) pylons.localScale = new Vector3(1f, EaseOut(pylonK), 1f);
+        }
+
+        if (ropes == null) return;
+        bool ropesVisible = ropeK > 0f;
+        if (ropes.gameObject.activeSelf != ropesVisible) ropes.gameObject.SetActive(ropesVisible);
+        if (!ropesVisible) return;
+        float grown = EaseOut(ropeK);
+        for (int i = 0; i < ropeCount; i++)
+        {
+            Transform rope = ropes.GetChild(i);
+            float length = ropeLength[i] * grown;
+            Vector3 scale = rope.localScale;
+            scale.y = Mathf.Max(length * 0.5f, 0.0001f);
+            rope.localScale = scale;
+            rope.localPosition = ropeStart[i] + ropeDir[i] * (length * 0.5f);
+        }
+    }
+
+    private float EaseOut(float k)
+    {
+        return 1f - (1f - k) * (1f - k);
     }
 
     private void UpdateInside(VRCPlayerApi player)
