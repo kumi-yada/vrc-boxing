@@ -33,6 +33,8 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Tooltip("Ropes between the pylons, three per side; while the local player is in the ring each grows out of its side's starting pylon (right to left seen from outside the ring)")]
     public Transform ropes;
     public float ropesRiseTime = 0.45f;
+    [Tooltip("Seconds the pylons take to rise out of the floor before the ropes grow; the Pylons object next to Ropes")]
+    public float pylonsRiseTime = 0.35f;
     [Tooltip("Hiding plays the same animation backwards, this many times faster")]
     public float hideSpeed = 1.6f;
 
@@ -86,8 +88,11 @@ public class RingWorldTransition : UdonSharpBehaviour
     // 0 = prompt hidden, 1 = fully shown; each child of the prompt scales around its own centre
     private float promptBlend;
     private Vector3[] promptBaseScale;
-    // seconds into the rope animation: 0 = ropes hidden, ropesRiseTime = fully grown (the pylons are always shown)
+    // seconds into the frame animation: pylons rise during the first pylonsRiseTime, then the ropes grow
+    // (0 = everything hidden, FrameDuration() = fully shown)
     private float frameT;
+    private Transform pylons;
+    private float[] pylonBaseScaleY;
     private int ropeCount;
     private Vector3[] ropeStart;
     private Vector3[] ropeDir;
@@ -138,6 +143,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         ShowPrompt(false);
         SetPromptBlend(0f);
         CacheRopes();
+        CachePylons();
         SetFrame(0f);
     }
 
@@ -274,12 +280,12 @@ public class RingWorldTransition : UdonSharpBehaviour
 
     private float FrameDuration()
     {
-        return Mathf.Max(ropesRiseTime, 0.01f);
+        return Mathf.Max(pylonsRiseTime, 0.01f) + Mathf.Max(ropesRiseTime, 0.01f);
     }
 
     private void UpdateFrame()
     {
-        if (ropes == null) return;
+        if (ropes == null && pylons == null) return;
         float target = inside ? FrameDuration() : 0f;
         if (Mathf.Approximately(frameT, target)) return;
         float speed = inside ? 1f : hideSpeed;
@@ -309,10 +315,39 @@ public class RingWorldTransition : UdonSharpBehaviour
         }
     }
 
+    // The Pylons object is a sibling of Ropes; each pylon grows up from the floor (its origin) by scaling in Y.
+    private void CachePylons()
+    {
+        if (ropes == null || ropes.parent == null) return;
+        pylons = ropes.parent.Find("Pylons");
+        if (pylons == null) return;
+        pylonBaseScaleY = new float[pylons.childCount];
+        for (int i = 0; i < pylonBaseScaleY.Length; i++) pylonBaseScaleY[i] = pylons.GetChild(i).localScale.y;
+    }
+
     private void SetFrame(float t)
     {
         frameT = t;
-        float ropeK = Mathf.Clamp01(t / Mathf.Max(ropesRiseTime, 0.01f));
+        float pylonTime = Mathf.Max(pylonsRiseTime, 0.01f);
+        float pylonK = Mathf.Clamp01(t / pylonTime);
+        float ropeK = Mathf.Clamp01((t - pylonTime) / Mathf.Max(ropesRiseTime, 0.01f));
+
+        if (pylons != null)
+        {
+            bool pylonsVisible = pylonK > 0f;
+            if (pylons.gameObject.activeSelf != pylonsVisible) pylons.gameObject.SetActive(pylonsVisible);
+            if (pylonsVisible)
+            {
+                float rise = EaseOut(pylonK);
+                for (int i = 0; i < pylonBaseScaleY.Length; i++)
+                {
+                    Transform pylon = pylons.GetChild(i);
+                    Vector3 scale = pylon.localScale;
+                    scale.y = Mathf.Max(pylonBaseScaleY[i] * rise, 0.0001f);
+                    pylon.localScale = scale;
+                }
+            }
+        }
 
         if (ropes == null) return;
         bool ropesVisible = ropeK > 0f;
