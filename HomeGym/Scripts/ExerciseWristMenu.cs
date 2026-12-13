@@ -111,6 +111,10 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     private bool _shown;
     private float _gestureTimer;
+    // Debug logging: why the panel is not showing (logged when it changes) and the gesture values (throttled).
+    private const string LOG = "[WristMenu] ";
+    private string _lastBlock = "";
+    private float _nextGestureLog;
     private float _pop;
     private bool _interactive;
 
@@ -273,16 +277,15 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     public override void PostLateUpdate()
     {
-        if (!Networking.IsOwner(gameObject) || panel == null) return;
+        if (panel == null) { LogBlock("panel reference is not assigned"); return; }
+        if (!Networking.IsOwner(gameObject)) { LogBlock("local player does not own this wrist menu object"); return; }
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
         float dt = Time.deltaTime;
 
-        if (!_enabled || !player.IsUserInVR() || !SessionRunning())
-        {
-            Hide();
-            return;
-        }
+        if (!_enabled) { LogBlock("disabled in settings"); Hide(); return; }
+        if (!player.IsUserInVR()) { LogBlock("player is not in VR"); Hide(); return; }
+        if (!SessionRunning()) { LogBlock("no exercise running (tracker " + (tracker == null ? "not found" : "idle") + ")"); Hide(); return; }
 
         VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
         Vector3 wrist = player.GetBonePosition(HumanBodyBones.LeftHand);
@@ -292,6 +295,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         // Avatars without hand bones give no palm to read.
         if (wrist == Vector3.zero || index == Vector3.zero || little == Vector3.zero)
         {
+            LogBlock("left hand bones missing (wrist " + (wrist == Vector3.zero ? "no" : "ok") + ", index " + (index == Vector3.zero ? "no" : "ok") + ", little/ring " + (little == Vector3.zero ? "no" : "ok") + ")");
             Hide();
             return;
         }
@@ -300,10 +304,12 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         Vector3 palm = Vector3.Cross(index - wrist, little - wrist);
         if (palm.sqrMagnitude < 0.0000001f)
         {
+            LogBlock("palm normal is degenerate");
             Hide();
             return;
         }
         palm.Normalize();
+        LogBlock("");
         Vector3 palmCenter = (wrist + (index + little) * 0.5f) * 0.5f;
         Vector3 toHead = head.position - palmCenter;
         float distance = toHead.magnitude;
@@ -312,6 +318,14 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
         Vector3 rightTip = GetRightFingertip(player);
         bool wanted = WantShown(palm, toHead, head.rotation * Vector3.forward, distance, rightTip);
+        if (Time.time >= _nextGestureLog)
+        {
+            _nextGestureLog = Time.time + 1f;
+            Debug.Log(LOG + "gesture: wanted=" + wanted + " shown=" + _shown + " distance=" + distance.ToString("F2") + "/" + maxHandDistance
+                + " facing=" + Vector3.Dot(palm, toHead).ToString("F2") + " (need " + (_shown ? hideFacing : showFacing) + ")"
+                + " gaze=" + Vector3.Dot(head.rotation * Vector3.forward, -toHead).ToString("F2") + " (need " + (_shown ? hideGaze : showGaze) + ")"
+                + " timer=" + _gestureTimer.ToString("F2"), this);
+        }
         UpdateGesture(wanted, dt);
         if (!_shown && _pop <= 0f) return;
 
@@ -356,12 +370,22 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         if (_gestureTimer < (wanted ? showDelay : hideDelay)) return;
         _gestureTimer = 0f;
         _shown = wanted;
+        Debug.Log(LOG + (_shown ? "gesture held, showing panel" : "gesture lost, hiding panel"), this);
         if (_shown)
         {
             if (clickSound != null) clickSound.PlayClip(openClip);
             if (_haptics) Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.08f, 0.4f, 150f);
         }
         _dialDragging = false;
+    }
+
+    // Logs why the panel can't show, once per change of reason; an empty reason means nothing blocks it.
+    private void LogBlock(string reason)
+    {
+        if (reason == _lastBlock) return;
+        _lastBlock = reason;
+        if (reason == "") Debug.Log(LOG + "all preconditions met, evaluating gesture", this);
+        else Debug.Log(LOG + "not showing: " + reason, this);
     }
 
     private void Hide()
@@ -385,7 +409,11 @@ public class ExerciseWristMenu : UdonSharpBehaviour
             if (panel.gameObject.activeSelf) panel.gameObject.SetActive(false);
             return;
         }
-        if (!panel.gameObject.activeSelf) panel.gameObject.SetActive(true);
+        if (!panel.gameObject.activeSelf)
+        {
+            Debug.Log(LOG + "activating panel " + panel.name, this);
+            panel.gameObject.SetActive(true);
+        }
         if (panelBody != null)
         {
             float s = Mathf.Lerp(0.6f, 1f, _pop * (2f - _pop));
