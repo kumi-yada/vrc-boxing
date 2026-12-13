@@ -239,6 +239,37 @@ public static class HoloUi
         AddImage(bar, kit.Glow, Cyan);
     }
 
+    // `count` tick marks around a dial, clockwise from the top, each an instance of the shared HoloDialTick prefab (one
+    // glowing bar) named Tick0..: its centre `radius` from the dial's centre, turned to point outwards. Every third is
+    // a major tick, `major` big and brighter; the rest are `minor` big. Any dial size works, as only the instances'
+    // own position, size and colour are set.
+    public static void AddDialTicks(HoloKit kit, RectTransform dial, int count, float radius, Vector2 major, Vector2 minor)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            bool isMajor = i % 3 == 0;
+            float angle = 360f * i / count;
+            RectTransform tick = InstantiateKitPrefab(kit, "HoloDialTick", dial, root => Place(root, 0f, 0f, 1f, 4f), BuildDialTick);
+            tick.name = "Tick" + i;
+            tick.anchorMin = new Vector2(0.5f, 0.5f);
+            tick.anchorMax = new Vector2(0.5f, 0.5f);
+            tick.pivot = new Vector2(0.5f, 0.5f);
+            tick.anchoredPosition = new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad)) * radius;
+            tick.localRotation = Quaternion.Euler(0f, 0f, -angle);
+            tick.sizeDelta = isMajor ? major : minor;
+            Image image = tick.GetComponent<Image>();
+            image.color = WithAlpha(Cyan, isMajor ? 0.8f : 0.45f);
+            // Fields set on a prefab instance by script are only saved once recorded as overrides.
+            PrefabUtility.RecordPrefabInstancePropertyModifications(tick);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(image);
+        }
+    }
+
+    private static void BuildDialTick(HoloKit kit, RectTransform root)
+    {
+        AddImage(root, kit.Glow, Cyan);
+    }
+
     public const float DividerHeight = 3f;
 
     // A horizontal rule `width` wide centred at height y of `parent`: a thin line with a bright core and a dot at each

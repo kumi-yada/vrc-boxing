@@ -14,7 +14,8 @@ using static HoloUi;
 //  - TuneDeck moves under a new TunePanel canvas (its own chrome and pointer target) beside the Panel, turned a little
 //    towards the player; ExcerciseUI.tuneDeck then points at TunePanel, which it shows to supporters only.
 //  - DetailPage gets BreakColumn: the dial (finger drag or pointer segments), the time in its middle, START BREAK and
-//    the set counter with - / +. ExcerciseUI drives it through the player's ExerciseWristMenu.
+//    the set counter with - / +. ExcerciseUI drives it through the player's ExerciseWristMenu. Its ticks are
+//    HoloDialTick instances; a column built before that has its hand-built ticks swapped for them.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -76,6 +77,7 @@ public static class ExerciseMenuBreakBuilder
             SerializedObject so = new SerializedObject(ui);
             // The column copies the tuning's rail, so it is built while the tuning is still in place.
             bool changed = AddBreakColumn(kit, so, ui);
+            changed |= ReplaceHandBuiltTicks(kit, so);
             changed |= MoveTuneDeck(kit, so);
             if (!changed)
             {
@@ -130,15 +132,7 @@ public static class ExerciseMenuBreakBuilder
         RectTransform hole = NewUi("Hole", dial);
         hole.sizeDelta = new Vector2(DialHole, DialHole);
         AddImage(hole, kit.Panel, WithAlpha(PanelColor, 0.95f)).sprite = kit.Disc;
-        for (int i = 0; i < DialSegments; i++)
-        {
-            RectTransform tickPivot = NewUi("Tick" + i, dial);
-            tickPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * i / DialSegments);
-            RectTransform tick = NewUi("Mark", tickPivot);
-            tick.anchoredPosition = new Vector2(0f, DialSize * 0.5f + 4f);
-            tick.sizeDelta = new Vector2(1.4f, i % 3 == 0 ? 6f : 3.5f);
-            AddImage(tick, kit.Glow, WithAlpha(Cyan, i % 3 == 0 ? 0.8f : 0.45f));
-        }
+        AddMenuDialTicks(kit, dial);
         RectTransform knobPivot = NewUi("KnobPivot", dial);
         knobPivot.localRotation = Quaternion.Euler(0f, 0f, -120f);
         RectTransform knob = NewUi("Knob", knobPivot);
@@ -198,6 +192,40 @@ public static class ExerciseMenuBreakBuilder
         so.FindProperty("breakDialOuterRadius").floatValue = DialSize * 0.5f + 10f;
         so.FindProperty("breakDialIdleColor").colorValue = WithAlpha(Cyan, 0.75f);
         so.FindProperty("breakDialRunningColor").colorValue = WithAlpha(GoColor, 0.85f);
+        return true;
+    }
+
+    private static void AddMenuDialTicks(HoloKit kit, RectTransform dial)
+    {
+        AddDialTicks(kit, dial, DialSegments, DialSize * 0.5f + 4f, new Vector2(1.4f, 6f), new Vector2(1.4f, 3.5f));
+        // In front of the hole, behind the knob, as they were built by hand.
+        Transform hole = dial.Find("Hole");
+        if (hole == null) return;
+        for (int i = 0; i < DialSegments; i++)
+        {
+            Transform tick = dial.Find("Tick" + i);
+            if (tick != null) tick.SetSiblingIndex(hole.GetSiblingIndex() + 1 + i);
+        }
+    }
+
+    // Columns built before the ticks were a prefab have hand-built ticks (a Tick pivot holding a Mark); these are
+    // swapped for HoloDialTick instances.
+    private static bool ReplaceHandBuiltTicks(HoloKit kit, SerializedObject so)
+    {
+        RectTransform dial = so.FindProperty("breakDial").objectReferenceValue as RectTransform;
+        if (dial == null) return false;
+        bool found = false;
+        for (int i = dial.childCount - 1; i >= 0; i--)
+        {
+            Transform child = dial.GetChild(i);
+            if (!child.name.StartsWith("Tick") || PrefabUtility.IsPartOfPrefabInstance(child.gameObject)) continue;
+            UnityEngine.Object.DestroyImmediate(child.gameObject);
+            found = true;
+        }
+        if (!found) return false;
+        AddMenuDialTicks(kit, dial);
+        WristMenuBuilder.SetLayerRecursive(dial, dial.gameObject.layer);
+        RecordInstances(dial);
         return true;
     }
 

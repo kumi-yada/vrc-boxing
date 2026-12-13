@@ -133,15 +133,7 @@ public static class WristMenuBuilder
             RectTransform hole = NewUi("Hole", dial);
             hole.sizeDelta = new Vector2(DialHole, DialHole);
             AddImage(hole, kit.Panel, WithAlpha(PanelColor, 0.95f)).sprite = kit.Disc;
-            for (int i = 0; i < DialSegments; i++)
-            {
-                RectTransform tickPivot = NewUi("Tick" + i, dial);
-                tickPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * i / DialSegments);
-                RectTransform tick = NewUi("Mark", tickPivot);
-                tick.anchoredPosition = new Vector2(0f, DialSize * 0.5f + 2.5f);
-                tick.sizeDelta = new Vector2(0.8f, i % 3 == 0 ? 3.5f : 2f);
-                AddImage(tick, kit.Glow, WithAlpha(Cyan, i % 3 == 0 ? 0.8f : 0.45f));
-            }
+            AddDialTicks(kit, dial, DialSegments, DialSize * 0.5f + 2.5f, new Vector2(0.8f, 3.5f), new Vector2(0.8f, 2f));
             RectTransform knobPivot = NewUi("KnobPivot", dial);
             knobPivot.localRotation = Quaternion.Euler(0f, 0f, -120f);
             RectTransform knob = NewUi("Knob", knobPivot);
