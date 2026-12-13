@@ -40,8 +40,8 @@ public static class WristMenuBuilder
     private const float PanelHeight = 118f;
     private const float DialY = 72f;
     private const float DialSize = 44f;
-    private const float DialHole = 31f;
-    private const int DialSegments = 12;
+    private const float DialHole = DialSize * DialHoleRatio;
+    private const int DialSegments = DialTickCount;
     private const float PadTravel = 0.006f;
     // The VRChat pointer only reaches canvases on the UI layer while its own menu is open.
     private const int PointerLayer = 0;
@@ -120,26 +120,10 @@ public static class WristMenuBuilder
             count.characterSpacing = 6f;
             AddDivider(kit, canvas, 96f, PanelWidth - 14f);
 
-            // ── Dial: a radial fill band (track, fill, hole on top), twelve ticks, a knob at the end of the fill
-            RectTransform dial = Place(NewUi("Dial", canvas), 0f, DialY, DialSize, DialSize);
-            AddImage(Stretch(NewUi("Track", dial)), kit.Glow, WithAlpha(Cyan, 0.12f)).sprite = kit.Disc;
-            Image fill = AddImage(Stretch(NewUi("Fill", dial)), kit.Glow, WithAlpha(Cyan, 0.75f));
-            fill.sprite = kit.Disc;
-            fill.type = Image.Type.Filled;
-            fill.fillMethod = Image.FillMethod.Radial360;
-            fill.fillOrigin = (int)Image.Origin360.Top;
-            fill.fillClockwise = true;
-            fill.fillAmount = 1f / 3f;
-            RectTransform hole = NewUi("Hole", dial);
-            hole.sizeDelta = new Vector2(DialHole, DialHole);
-            AddImage(hole, kit.Panel, WithAlpha(PanelColor, 0.95f)).sprite = kit.Disc;
-            AddDialTicks(kit, dial, DialSegments, DialSize * 0.5f + 2.5f, new Vector2(0.8f, 3.5f), new Vector2(0.8f, 2f));
-            RectTransform knobPivot = NewUi("KnobPivot", dial);
-            knobPivot.localRotation = Quaternion.Euler(0f, 0f, -120f);
-            RectTransform knob = NewUi("Knob", knobPivot);
-            knob.anchoredPosition = new Vector2(0f, (DialSize + DialHole) * 0.25f);
-            knob.sizeDelta = new Vector2(7f, 7f);
-            AddImage(knob, kit.Glow, TextColor).sprite = kit.Disc;
+            // ── Dial: an instance of the shared HoloDial prefab (fill band, ticks, knob)
+            RectTransform dial = AddDial(kit, canvas, 0f, DialY, DialSize);
+            Image fill = DialFill(dial);
+            RectTransform knobPivot = DialKnobPivot(dial);
 
             TextMeshProUGUI time = AddLabel(kit, Place(NewUi("Time", canvas), 0f, DialY + 2f, 24f, 10f), 9f, TextColor, TextAlignmentOptions.Center);
             time.fontStyle = FontStyles.Bold;

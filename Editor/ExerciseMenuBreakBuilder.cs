@@ -14,8 +14,8 @@ using static HoloUi;
 //  - TuneDeck moves under a new TunePanel canvas (its own chrome and pointer target) beside the Panel, turned a little
 //    towards the player; ExcerciseUI.tuneDeck then points at TunePanel, which it shows to supporters only.
 //  - DetailPage gets BreakColumn: the dial (finger drag or pointer segments), the time in its middle, START BREAK and
-//    the set counter with - / +. ExcerciseUI drives it through the player's ExerciseWristMenu. Its ticks are
-//    HoloDialTick instances; a column built before that has its hand-built ticks swapped for them.
+//    the set counter with - / +. ExcerciseUI drives it through the player's ExerciseWristMenu. The dial is a
+//    HoloDial instance; a column built before that has its hand-built dial swapped for one.
 //
 // Headless:
 // Unity -batchmode -nographics -quit -projectPath <project> \
@@ -34,8 +34,8 @@ public static class ExerciseMenuBreakBuilder
     // Inside the column (from its bottom centre).
     private const float DialY = 128f;
     private const float DialSize = 84f;
-    private const float DialHole = 60f;
-    private const int DialSegments = 12;
+    private const float DialHole = DialSize * DialHoleRatio;
+    private const int DialSegments = DialTickCount;
     private const float BreakPadY = 62f;
     private const float SetRowY = 24f;
 
@@ -77,7 +77,7 @@ public static class ExerciseMenuBreakBuilder
             SerializedObject so = new SerializedObject(ui);
             // The column copies the tuning's rail, so it is built while the tuning is still in place.
             bool changed = AddBreakColumn(kit, so, ui);
-            changed |= ReplaceHandBuiltTicks(kit, so);
+            changed |= ReplaceHandBuiltDial(kit, so);
             changed |= MoveTuneDeck(kit, so);
             if (!changed)
             {
@@ -119,26 +119,10 @@ public static class ExerciseMenuBreakBuilder
             copy.SetActive(true);
         }
 
-        // ── Dial: a radial fill band (track, fill, hole on top), twelve ticks, a knob at the end of the fill
-        RectTransform dial = Place(NewUi("Dial", column), 0f, DialY, DialSize, DialSize);
-        AddImage(Stretch(NewUi("Track", dial)), kit.Glow, WithAlpha(Cyan, 0.12f)).sprite = kit.Disc;
-        Image fill = AddImage(Stretch(NewUi("Fill", dial)), kit.Glow, WithAlpha(Cyan, 0.75f));
-        fill.sprite = kit.Disc;
-        fill.type = Image.Type.Filled;
-        fill.fillMethod = Image.FillMethod.Radial360;
-        fill.fillOrigin = (int)Image.Origin360.Top;
-        fill.fillClockwise = true;
-        fill.fillAmount = 1f / 3f;
-        RectTransform hole = NewUi("Hole", dial);
-        hole.sizeDelta = new Vector2(DialHole, DialHole);
-        AddImage(hole, kit.Panel, WithAlpha(PanelColor, 0.95f)).sprite = kit.Disc;
-        AddMenuDialTicks(kit, dial);
-        RectTransform knobPivot = NewUi("KnobPivot", dial);
-        knobPivot.localRotation = Quaternion.Euler(0f, 0f, -120f);
-        RectTransform knob = NewUi("Knob", knobPivot);
-        knob.anchoredPosition = new Vector2(0f, (DialSize + DialHole) * 0.25f);
-        knob.sizeDelta = new Vector2(12f, 12f);
-        AddImage(knob, kit.Glow, TextColor).sprite = kit.Disc;
+        // ── Dial: an instance of the shared HoloDial prefab (fill band, ticks, knob)
+        RectTransform dial = AddDial(kit, column, 0f, DialY, DialSize);
+        Image fill = DialFill(dial);
+        RectTransform knobPivot = DialKnobPivot(dial);
 
         TextMeshProUGUI time = AddLabel(kit, Place(NewUi("Time", column), 0f, DialY + 4f, 50f, 20f), 17f, TextColor, TextAlignmentOptions.Center);
         time.fontStyle = FontStyles.Bold;
@@ -195,37 +179,35 @@ public static class ExerciseMenuBreakBuilder
         return true;
     }
 
-    private static void AddMenuDialTicks(HoloKit kit, RectTransform dial)
+    // Columns built before the dial was a prefab have a hand-built one; it is swapped for a HoloDial instance in its
+    // place, and its pointer segments move over to the new dial.
+    private static bool ReplaceHandBuiltDial(HoloKit kit, SerializedObject so)
     {
-        AddDialTicks(kit, dial, DialSegments, DialSize * 0.5f + 4f, new Vector2(1.4f, 6f), new Vector2(1.4f, 3.5f));
-        // In front of the hole, behind the knob, as they were built by hand.
-        Transform hole = dial.Find("Hole");
-        if (hole == null) return;
+        RectTransform old = so.FindProperty("breakDial").objectReferenceValue as RectTransform;
+        if (old == null || PrefabUtility.IsPartOfPrefabInstance(old.gameObject)) return false;
+        RectTransform column = (RectTransform)old.parent;
+        RectTransform dial = AddDial(kit, column, old.anchoredPosition.x, old.anchoredPosition.y, old.sizeDelta.x);
+        dial.SetSiblingIndex(old.GetSiblingIndex());
+        for (int i = old.childCount - 1; i >= 0; i--)
+        {
+            Transform child = old.GetChild(i);
+            if (child.name.StartsWith("Segment")) child.SetParent(dial, false);
+        }
+        // Keep the segments in order, after the dial's own parts.
         for (int i = 0; i < DialSegments; i++)
         {
-            Transform tick = dial.Find("Tick" + i);
-            if (tick != null) tick.SetSiblingIndex(hole.GetSiblingIndex() + 1 + i);
+            Transform segment = dial.Find("Segment" + i);
+            if (segment != null) segment.SetAsLastSibling();
         }
-    }
-
-    // Columns built before the ticks were a prefab have hand-built ticks (a Tick pivot holding a Mark); these are
-    // swapped for HoloDialTick instances.
-    private static bool ReplaceHandBuiltTicks(HoloKit kit, SerializedObject so)
-    {
-        RectTransform dial = so.FindProperty("breakDial").objectReferenceValue as RectTransform;
-        if (dial == null) return false;
-        bool found = false;
-        for (int i = dial.childCount - 1; i >= 0; i--)
-        {
-            Transform child = dial.GetChild(i);
-            if (!child.name.StartsWith("Tick") || PrefabUtility.IsPartOfPrefabInstance(child.gameObject)) continue;
-            UnityEngine.Object.DestroyImmediate(child.gameObject);
-            found = true;
-        }
-        if (!found) return false;
-        AddMenuDialTicks(kit, dial);
-        WristMenuBuilder.SetLayerRecursive(dial, dial.gameObject.layer);
+        UnityEngine.Object.DestroyImmediate(old.gameObject);
+        WristMenuBuilder.SetLayerRecursive(dial, column.gameObject.layer);
         RecordInstances(dial);
+
+        so.FindProperty("breakDial").objectReferenceValue = dial;
+        so.FindProperty("breakDialFill").objectReferenceValue = DialFill(dial);
+        so.FindProperty("breakKnobPivot").objectReferenceValue = DialKnobPivot(dial);
+        so.FindProperty("breakDialInnerRadius").floatValue = DialHole * 0.5f - 8f;
+        so.FindProperty("breakDialOuterRadius").floatValue = DialSize * 0.5f + 10f;
         return true;
     }
 

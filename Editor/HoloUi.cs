@@ -239,35 +239,93 @@ public static class HoloUi
         AddImage(bar, kit.Glow, Cyan);
     }
 
-    // `count` tick marks around a dial, clockwise from the top, each an instance of the shared HoloDialTick prefab (one
-    // glowing bar) named Tick0..: its centre `radius` from the dial's centre, turned to point outwards. Every third is
-    // a major tick, `major` big and brighter; the rest are `minor` big. Any dial size works, as only the instances'
-    // own position, size and colour are set.
-    public static void AddDialTicks(HoloKit kit, RectTransform dial, int count, float radius, Vector2 major, Vector2 minor)
+    // The dial's proportions, as fractions of its size: the hole in the middle of the fill band, how far the ticks'
+    // centres sit from the dial's centre, the ticks' and the knob's sizes.
+    public const float DialHoleRatio = 0.71f;
+    public const int DialTickCount = 12;
+    private const float DialTickRadius = 0.552f;
+    private static readonly Vector2 DialMajorTick = new Vector2(0.017f, 0.075f);
+    private static readonly Vector2 DialMinorTick = new Vector2(0.017f, 0.044f);
+    private const float DialKnobSize = 0.15f;
+
+    // A break dial `size` units across centred at (x, y) of `parent`: a radial fill band (Track, Fill, Hole on top),
+    // twelve ticks and a Knob at the end of the fill on a KnobPivot turned about the centre. An instance of the shared
+    // HoloDial prefab; its parts are anchored in fractions of the dial, so any size works. DialFill and DialKnobPivot
+    // find the parts a script drives.
+    public static RectTransform AddDial(HoloKit kit, RectTransform parent, float x, float y, float size)
     {
-        for (int i = 0; i < count; i++)
+        RectTransform dial = InstantiateKitPrefab(kit, "HoloDial", parent, root => Place(root, 0f, 0f, 100f, 100f), BuildDial);
+        dial.name = "Dial";
+        Place(dial, x, y, size, size);
+        // Fields set on a prefab instance by script are only saved once recorded as overrides.
+        PrefabUtility.RecordPrefabInstancePropertyModifications(dial.gameObject);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(dial);
+        return dial;
+    }
+
+    public static Image DialFill(RectTransform dial)
+    {
+        return dial.Find("Fill").GetComponent<Image>();
+    }
+
+    public static RectTransform DialKnobPivot(RectTransform dial)
+    {
+        return (RectTransform)dial.Find("KnobPivot");
+    }
+
+    private static void BuildDial(HoloKit kit, RectTransform root)
+    {
+        AddImage(Stretch(NewUi("Track", root)), kit.Glow, WithAlpha(Cyan, 0.12f)).sprite = kit.Disc;
+        Image fill = AddImage(Stretch(NewUi("Fill", root)), kit.Glow, WithAlpha(Cyan, 0.75f));
+        fill.sprite = kit.Disc;
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Radial360;
+        fill.fillOrigin = (int)Image.Origin360.Top;
+        fill.fillClockwise = true;
+        fill.fillAmount = 1f / 3f;
+        RectTransform hole = Fraction(NewUi("Hole", root), new Vector2(0.5f, 0.5f), new Vector2(DialHoleRatio, DialHoleRatio));
+        AddImage(hole, kit.Panel, WithAlpha(PanelColor, 0.95f)).sprite = kit.Disc;
+
+        // Each tick is an instance of the shared HoloDialTick prefab (one glowing bar), clockwise from the top, turned to
+        // point outwards; every third is a major tick, longer and brighter. The dial is square, so a bar anchored in
+        // fractions keeps its shape when turned.
+        for (int i = 0; i < DialTickCount; i++)
         {
-            bool isMajor = i % 3 == 0;
-            float angle = 360f * i / count;
-            RectTransform tick = InstantiateKitPrefab(kit, "HoloDialTick", dial, root => Place(root, 0f, 0f, 1f, 4f), BuildDialTick);
+            bool major = i % 3 == 0;
+            float angle = 360f * i / DialTickCount;
+            Vector2 centre = new Vector2(0.5f, 0.5f)
+                             + new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad)) * DialTickRadius;
+            RectTransform tick = InstantiateKitPrefab(kit, "HoloDialTick", root, r => Place(r, 0f, 0f, 1f, 4f), BuildDialTick);
             tick.name = "Tick" + i;
-            tick.anchorMin = new Vector2(0.5f, 0.5f);
-            tick.anchorMax = new Vector2(0.5f, 0.5f);
-            tick.pivot = new Vector2(0.5f, 0.5f);
-            tick.anchoredPosition = new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad)) * radius;
+            Fraction(tick, centre, major ? DialMajorTick : DialMinorTick);
             tick.localRotation = Quaternion.Euler(0f, 0f, -angle);
-            tick.sizeDelta = isMajor ? major : minor;
             Image image = tick.GetComponent<Image>();
-            image.color = WithAlpha(Cyan, isMajor ? 0.8f : 0.45f);
-            // Fields set on a prefab instance by script are only saved once recorded as overrides.
+            image.color = WithAlpha(Cyan, major ? 0.8f : 0.45f);
             PrefabUtility.RecordPrefabInstancePropertyModifications(tick);
             PrefabUtility.RecordPrefabInstancePropertyModifications(image);
         }
+
+        RectTransform knobPivot = Stretch(NewUi("KnobPivot", root));
+        knobPivot.localRotation = Quaternion.Euler(0f, 0f, -120f);
+        RectTransform knob = Fraction(NewUi("Knob", knobPivot), new Vector2(0.5f, 0.5f + (1f + DialHoleRatio) * 0.25f),
+            new Vector2(DialKnobSize, DialKnobSize));
+        AddImage(knob, kit.Glow, TextColor).sprite = kit.Disc;
     }
 
     private static void BuildDialTick(HoloKit kit, RectTransform root)
     {
         AddImage(root, kit.Glow, Cyan);
+    }
+
+    // Spans `size` (fractions of the parent) centred on `centre` (a fraction of the parent), so it scales with it.
+    private static RectTransform Fraction(RectTransform rt, Vector2 centre, Vector2 size)
+    {
+        rt.anchorMin = centre - size * 0.5f;
+        rt.anchorMax = centre + size * 0.5f;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        return rt;
     }
 
     public const float DividerHeight = 3f;
