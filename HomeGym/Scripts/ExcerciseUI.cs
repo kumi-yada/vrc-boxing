@@ -153,6 +153,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI infoLabel;
     [SerializeField] private MenuPad startPad;
     [SerializeField] private MenuPad finishPad;
+    [Tooltip("Optional: measures the standing height again. Shown while the exercise is not being calibrated; the calibration is otherwise kept until the player leaves.")]
+    [SerializeField] private MenuPad recalibratePad;
     [SerializeField] private TextMeshProUGUI countLabel;
     [SerializeField] private TextMeshProUGUI unitLabel;
     [SerializeField] private TextMeshProUGUI bestLabel;
@@ -337,12 +339,13 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = tabPads.Length + 8 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length;
+        int count = tabPads.Length + 9 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
         _pads[n++] = startPad;
         _pads[n++] = finishPad;
+        _pads[n++] = recalibratePad;
         _pads[n++] = groupBackPad;
         _pads[n++] = guideBackPad;
         _pads[n++] = guideNextPad;
@@ -762,6 +765,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     public void _OnStart()
     {
         tracker.ResetReps();
+        tracker.BeginExercise();
+        RefreshPage();
+    }
+
+    public void _OnRecalibrate()
+    {
+        tracker.ResetReps();
         tracker.Recalibrate();
         RefreshPage();
     }
@@ -940,6 +950,7 @@ public class ExcerciseUI : UdonSharpBehaviour
                            + (tracker.IsHoldExercise(exercise) ? _txtHold : _txtReps));
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
+        if (recalibratePad != null) SetActive(recalibratePad.gameObject, state != ExcerciseTracker.STATE_CALIBRATING);
         if (wristHintLabel != null)
         {
             bool hint = _wristMenuOn && state != ExcerciseTracker.STATE_IDLE && Networking.LocalPlayer.IsUserInVR();
@@ -1114,6 +1125,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtBest = Translate("exercise.best");
         _txtStandStill = Translate("exercise.standstill");
         _txtPressStart = Translate("exercise.pressstart");
+        if (recalibratePad != null) recalibratePad.SetLabel(TranslateOr("exercise.recalibrate", "RECALIBRATE"));
         _txtGo = Translate("exercise.go");
         _txtHolding = Translate("exercise.holding");
         _txtGetInto = Translate("exercise.getinto");

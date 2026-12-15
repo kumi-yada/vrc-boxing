@@ -77,6 +77,7 @@ public static class ExerciseMenuBreakBuilder
             SerializedObject so = new SerializedObject(ui);
             // The column copies the tuning's rail, so it is built while the tuning is still in place.
             bool changed = AddBreakColumn(kit, so, ui);
+            changed |= AddRecalibratePad(so, ui);
             changed |= ReplaceHandBuiltDial(kit, so);
             changed |= MoveTuneDeck(kit, so);
             if (!changed)
@@ -176,6 +177,35 @@ public static class ExerciseMenuBreakBuilder
         so.FindProperty("breakDialOuterRadius").floatValue = DialSize * 0.5f + 10f;
         so.FindProperty("breakDialIdleColor").colorValue = WithAlpha(Cyan, 0.75f);
         so.FindProperty("breakDialRunningColor").colorValue = WithAlpha(GoColor, 0.85f);
+        return true;
+    }
+
+    // RECALIBRATE, a small pad under START / FINISH: the exercise keeps its calibration until the player leaves, so this
+    // is the way to measure the standing height again.
+    private static bool AddRecalibratePad(SerializedObject so, ExcerciseUI ui)
+    {
+        SerializedProperty padProp = so.FindProperty("recalibratePad");
+        if (padProp.objectReferenceValue != null) return false;
+        MenuPad start = (MenuPad)so.FindProperty("startPad").objectReferenceValue;
+        MenuPad finish = (MenuPad)so.FindProperty("finishPad").objectReferenceValue;
+        if (start == null || finish == null) throw new Exception("ExerciseMenu has no start or finish pad");
+        GameObject button = AssetDatabase.LoadAssetAtPath<GameObject>(ButtonPrefabPath);
+        if (button == null) throw new Exception("Missing prefab " + ButtonPrefabPath);
+        RectTransform startRect = (RectTransform)start.transform;
+        RectTransform parent = (RectTransform)startRect.parent;
+        const float height = 16f;
+        float width = Mathf.Min(startRect.sizeDelta.x, 70f);
+        float y = startRect.anchoredPosition.y - startRect.sizeDelta.y * 0.5f - height * 0.5f - 6f;
+
+        MenuPad pad = NewPad(button, parent, finish, "Recalibrate", startRect.anchoredPosition.x, y, width, height, Cyan,
+            "RECALIBRATE", 7f, "_OnRecalibrate", 1f / finish.localUnitsPerMeter);
+        WristMenuBuilder.SetLayerRecursive(pad.transform, finish.gameObject.layer);
+        pad.menu = ui;
+        pad.wristMenu = null;
+        UdonSharpEditorUtility.CopyProxyToUdon(pad);
+        if (PrefabUtility.IsPartOfPrefabInstance(pad)) WristMenuBuilder.RecordPadOverrides(pad);
+        RecordInstances(pad.transform);
+        padProp.objectReferenceValue = pad;
         return true;
     }
 
