@@ -44,7 +44,7 @@ public static class RingArenaSessionBuilder
     private const float MetersPerUnit = 0.0022f;
     // button centres below the board's centre, in board units
     private const float ButtonDrop = 85f;
-    // three pads in a row under the board: LEAVE, NEW ROOM, FINISH / CONFIRM
+    // three pads in a row under the board: LEAVE, NEW ROOM / RESTART, FINISH / CONFIRM
     private const float ButtonSpread = 82f;
 
     private static readonly Type[] ProgramTypes = { typeof(RingArenaSession), typeof(RingRoomBoundary), typeof(RingArenaButton) };
