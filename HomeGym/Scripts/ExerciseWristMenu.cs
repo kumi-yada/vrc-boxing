@@ -99,6 +99,8 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     [SerializeField] private int countdownSeconds = 3;
     [SerializeField] private AudioClip breakEndClip;
 
+    // The wrist menu is switched off for now: it never shows, whatever the saved setting says.
+    private const bool WRIST_MENU_AVAILABLE = false;
     private bool _enabled = true;
     private bool _haptics = true;
     private bool _restored;
@@ -128,6 +130,8 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private float _lastDialTurn;
 
     private int _sets = 1;
+    // The exercise whose set counter this is: the last one started. Only one set count is active at a time.
+    private int _startedExercise = ExcerciseTracker.EXERCISE_NONE;
     private int _lastState = -1;
     private int _lastExercise = -2;
 
@@ -143,7 +147,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private string _txtRest = "REST";
     private string _txtSet = "SET {0}";
     private string _txtNextSet = "NEXT SET {0}";
-    private string _txtStartBreak = "START BREAK";
+    private string _txtStartBreak = "START";
     private string _txtSkipBreak = "SKIP BREAK";
     // The shown name of _nameExercise, looked up again when the exercise or the language changes.
     private int _nameExercise = -2;
@@ -185,7 +189,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     public void ApplySettings(bool enabled, bool haptics)
     {
-        _enabled = enabled;
+        _enabled = enabled && WRIST_MENU_AVAILABLE;
         _haptics = haptics;
         if (!_enabled) Hide();
     }
@@ -195,7 +199,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         if (!player.isLocal || !Networking.IsOwner(gameObject)) return;
         _restored = true;
         bool flag;
-        if (PlayerData.TryGetBool(player, KEY_ENABLED, out flag)) _enabled = flag;
+        if (PlayerData.TryGetBool(player, KEY_ENABLED, out flag)) _enabled = flag && WRIST_MENU_AVAILABLE;
         if (PlayerData.TryGetBool(player, KEY_HAPTICS, out flag)) _haptics = flag;
         int seconds;
         if (PlayerData.TryGetInt(player, KEY_BREAK_SECONDS, out seconds)) _breakSeconds = ClampBreak(seconds);
@@ -211,13 +215,15 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
-        // A new start (or another exercise) begins again at set 1; finishing drops a running break.
-        if (exercise != _lastExercise || (state != ExcerciseTracker.STATE_IDLE && _lastState == ExcerciseTracker.STATE_IDLE))
+        // Starting a set ends the break. Starting a different exercise than the last one begins again at set 1.
+        // Merely selecting an exercise changes nothing here, so the counter stays with the one that was started.
+        if (state != ExcerciseTracker.STATE_IDLE && _lastState == ExcerciseTracker.STATE_IDLE)
         {
-            _sets = 1;
+            if (exercise != _startedExercise) _sets = 1;
+            _startedExercise = exercise;
             if (_breakRunning) StopBreak(false);
         }
-        if (state == ExcerciseTracker.STATE_IDLE && _breakRunning) StopBreak(false);
+        if (exercise != _lastExercise && _breakRunning) StopBreak(false);
         _lastState = state;
         _lastExercise = exercise;
 
@@ -255,8 +261,6 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         _breakRunning = true;
         _breakEnd = Time.time + _breakSeconds;
         _lastCountdown = _breakSeconds + 1;
-        // The set just done is behind; the counter shows the one coming up after the break.
-        _sets++;
         if (clickSound != null) clickSound.PlayClip(breakStartClip);
     }
 
@@ -572,11 +576,30 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
     // ── Shared with the exercise menu ────────────────────────────────
 
-    // Starts a break, or skips the one running. A break only starts while an exercise runs.
+    // Starts a break, or skips the one running. A break only starts once the set is finished.
     public void ToggleBreak()
     {
         if (_breakRunning) StopBreak(false);
-        else if (SessionRunning()) StartBreak();
+        else if (CanBreak()) StartBreak();
+    }
+
+    // True when the selected exercise is the one that was started (so the break and set counter belong to it).
+    public bool IsSelectedExerciseStarted()
+    {
+        if (tracker == null) return false;
+        int exercise = tracker.GetSelectedExercise();
+        return exercise != ExcerciseTracker.EXERCISE_NONE && exercise == _startedExercise;
+    }
+
+    public bool CanBreak()
+    {
+        return IsSelectedExerciseStarted() && !SessionRunning();
+    }
+
+    // Called by ExcerciseUI when a running set is finished: the counter moves on to the next set.
+    public void OnSetFinished()
+    {
+        _sets = Mathf.Clamp(_sets + 1, 1, 99);
     }
 
     public void StepSets(int delta)
@@ -686,7 +709,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         }
         if (knobPivot != null) knobPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * fraction);
 
-        SetText(setLabel, (_breakRunning ? _txtNextSet : _txtSet).Replace("{0}", _sets.ToString()));
+        SetText(setLabel, (SessionRunning() ? _txtSet : _txtNextSet).Replace("{0}", _sets.ToString()));
         if (breakPad != null)
         {
             breakPad.SetLabel(_breakRunning ? _txtSkipBreak : _txtStartBreak);

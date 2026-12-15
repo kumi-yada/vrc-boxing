@@ -264,7 +264,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _hudOn = true;
     private bool _repSoundOn = true;
     private bool _hapticsOn = true;
-    private bool _wristMenuOn = true;
+    // The wrist menu is switched off for now, and its settings toggle hidden.
+    private bool _wristMenuOn = false;
     private GameSettings gameSettings;
     private bool _restored;
 
@@ -302,7 +303,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtRest = "REST";
     private string _txtSet = "SET {0}";
     private string _txtNextSet = "NEXT SET {0}";
-    private string _txtStartBreak = "START BREAK";
+    private string _txtStartBreak = "START";
     private string _txtSkipBreak = "SKIP BREAK";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
     // Progress texts, the activity names in PlayerProgress ACT_* order.
@@ -771,7 +772,9 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnFinish()
     {
+        bool wasRunning = tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE;
         tracker.StopTracking();
+        if (wasRunning && wristMenu != null) wristMenu.OnSetFinished();
         int exercise = tracker.GetSelectedExercise();
         int score = tracker.IsHoldExercise(exercise)
             ? Mathf.FloorToInt(tracker.GetHoldTime())
@@ -936,7 +939,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     // count while an exercise runs, so their pads show only then.
     private void RefreshBreak()
     {
-        bool shown = wristMenu != null;
+        // Only once this exercise has been started, so a different exercise never shows another one's set count.
+        bool shown = wristMenu != null && wristMenu.IsSelectedExerciseStarted();
         SetActive(breakColumn, shown);
         if (!shown) return;
         bool running = tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE;
@@ -954,16 +958,16 @@ public class ExcerciseUI : UdonSharpBehaviour
 
         if (breakPad != null)
         {
-            SetActive(breakPad.gameObject, running);
+            SetActive(breakPad.gameObject, !running);
             breakPad.SetLabel(onBreak ? _txtSkipBreak : _txtStartBreak);
             SetLatched(breakPad, onBreak);
         }
-        if (setMinusPad != null) SetActive(setMinusPad.gameObject, running);
-        if (setPlusPad != null) SetActive(setPlusPad.gameObject, running);
+        if (setMinusPad != null) SetActive(setMinusPad.gameObject, true);
+        if (setPlusPad != null) SetActive(setPlusPad.gameObject, true);
         if (setLabel != null)
         {
-            SetActive(setLabel.gameObject, running);
-            SetText(setLabel, (onBreak ? _txtNextSet : _txtSet).Replace("{0}", wristMenu.GetSets().ToString()));
+            SetActive(setLabel.gameObject, true);
+            SetText(setLabel, (running ? _txtSet : _txtNextSet).Replace("{0}", wristMenu.GetSets().ToString()));
         }
     }
 
@@ -1009,7 +1013,12 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
-        if (settingPads.Length > SETTING_WRIST_MENU) SetToggle(settingPads[SETTING_WRIST_MENU], _wristMenuOn);
+        // The wrist menu toggle is hidden while the wrist menu is off.
+        if (settingPads.Length > SETTING_WRIST_MENU)
+        {
+            SetActive(settingPads[SETTING_WRIST_MENU].gameObject, false);
+            if (wristMenuCaptionLabel != null) SetActive(wristMenuCaptionLabel.gameObject, false);
+        }
 
         FindGameSettings();
         int sfxLevel = gameSettings != null ? gameSettings.GetSfxLevel() : -1;
@@ -1344,7 +1353,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (PlayerData.TryGetBool(player, "HandMenu.Hud", out value)) _hudOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.RepSound", out value)) _repSoundOn = value;
         if (PlayerData.TryGetBool(player, "HandMenu.Haptics", out value)) _hapticsOn = value;
-        if (PlayerData.TryGetBool(player, ExerciseWristMenu.KEY_ENABLED, out value)) _wristMenuOn = value;
+        
         if (PlayerData.TryGetBool(player, KEY_MENU_OPENED, out value) && value) _menuOpenedBefore = true;
         // Opened before the data arrived: remember it now.
         else if (_menuOpenedBefore) PlayerData.SetBool(KEY_MENU_OPENED, true);

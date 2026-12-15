@@ -141,7 +141,7 @@ public static class WristMenuBuilder
                 segments[i] = NewSegment(dial, "Segment" + i, new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * segmentRadius, i);
             }
 
-            MenuPad breakPad = NewPad(button, canvas, "Break", 0f, 39f, PanelWidth - 10f, 12f, GoColor, "START BREAK", 6f, "_OnBreak", 0);
+            MenuPad breakPad = NewPad(button, canvas, "Break", 0f, 39f, PanelWidth - 10f, 12f, GoColor, "START", 6f, "_OnBreak", 0);
             MenuPad setMinus = NewPad(button, canvas, "SetMinus", -26f, 22f, 14f, 11f, Cyan, "-", 9f, "_OnSetMinus", 0);
             MenuPad setPlus = NewPad(button, canvas, "SetPlus", 26f, 22f, 14f, 11f, Cyan, "+", 9f, "_OnSetPlus", 0);
             TextMeshProUGUI sets = AddLabel(kit, Place(NewUi("Sets", canvas), 0f, 22f, 34f, 9f), 6.5f, TextColor, TextAlignmentOptions.Center);

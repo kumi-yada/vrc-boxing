@@ -140,7 +140,7 @@ public static class ExerciseMenuBreakBuilder
             segments[i] = WristMenuBuilder.NewSegment(dial, "Segment" + i, new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * segmentRadius, i, 16f, scale);
         }
 
-        MenuPad breakPad = NewPad(button, column, finish, "Break", 0f, BreakPadY, 112f, 26f, GoColor, "START BREAK", 11f, "_OnBreak", scale);
+        MenuPad breakPad = NewPad(button, column, finish, "Break", 0f, BreakPadY, 112f, 26f, GoColor, "START", 11f, "_OnBreak", scale);
         MenuPad setMinus = NewPad(button, column, finish, "SetMinus", -44f, SetRowY, 26f, 22f, Cyan, "-", 16f, "_OnSetMinus", scale);
         MenuPad setPlus = NewPad(button, column, finish, "SetPlus", 44f, SetRowY, 26f, 22f, Cyan, "+", 16f, "_OnSetPlus", scale);
         TextMeshProUGUI sets = AddLabel(kit, Place(NewUi("Sets", column), 0f, SetRowY, 58f, 16f), 11f, TextColor, TextAlignmentOptions.Center);
