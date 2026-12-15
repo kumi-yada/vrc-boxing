@@ -302,7 +302,6 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtBreak = "BREAK";
     private string _txtRest = "REST";
     private string _txtSet = "SET {0}";
-    private string _txtNextSet = "NEXT SET {0}";
     private string _txtStartBreak = "START";
     private string _txtSkipBreak = "SKIP BREAK";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
@@ -772,9 +771,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnFinish()
     {
-        bool wasRunning = tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE;
         tracker.StopTracking();
-        if (wasRunning && wristMenu != null) wristMenu.OnSetFinished();
         int exercise = tracker.GetSelectedExercise();
         int score = tracker.IsHoldExercise(exercise)
             ? Mathf.FloorToInt(tracker.GetHoldTime())
@@ -967,7 +964,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         if (setLabel != null)
         {
             SetActive(setLabel.gameObject, true);
-            SetText(setLabel, (running ? _txtSet : _txtNextSet).Replace("{0}", wristMenu.GetSets().ToString()));
+            SetText(setLabel, _txtSet.Replace("{0}", wristMenu.GetSets().ToString()));
         }
     }
 
@@ -1102,7 +1099,6 @@ public class ExcerciseUI : UdonSharpBehaviour
         _txtBreak = TranslateOr("wristmenu.break", _txtBreak);
         _txtRest = TranslateOr("wristmenu.rest", _txtRest);
         _txtSet = TranslateOr("wristmenu.set", _txtSet);
-        _txtNextSet = TranslateOr("wristmenu.nextset", _txtNextSet);
         _txtStartBreak = TranslateOr("wristmenu.startbreak", _txtStartBreak);
         _txtSkipBreak = TranslateOr("wristmenu.skipbreak", _txtSkipBreak);
         for (int i = 0; i < _sfxNames.Length && i < SfxKeys.Length; i++) _sfxNames[i] = Translate(SfxKeys[i]);

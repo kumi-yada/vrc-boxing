@@ -129,7 +129,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private bool _breakDirty;
     private float _lastDialTurn;
 
-    private int _sets = 1;
+    private int _sets;
     // The exercise whose set counter this is: the last one started. Only one set count is active at a time.
     private int _startedExercise = ExcerciseTracker.EXERCISE_NONE;
     private int _lastState = -1;
@@ -146,7 +146,6 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private string _txtBreak = "BREAK";
     private string _txtRest = "REST";
     private string _txtSet = "SET {0}";
-    private string _txtNextSet = "NEXT SET {0}";
     private string _txtStartBreak = "START";
     private string _txtSkipBreak = "SKIP BREAK";
     // The shown name of _nameExercise, looked up again when the exercise or the language changes.
@@ -215,11 +214,11 @@ public class ExerciseWristMenu : UdonSharpBehaviour
 
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
-        // Starting a set ends the break. Starting a different exercise than the last one begins again at set 1.
+        // Starting a set ends the break and counts it. Starting a different exercise than the last one begins again at set 1.
         // Merely selecting an exercise changes nothing here, so the counter stays with the one that was started.
         if (state != ExcerciseTracker.STATE_IDLE && _lastState == ExcerciseTracker.STATE_IDLE)
         {
-            if (exercise != _startedExercise) _sets = 1;
+            _sets = exercise != _startedExercise ? 1 : Mathf.Min(_sets + 1, 99);
             _startedExercise = exercise;
             if (_breakRunning) StopBreak(false);
         }
@@ -596,15 +595,9 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         return IsSelectedExerciseStarted() && !SessionRunning();
     }
 
-    // Called by ExcerciseUI when a running set is finished: the counter moves on to the next set.
-    public void OnSetFinished()
-    {
-        _sets = Mathf.Clamp(_sets + 1, 1, 99);
-    }
-
     public void StepSets(int delta)
     {
-        _sets = Mathf.Clamp(_sets + delta, 1, 99);
+        _sets = Mathf.Clamp(_sets + delta, 0, 99);
     }
 
     // Segment `index` of `count` around a dial sets the break to (index + 1) / count of a full turn.
@@ -661,7 +654,6 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         _txtBreak = localization.GetText("wristmenu.break");
         _txtRest = localization.GetText("wristmenu.rest");
         _txtSet = localization.GetText("wristmenu.set");
-        _txtNextSet = localization.GetText("wristmenu.nextset");
         _txtStartBreak = localization.GetText("wristmenu.startbreak");
         _txtSkipBreak = localization.GetText("wristmenu.skipbreak");
         if (finishPad != null) finishPad.SetLabel(localization.GetText("wristmenu.finish"));
@@ -709,7 +701,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
         }
         if (knobPivot != null) knobPivot.localRotation = Quaternion.Euler(0f, 0f, -360f * fraction);
 
-        SetText(setLabel, (SessionRunning() ? _txtSet : _txtNextSet).Replace("{0}", _sets.ToString()));
+        SetText(setLabel, _txtSet.Replace("{0}", _sets.ToString()));
         if (breakPad != null)
         {
             breakPad.SetLabel(_breakRunning ? _txtSkipBreak : _txtStartBreak);
