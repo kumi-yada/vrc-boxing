@@ -102,6 +102,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // Calibration
     private float _calibratedHeight;
+    private bool _hasCalibration; // kept across exercises and sessions until the player leaves the world
     private Vector3 _calibratedPosition;
     private float _calibrationTimer;
     private Vector3 _calibrationPosAccum;
@@ -235,6 +236,16 @@ public class ExcerciseTracker : UdonSharpBehaviour
         if (_selectedExercise == EXERCISE_NONE) return;
         StartCalibration();
     }
+
+    /// <summary>Starts the selected exercise, reusing the calibration from earlier if there is one.</summary>
+    public void BeginExercise()
+    {
+        if (_selectedExercise == EXERCISE_NONE) return;
+        if (_hasCalibration) StartTracking();
+        else StartCalibration();
+    }
+
+    public bool HasCalibration()                { return _hasCalibration; }
 
     public void StopTracking()
     {
@@ -402,7 +413,19 @@ public class ExcerciseTracker : UdonSharpBehaviour
         {
             _calibratedPosition = _calibrationPosAccum / _calibrationSampleCount;
             _calibratedHeight = _calibratedPosition.y;
+            _hasCalibration = _calibratedHeight > 0f;
         }
+        // A calibration that measured nothing leaves the previous one (if any) in place.
+        if (!_hasCalibration)
+        {
+            _currentState = STATE_IDLE;
+            return;
+        }
+        StartTracking();
+    }
+
+    private void StartTracking()
+    {
         _calibratedYaw = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).rotation.eulerAngles.y;
 
         _currentState = STATE_TRACKING;
