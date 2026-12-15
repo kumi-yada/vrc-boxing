@@ -479,13 +479,13 @@ public class RingWorldTransition : UdonSharpBehaviour
         if (supporterState == 1)
         {
             if (titleText != null) titleText.text = TranslateOr("tutorial.ring.title", "BOXING RING");
-            if (bodyText != null) bodyText.text = TranslateOr("ring.enter.body", "ENTER THE VIRTUAL ARENA");
+            if (bodyText != null) bodyText.text = TranslateOr("ring.enter.body", "With a supporter in this instance, you can playtest this game earlier");
             if (startText != null) startText.text = TranslateOr("ring.enter.start", "START");
         }
         else
         {
             if (titleText != null) titleText.text = TranslateOr("ring.wip.title", "Work in progress");
-            if (bodyText != null) bodyText.text = TranslateOr("ring.wip.body", "Supporters can playtest this earlier");
+            if (bodyText != null) bodyText.text = TranslateOr("ring.wip.body", "Become a supporter to playtest this earlier");
         }
     }
 
