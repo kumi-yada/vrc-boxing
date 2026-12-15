@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using TMPro;
@@ -11,10 +12,13 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 // Adds what takes over once the player arrives in the BoxingRingWorld arena (RingArenaSession): the room setup panel
 // that follows the player (title, instructions, status line, FINISH and LEAVE pads), the RingRoomBoundary with its wall
-// template, and the sounds, and hooks it up to the ring's RingWorldTransition.
+// template, two hand markers and the sounds, and hooks it up to the ring's RingWorldTransition.
+// The setup happens while the transition's hex tiles still cover the view (queue Overlay+10, ZTest Always), so the
+// panel, the walls and the hand markers get their own material copies in Assets/Materials/RingArena drawn after them.
 // Rerunnable: the RingArenaSession object under BoxingRingWorld is rebuilt from scratch; the only other change is the
 // transition's `session` field.
 //
@@ -28,6 +32,11 @@ public static class RingArenaSessionBuilder
     private const string DestinationName = "BoxingRingWorld";
     private const string RingPath = "HoloRoom/HoloRing";
     private const string WallMaterialPath = "Assets/Materials/HoloRoom/RoomBoundary.mat";
+    private const string AboveDir = "Assets/Materials/RingArena";
+    private const string HandMaterialPath = AboveDir + "/HandMarker.mat";
+    // after the transition's tiles at Overlay+10
+    private const int AboveTransitionQueue = (int)RenderQueue.Overlay + 20;
+    private const float HandMarkerSize = 0.07f;
     private const string SoundDir = "Assets/Sounds";
 
     private static readonly Vector2 BoardSize = new Vector2(240f, 110f);
@@ -114,10 +123,14 @@ public static class RingArenaSessionBuilder
         session.audioSource = sfx;
         session.calibrateLoopClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/データ表示1.mp3");
         session.heightDoneClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/成功音.wav");
-        session.lockClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/試合開始のゴング.mp3");
+        // the gong comes from the transition once the arena is visible
+        session.lockClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundDir}/決定ボタンを押す53.mp3");
 
+        EnsureFolder(AboveDir);
         session.boundary = BuildBoundary(root.transform, sfx);
         BuildPanel(root.transform, session);
+        session.leftHandMarker = BuildHandMarker(root.transform, "LeftHandMarker");
+        session.rightHandMarker = BuildHandMarker(root.transform, "RightHandMarker");
 
         UdonSharpEditorUtility.CopyProxyToUdon(session);
 
@@ -183,15 +196,90 @@ public static class RingArenaSessionBuilder
         m.SetFloat("_ScanAlpha", 0.4f);
         m.SetFloat("_WaveAlpha", 0f);
         m.SetFloat("_EdgeFade", 0f);
+        m.renderQueue = AboveTransitionQueue;
         EditorUtility.SetDirty(m);
         return m;
     }
 
+    // a small holo ball on each hand, the only sign of the hands while the view is black
+    private static Transform BuildHandMarker(Transform parent, string name)
+    {
+        GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        ball.name = name;
+        UnityEngine.Object.DestroyImmediate(ball.GetComponent<Collider>());
+        ball.transform.SetParent(parent, false);
+        ball.transform.localScale = Vector3.one * HandMarkerSize;
+        Renderer r = ball.GetComponent<Renderer>();
+        r.sharedMaterial = HandMaterial();
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        r.lightProbeUsage = LightProbeUsage.Off;
+        r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        ball.SetActive(false);
+        return ball.transform;
+    }
+
+    private static Material HandMaterial()
+    {
+        Shader shader = Shader.Find("HomeGym/HoloGlove");
+        if (shader == null) throw new Exception("Missing shader HomeGym/HoloGlove");
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(HandMaterialPath);
+        if (m == null)
+        {
+            m = new Material(shader);
+            AssetDatabase.CreateAsset(m, HandMaterialPath);
+        }
+        m.shader = shader;
+        m.color = new Color(0.3f, 0.9f, 1f, 0.6f);
+        m.renderQueue = AboveTransitionQueue;
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    // Swaps every UI material under `root` for a copy drawn after the transition's tiles (one copy per material, kept
+    // in AboveDir so reruns reuse them).
+    private static void DrawAboveTransition(GameObject root)
+    {
+        Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
+        foreach (Graphic g in root.GetComponentsInChildren<Graphic>(true))
+        {
+            if (g is TMP_Text text) text.fontSharedMaterial = AboveCopy(text.fontSharedMaterial, copies);
+            else g.material = AboveCopy(g.material, copies);
+            EditorUtility.SetDirty(g);
+        }
+    }
+
+    private static Material AboveCopy(Material source, Dictionary<Material, Material> copies)
+    {
+        if (source == null) return null;
+        if (copies.TryGetValue(source, out Material done)) return done;
+        string path = $"{AboveDir}/{source.name.Replace(" ", "")}AboveTransition.mat";
+        Material copy = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (copy == null)
+        {
+            copy = new Material(source);
+            AssetDatabase.CreateAsset(copy, path);
+        }
+        copy.shader = source.shader;
+        copy.CopyPropertiesFromMaterial(source);
+        copy.renderQueue = AboveTransitionQueue;
+        EditorUtility.SetDirty(copy);
+        copies[source] = copy;
+        return copy;
+    }
+
+    private static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        AssetDatabase.CreateFolder(Path.GetDirectoryName(path).Replace('\\', '/'), Path.GetFileName(path));
+    }
+
     // The panel the session keeps in front of the player: a board with the instructions and status, and the FINISH and
-    // LEAVE pads under it. The panel's forward points away from the player.
+    // LEAVE pads under it. The panel's forward points away from the player. Built from the overlay kit so nothing in
+    // the arena hides it, then moved after the transition's tiles.
     private static void BuildPanel(Transform parent, RingArenaSession session)
     {
-        HoloUi.HoloKit kit = HoloUi.LoadKit();
+        HoloUi.HoloKit kit = HoloUi.OverlayKit(HoloUi.LoadKit());
         GameObject panel = new GameObject("Panel");
         panel.transform.SetParent(parent, false);
         session.panel = panel.transform;
@@ -219,6 +307,7 @@ public static class RingArenaSessionBuilder
             "LEAVE", HoloUi.StopColor, out TextMeshProUGUI leaveLabel);
         session.leaveText = leaveLabel;
         session.finishButton.SetActive(false);
+        DrawAboveTransition(panel);
         panel.SetActive(false);
     }
 
