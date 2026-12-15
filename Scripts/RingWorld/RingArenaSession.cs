@@ -8,7 +8,9 @@ using VRC.SDKBase;
 //   1. HEIGHT: like at the training stations (StationPlayArea), they hold a relaxed guard while the avatar is scaled
 //      so the head in guard stance sits at StationPlayArea.PLAY_EYE_HEIGHT.
 //   2. ROOM: they walk around their real room and reach out to its edges; RingRoomBoundary draws the outline as walls.
-//      FINISH locks it (READY), and the transition then builds the arena around them.
+//      FINISH locks it (READY), and the transition then builds the arena around them. The locked room is remembered
+//      until the player leaves the instance, so on later visits CONFIRM shows it instead: CONFIRM reuses it, NEW ROOM
+//      starts a fresh capture.
 //   3. PLAYING: once the arena is visible (_StartGame) `game` gets EVENT_START; the walls stay faint and light up
 //      when the player gets close.
 // Steps 1 and 2 happen in the black, so the panel, the walls and two hand markers are drawn above the transition's
@@ -26,6 +28,8 @@ public class RingArenaSession : UdonSharpBehaviour
     public const int STATE_ROOM = 3;
     public const int STATE_READY = 4;
     public const int STATE_PLAYING = 5;
+    // showing the remembered room: CONFIRM or NEW ROOM
+    public const int STATE_CONFIRM = 6;
 
     public const string EVENT_START = "_OnRingGameStart";
     public const string EVENT_END = "_OnRingGameEnd";
@@ -59,6 +63,8 @@ public class RingArenaSession : UdonSharpBehaviour
     public TextMeshProUGUI statusText;
     public GameObject finishButton;
     public TextMeshProUGUI finishText;
+    public GameObject newRoomButton;
+    public TextMeshProUGUI newRoomText;
     public GameObject leaveButton;
     public TextMeshProUGUI leaveText;
     public float panelDistance = 0.75f;
@@ -109,8 +115,9 @@ public class RingArenaSession : UdonSharpBehaviour
     private bool panelPlaced;
     private BoxCollider finishCollider;
     private BoxCollider leaveCollider;
-    // when a hand went into the FINISH (0) and LEAVE (1) pads, -1 while none is in
-    private float[] touchedAt = { -1f, -1f };
+    private BoxCollider newRoomCollider;
+    // when a hand went into the FINISH (0), LEAVE (1) and NEW ROOM (2) pads, -1 while none is in
+    private float[] touchedAt = { -1f, -1f, -1f };
 
     private LocalizationManager localization;
     private int textLanguage = -1;
@@ -122,6 +129,10 @@ public class RingArenaSession : UdonSharpBehaviour
     private string txtRoomTooSmall = "KEEP WALKING - THE SPACE IS TOO SMALL";
     private string txtRoomReady = "SPACE OK - PRESS FINISH WHEN DONE";
     private string txtFinish = "FINISH";
+    private string txtConfirm = "CONFIRM";
+    private string txtNewRoom = "NEW ROOM";
+    private string txtSaved = "YOUR SAVED ROOM\nCheck that the walls match your room, then CONFIRM or set up a NEW ROOM";
+    private int shownFinishLabel = -1;
     private string txtLeave = "LEAVE";
     private string txtVrOnly = "VR ONLY";
 
@@ -131,6 +142,7 @@ public class RingArenaSession : UdonSharpBehaviour
         if (loc != null) localization = loc.GetComponent<LocalizationManager>();
         if (finishButton != null) finishCollider = finishButton.GetComponent<BoxCollider>();
         if (leaveButton != null) leaveCollider = leaveButton.GetComponent<BoxCollider>();
+        if (newRoomButton != null) newRoomCollider = newRoomButton.GetComponent<BoxCollider>();
         ShowSetup(false);
     }
 
@@ -150,8 +162,7 @@ public class RingArenaSession : UdonSharpBehaviour
         LockMovement(player);
         scaled = false;
         panelPlaced = false;
-        touchedAt[0] = -1f;
-        touchedAt[1] = -1f;
+        for (int i = 0; i < touchedAt.Length; i++) touchedAt[i] = -1f;
         ShowSetup(true);
         if (player.IsUserInVR()) StartHeight(player);
         else Enter(STATE_HEIGHT); // desktop: stays on the VR ONLY panel until LEAVE
@@ -167,14 +178,31 @@ public class RingArenaSession : UdonSharpBehaviour
         if (Utilities.IsValid(player) && returnPoint != null) player.TeleportTo(returnPoint.position, returnPoint.rotation);
     }
 
-    // The FINISH button: locks the room; RingWorldTransition sees READY and builds the arena around it.
+    // The FINISH / CONFIRM button: locks the captured or the remembered room; RingWorldTransition sees READY and
+    // builds the arena around it.
     public void _FinishRoom()
     {
-        if (state != STATE_ROOM || boundary == null || !boundary.CanLock()) return;
-        boundary.Lock();
+        if (boundary == null) return;
+        if (state == STATE_CONFIRM) boundary.LockSaved();
+        else if (state == STATE_ROOM && boundary.CanLock()) boundary.Lock();
+        else return;
         Enter(STATE_READY);
         ShowSetup(false);
         Play(lockClip);
+    }
+
+    // The NEW ROOM button: drops the remembered room from view and starts a fresh capture (the old one stays
+    // remembered until the new one is locked).
+    public void _NewRoom()
+    {
+        if (state != STATE_CONFIRM) return;
+        StartRoomCapture();
+    }
+
+    private void StartRoomCapture()
+    {
+        Enter(STATE_ROOM);
+        if (boundary != null) boundary.BeginCapture();
     }
 
     // Called by RingWorldTransition once the arena is fully visible.
@@ -221,18 +249,23 @@ public class RingArenaSession : UdonSharpBehaviour
         if (state == STATE_HEIGHT && player.IsUserInVR()) TickHeight(player, now);
         else if (state == STATE_SETTLE && now - stateStartedAt >= settleDuration)
         {
-            Enter(STATE_ROOM);
-            if (boundary != null) boundary.BeginCapture();
+            if (boundary != null && boundary.HasSaved())
+            {
+                Enter(STATE_CONFIRM);
+                boundary.ShowSaved();
+            }
+            else StartRoomCapture();
         }
         if (!InSetup()) return;
         RefreshPanel();
         if (Touched(player, finishButton, finishCollider, 0)) _FinishRoom();
+        else if (Touched(player, newRoomButton, newRoomCollider, 2)) _NewRoom();
         else if (Touched(player, leaveButton, leaveCollider, 1)) _Leave();
     }
 
     private bool InSetup()
     {
-        return state == STATE_HEIGHT || state == STATE_SETTLE || state == STATE_ROOM;
+        return state == STATE_HEIGHT || state == STATE_SETTLE || state == STATE_ROOM || state == STATE_CONFIRM;
     }
 
     private void ShowSetup(bool show)
@@ -438,6 +471,7 @@ public class RingArenaSession : UdonSharpBehaviour
         string body;
         string status = "";
         bool canFinish = false;
+        bool canRedo = false;
         if (!vr) body = txtVrOnly;
         else if (state == STATE_HEIGHT)
         {
@@ -446,6 +480,12 @@ public class RingArenaSession : UdonSharpBehaviour
             status = string.Format("{0}  {1:0.0}s", txtCalMessages[calMessage], left);
         }
         else if (state == STATE_SETTLE) body = txtGetReady;
+        else if (state == STATE_CONFIRM)
+        {
+            body = txtSaved;
+            canFinish = true;
+            canRedo = true;
+        }
         else
         {
             body = txtRoom;
@@ -457,6 +497,13 @@ public class RingArenaSession : UdonSharpBehaviour
         if (bodyText != null && bodyText.text != body) bodyText.text = body;
         if (statusText != null && statusText.text != status) statusText.text = status;
         if (finishButton != null && finishButton.activeSelf != canFinish) finishButton.SetActive(canFinish);
+        if (newRoomButton != null && newRoomButton.activeSelf != canRedo) newRoomButton.SetActive(canRedo);
+        int finishLabel = state == STATE_CONFIRM ? 1 : 0;
+        if (finishText != null && finishLabel != shownFinishLabel)
+        {
+            shownFinishLabel = finishLabel;
+            finishText.text = finishLabel == 1 ? txtConfirm : txtFinish;
+        }
         if (leaveButton != null && !leaveButton.activeSelf) leaveButton.SetActive(true);
     }
 
@@ -478,9 +525,13 @@ public class RingArenaSession : UdonSharpBehaviour
         txtRoomTooSmall = TranslateOr("ring.setup.toosmall", "KEEP WALKING - THE SPACE IS TOO SMALL");
         txtRoomReady = TranslateOr("ring.setup.ready", "SPACE OK - PRESS FINISH WHEN DONE");
         txtFinish = TranslateOr("ring.setup.finish", "FINISH");
+        txtConfirm = TranslateOr("ring.setup.confirm", "CONFIRM");
+        txtNewRoom = TranslateOr("ring.setup.newroom", "NEW ROOM");
+        txtSaved = TranslateOr("ring.setup.saved", "YOUR SAVED ROOM\nCheck that the walls match your room, then CONFIRM or set up a NEW ROOM");
         txtLeave = TranslateOr("ring.setup.leave", "LEAVE");
         txtVrOnly = TranslateOr("stations.vronly", "VR ONLY");
-        if (finishText != null) finishText.text = txtFinish;
+        shownFinishLabel = -1;
+        if (newRoomText != null) newRoomText.text = txtNewRoom;
         if (leaveText != null) leaveText.text = txtLeave;
     }
 
