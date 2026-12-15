@@ -147,7 +147,7 @@ public class ExerciseWristMenu : UdonSharpBehaviour
     private string _txtRest = "REST";
     private string _txtSet = "SET {0}";
     private string _txtStartBreak = "START";
-    private string _txtSkipBreak = "SKIP BREAK";
+    private string _txtSkipBreak = "SKIP";
     // The shown name of _nameExercise, looked up again when the exercise or the language changes.
     private int _nameExercise = -2;
     private string _txtExerciseName = "";

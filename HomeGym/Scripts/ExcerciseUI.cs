@@ -303,7 +303,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private string _txtRest = "REST";
     private string _txtSet = "SET {0}";
     private string _txtStartBreak = "START";
-    private string _txtSkipBreak = "SKIP BREAK";
+    private string _txtSkipBreak = "SKIP";
     private string[] _sfxNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
     // Progress texts, the activity names in PlayerProgress ACT_* order.
     private string[] _activityNames = { "EXERCISES", "PUNCH BAGS", "REACTION", "COMBO", "SLIP GATE" };
