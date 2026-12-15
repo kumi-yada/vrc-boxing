@@ -1,8 +1,5 @@
-﻿using System.Text;
-using TMPro;
-using UdonSharp;
+﻿using UdonSharp;
 using UnityEngine;
-using UnityEngine.UI;
 using VRC.SDK3.StringLoading;
 using VRC.SDKBase;
 using VRC.Udon.Common.Interfaces;
@@ -13,6 +10,7 @@ using VRC.Udon.Common.Interfaces;
 /// ChouKuma
 /// Mikan
 /// __HiddenName__
+/// Display of the list lives in SupporterPanelUI, which listens for _OnSupportersChanged.
 /// Names wrapped in double underscores count as supporters but are hidden
 /// from the displayed list. Udon cannot access account IDs at runtime, so supporter checks match by
 /// display name.
@@ -24,33 +22,12 @@ public class Supporters : UdonSharpBehaviour
     [Tooltip("Raw gist URL. Open the gist, press Raw, copy the URL, e.g. https://gist.githubusercontent.com/<user>/<gistId>/raw. Must be a VRCUrl because Udon blocks building URLs from runtime strings.")]
     public VRCUrl gistUrl;
 
-    [Header("Optional Display")]
-    [Tooltip("If set, all supporter display names are written here, one per line")]
-    public TextMeshProUGUI listText;
-
-    [Tooltip("Objects deactivated when the supporter list is empty, activated otherwise")]
-    public GameObject[] supporterObjects;
-
-    [Tooltip("If set, this text shows a thank-you when the local player is a supporter, SUPPORTER_IN_INSTANCE when another supporter is in this instance, and SUPPORTERS otherwise")]
-    public LocalizedText supporterText;
-
-    [Tooltip("Localization key for the text shown when the local player is a supporter")]
-    public string supporterTextMessage = "THANK_YOU_SUPPORT";
-
     [Header("Listeners")]
-    [Tooltip("Behaviours that get the custom event _OnSupportersChanged when the list finishes loading and whenever instance supporter presence changes. Perks should re-evaluate there. Until then every check reports false.")]
+    [Tooltip("Behaviours (e.g. SupporterPanelUI) that get the custom event _OnSupportersChanged when the list finishes loading and whenever instance supporter presence changes. Perks should re-evaluate there. Until then every check reports false.")]
     public UdonSharpBehaviour[] listeners;
-
-    [Header("Auto Scroll")]
-    [Tooltip("ScrollRect to auto-scroll vertically. Leave empty to disable.")]
-    public ScrollRect autoScrollRect;
-
-    [Tooltip("Scroll speed in normalized units per second (fraction of content height).")]
-    public float autoScrollSpeed = 0.1f;
 
     private const int MaxRetries = 3;
     private const float RetryDelaySeconds = 6f; // string downloads are limited to one per 5s
-    private const string SupporterInInstanceTextKey = "SUPPORTER_IN_INSTANCE";
 
     private const string HiddenMarker = "__";
 
@@ -60,7 +37,6 @@ public class Supporters : UdonSharpBehaviour
     private int _retryCount;
     private bool _loaded;
     private bool _supporterInInstance;
-    private int _scrollDirection = -1;
 
     public bool IsLoaded()
     {
@@ -120,6 +96,24 @@ public class Supporters : UdonSharpBehaviour
         return names;
     }
 
+    // Names that are not wrapped in the hidden marker, in list order.
+    public string[] GetVisibleSupporterNames()
+    {
+        int visible = 0;
+        for (int i = 0; i < _count; i++)
+        {
+            if (!_hidden[i]) visible++;
+        }
+        string[] names = new string[visible];
+        int n = 0;
+        for (int i = 0; i < _count; i++)
+        {
+            if (_hidden[i]) continue;
+            names[n++] = _names[i];
+        }
+        return names;
+    }
+
     public void _Reload()
     {
         if (gistUrl == null)
@@ -135,40 +129,6 @@ public class Supporters : UdonSharpBehaviour
         _Reload();
     }
 
-    private void Update()
-    {
-        if (autoScrollRect == null) return;
-        if (autoScrollSpeed <= 0f) return;
-        if (!_HasScrollableContent()) return;
-
-        Vector2 pos = autoScrollRect.normalizedPosition;
-        pos.y += _scrollDirection * autoScrollSpeed * Time.deltaTime;
-
-        if (pos.y >= 1f)
-        {
-            pos.y = 1f;
-            _scrollDirection = -1;
-        }
-        else if (pos.y <= 0f)
-        {
-            pos.y = 0f;
-            _scrollDirection = 1;
-        }
-
-        autoScrollRect.normalizedPosition = pos;
-    }
-
-    private bool _HasScrollableContent()
-    {
-        RectTransform content = autoScrollRect.content;
-        if (content == null) return false;
-
-        RectTransform viewport = autoScrollRect.viewport;
-        if (viewport == null) viewport = (RectTransform)autoScrollRect.transform;
-
-        return content.rect.height > viewport.rect.height + 0.01f;
-    }
-
     public void _RetryLoad()
     {
         VRCStringDownloader.LoadUrl(gistUrl, (IUdonEventReceiver)this);
@@ -180,9 +140,6 @@ public class Supporters : UdonSharpBehaviour
         _ParseSupporters(result.Result);
         _loaded = true;
         _supporterInInstance = _ScanPlayersForSupporter();
-        _UpdateListText();
-        _UpdateSupporterObjects();
-        _UpdateSupporterText();
         _NotifyListeners();
         Debug.Log($"[Supporters] Loaded {_count} supporters");
     }
@@ -192,7 +149,6 @@ public class Supporters : UdonSharpBehaviour
         if (!_loaded) return; // the load-scan below already covers players present then
         bool before = _supporterInInstance;
         if (IsSupporter(player)) _supporterInInstance = true;
-        _UpdateSupporterText();
         if (before != _supporterInInstance) _NotifyListeners();
     }
 
@@ -201,7 +157,6 @@ public class Supporters : UdonSharpBehaviour
         if (!_loaded) return;
         bool before = _supporterInInstance;
         _supporterInInstance = _ScanPlayersForSupporter(player);
-        _UpdateSupporterText();
         if (before != _supporterInInstance) _NotifyListeners();
     }
 
@@ -277,39 +232,5 @@ public class Supporters : UdonSharpBehaviour
             if (_names[i] == displayName) return i;
         }
         return -1;
-    }
-
-    private void _UpdateListText()
-    {
-        if (listText == null) return;
-        StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < _count; i++)
-        {
-            if (_hidden[i]) continue;
-            if (builder.Length > 0) builder.Append("\n");
-            builder.Append(_names[i]);
-        }
-        listText.text = builder.ToString();
-    }
-
-    private void _UpdateSupporterObjects()
-    {
-        if (supporterObjects == null) return;
-        bool hasSupporters = _count > 0;
-        for (int i = 0; i < supporterObjects.Length; i++)
-        {
-            if (supporterObjects[i] == null) continue;
-            supporterObjects[i].SetActive(hasSupporters);
-        }
-    }
-
-    private void _UpdateSupporterText()
-    {
-        if (supporterText == null) return;
-        string key;
-        if (IsSupporter(Networking.LocalPlayer)) key = supporterTextMessage;
-        else if (_supporterInInstance) key = SupporterInInstanceTextKey;
-        else key = "SUPPORTERS";
-        supporterText.SetPrefixKeyAndSuffix("", key, "");
     }
 }

@@ -9,7 +9,7 @@ using VRC.SDK3.Components;
 using static HoloUi;
 
 // Builds Shared/Supporters/SupporterPanel.prefab: a holographic world-space panel that lists the supporters (through
-// its own Supporters component, which auto-scrolls the list), a "Become a supporter" text and a Patreon and a Twitter
+// its own Supporters, SupporterPanelUI and AutoScroll components), a "Become a supporter" text and a Patreon and a Twitter
 // icon button (LinkButton instances). Drag the prefab into the scene and then set on the instance:
 //  - Supporters > gistUrl (the same raw gist URL as the scene's other Supporters, if any)
 //  - the Patreon / Twitter LinkButton "link" fields (placeholders until set)
@@ -89,7 +89,7 @@ public static class SupporterPanelBuilder
             blurb.enableWordWrapping = true;
             blurb.text = "SUPPORTERS"; // localization key: the default English text is "Become a supporter to playtest features earlier"
 
-            // Supporters swaps the blurb between SUPPORTERS / SUPPORTER_IN_INSTANCE / THANK_YOU_SUPPORT.
+            // SupporterPanelUI swaps the blurb between SUPPORTERS / SUPPORTER_IN_INSTANCE / THANK_YOU_SUPPORT.
             LocalizedText blurbText = blurb.GetComponent<LocalizedText>();
             if (blurbText == null) blurbText = UdonSharpUndo.AddComponent<LocalizedText>(blurb.gameObject);
             SerializedObject blurbProxy = new SerializedObject(blurbText);
@@ -103,10 +103,21 @@ public static class SupporterPanelBuilder
 
             Supporters supporters = root.GetComponent<Supporters>();
             if (supporters == null) supporters = UdonSharpUndo.AddComponent<Supporters>(root.gameObject);
-            supporters.listText = list;
-            supporters.supporterText = blurbText;
-            supporters.autoScrollRect = scrollRect;
-            supporters.autoScrollSpeed = 0.1f;
+
+            SupporterPanelUI ui = root.GetComponent<SupporterPanelUI>();
+            if (ui == null) ui = UdonSharpUndo.AddComponent<SupporterPanelUI>(root.gameObject);
+            ui.supporters = supporters;
+            ui.listText = list;
+            ui.supporterText = blurbText;
+            UdonSharpEditorUtility.CopyProxyToUdon(ui);
+
+            AutoScroll autoScroll = root.GetComponent<AutoScroll>();
+            if (autoScroll == null) autoScroll = UdonSharpUndo.AddComponent<AutoScroll>(root.gameObject);
+            autoScroll.scrollRect = scrollRect;
+            autoScroll.speed = 0.1f;
+            UdonSharpEditorUtility.CopyProxyToUdon(autoScroll);
+
+            supporters.listeners = new UdonSharpBehaviour[] { ui };
             UdonSharpEditorUtility.CopyProxyToUdon(supporters);
 
             PrefabUtility.SaveAsPrefabAsset(root.gameObject, PrefabPath);
