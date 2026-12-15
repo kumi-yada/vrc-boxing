@@ -107,8 +107,8 @@ public static class WarningPanelBuilder
         body.enableWordWrapping = true;
         body.text = "Be cautious of your surroundings.\nClear some space around you before you play, and watch out for furniture, walls, people and pets.";
 
-        Toggle toggle = BuildToggle(kit, board, 14f + 62f, 22f);
-        Button close = BuildCloseButton(kit, board, BoardSize.x - 14f - 40f, 22f);
+        Toggle toggle = BuildToggle(kit, board, -BoardSize.x / 2f + 14f + 62f, 22f);
+        Button close = BuildCloseButton(kit, board, BoardSize.x / 2f - 14f - 40f, 22f);
 
         UdonBehaviour udon = UdonSharpEditorUtility.GetBackingUdonBehaviour(script);
         UnityEventTools.AddStringPersistentListener(close.onClick, new UnityAction<string>(udon.SendCustomEvent), nameof(WarningPanel.Close));
@@ -125,7 +125,7 @@ public static class WarningPanelBuilder
         Selection.activeGameObject = root;
     }
 
-    // Checkbox with its label, `x` being the centre of the whole control from the board's centre-left edge.
+    // Checkbox with its label, `x` being the centre of the control from the board centre.
     private static Toggle BuildToggle(HoloKit kit, RectTransform board, float x, float y)
     {
         RectTransform row = Place(NewUi("DoNotShowAgain", board), x, y, 124f, 16f);
