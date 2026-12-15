@@ -87,6 +87,9 @@ public class ReactionStationPad : UdonSharpBehaviour
     {
         lit = on;
         scored = false;
+        // only a lit pad is punchable: the detector skips disabled targets, so
+        // dark pads play no impact FX / sound / haptics either
+        if (punchTarget != null) punchTarget.enabled = on;
         if (on) litAt = Time.time;
         Color c = on ? litColor : darkColor;
         if (tintFill != null) tintFill.color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, Mathf.Lerp(0.3f, 0.7f, c.a));
