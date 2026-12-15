@@ -2,8 +2,9 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// The local player's physical play space inside the boxing ring arena. While capturing, every head and hand position
-// the player reaches grows a convex outline on the floor, drawn as holographic walls; Lock() freezes it. After that
+// The local player's physical play space inside the boxing ring arena, always a rectangle. While capturing, every head
+// and hand position the player reaches grows a convex outline on the floor, and the smallest rectangle around it (at
+// any angle) is drawn as four holographic walls; Lock() freezes it. After that
 // the walls stay faintly visible (lockedColor) and the ones the player's head or hands get close to light up, with a
 // warning sound and hand haptics when they get very close.
 //
@@ -15,20 +16,20 @@ using VRC.SDKBase;
 public class RingRoomBoundary : UdonSharpBehaviour
 {
     [Header("Walls")]
-    [Tooltip("An inactive quad with the HoloRoomGrid material; one copy is made per outline edge")]
+    [Tooltip("An inactive quad with the HoloRoomGrid material; one copy is made per side of the room")]
     public Renderer wallTemplate;
     public float wallHeight = 2.2f;
     [Tooltip("Size of one grid cell on the walls (m)")]
     public float wallCellSize = 0.25f;
-    [Tooltip("Most corners the outline keeps; smaller corners are dropped first")]
-    public int maxCorners = 32;
+    [Tooltip("Most corners the outline the rectangle is fitted around keeps; smaller corners are dropped first")]
+    public int maxHullCorners = 32;
 
     [Header("Capture")]
     [Tooltip("A new position only extends the outline once it is this far outside it (m), so tracking jitter adds no corners")]
     public float growThreshold = 0.03f;
     [Tooltip("Corners closer than this to the line through their neighbours are dropped (m)")]
     public float straightenTolerance = 0.02f;
-    [Tooltip("The outline only counts as a room (CanLock) from this floor area on (m²)")]
+    [Tooltip("The rectangle only counts as a room (CanLock) from this floor area on (m²)")]
     public float minArea = 1f;
     public Color captureColor = new Color(0.1f, 0.85f, 1f, 0.35f);
 
@@ -50,7 +51,10 @@ public class RingRoomBoundary : UdonSharpBehaviour
     private bool locked;
     private float recordedEyeHeight = 1f;
 
-    // the convex outline, counter-clockwise in the origin frame's xz plane (Vector2.y is z)
+    // the convex outline of everything reached, counter-clockwise in the origin frame's xz plane (Vector2.y is z)
+    private Vector2[] hull;
+    private int hullCount;
+    // the room: the rectangle fitted around the hull, counter-clockwise, 4 corners or none yet
     private Vector2[] corners;
     private int cornerCount;
     private Vector2[] scratch;
@@ -67,13 +71,14 @@ public class RingRoomBoundary : UdonSharpBehaviour
 
     void Start()
     {
-        int cap = Mathf.Max(maxCorners, 3);
-        corners = new Vector2[cap + 4];
-        scratch = new Vector2[cap + 4];
-        sorted = new Vector2[cap + 4];
-        walls = new Renderer[cap + 4];
-        wallMats = new Material[cap + 4];
-        wallLook = new float[cap + 4];
+        int cap = Mathf.Max(maxHullCorners, 3) + 4;
+        hull = new Vector2[cap];
+        scratch = new Vector2[cap];
+        sorted = new Vector2[cap];
+        corners = new Vector2[4];
+        walls = new Renderer[4];
+        wallMats = new Material[4];
+        wallLook = new float[4];
         if (wallTemplate != null) wallTemplate.gameObject.SetActive(false);
         Clear();
     }
@@ -81,17 +86,17 @@ public class RingRoomBoundary : UdonSharpBehaviour
     public bool IsCapturing() { return capturing; }
     public bool IsLocked() { return locked; }
     public int CornerCount() { return cornerCount; }
-    // Smallest distance of the head or a hand to the outline (m, in the world); negative when outside it.
-    // float.MaxValue while there is no outline.
+    // Smallest distance of the head or a hand to the room's walls (m, in the world); negative when outside them.
+    // float.MaxValue while there is no room yet.
     public float ClosestDistance() { return closest; }
     public bool InDanger() { return inDanger; }
 
     public bool CanLock()
     {
-        return capturing && cornerCount >= 3 && Area() >= minArea;
+        return capturing && cornerCount == 4 && Area() >= minArea;
     }
 
-    // Floor area of the outline (m², at the recorded eye height).
+    // Floor area of the room rectangle (m², at the recorded eye height).
     public float Area()
     {
         float a = 0f;
@@ -126,6 +131,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
     {
         capturing = false;
         locked = false;
+        hullCount = 0;
         cornerCount = 0;
         inDanger = false;
         closest = float.MaxValue;
@@ -134,7 +140,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
             if (walls[i] != null && walls[i].gameObject.activeSelf) walls[i].gameObject.SetActive(false);
     }
 
-    // The outline in the world: corner i at floor level. Valid for i < CornerCount().
+    // The room in the world: corner i (0..3, counter-clockwise seen from above) at floor level. Valid once CornerCount() is 4.
     public Vector3 CornerWorld(int i)
     {
         Vector2 c = corners[Mathf.Clamp(i, 0, Mathf.Max(cornerCount - 1, 0))];
@@ -188,23 +194,24 @@ public class RingRoomBoundary : UdonSharpBehaviour
 
     private void Grow(Vector2 p)
     {
-        if (cornerCount >= 3 && SignedDistance(p) > -growThreshold) return;
-        if (cornerCount < 3)
+        if (hullCount >= 3 && HullDistance(p) > -growThreshold) return;
+        if (hullCount < 3)
         {
-            for (int i = 0; i < cornerCount; i++)
-                if ((corners[i] - p).sqrMagnitude < growThreshold * growThreshold) return;
+            for (int i = 0; i < hullCount; i++)
+                if ((hull[i] - p).sqrMagnitude < growThreshold * growThreshold) return;
         }
-        // the hull of the old corners plus the new point is the hull of everything seen so far
+        // the hull of the old hull corners plus the new point is the hull of everything seen so far
         int n = 0;
-        for (int i = 0; i < cornerCount; i++) scratch[n++] = corners[i];
+        for (int i = 0; i < hullCount; i++) scratch[n++] = hull[i];
         scratch[n++] = p;
         Hull(n);
         Straighten();
-        while (cornerCount > Mathf.Max(maxCorners, 3)) DropSmallestCorner();
+        while (hullCount > Mathf.Max(maxHullCorners, 3)) DropSmallestCorner();
+        FitRectangle();
         wallsDirty = true;
     }
 
-    // Andrew's monotone chain over scratch[0..n), counter-clockwise into corners.
+    // Andrew's monotone chain over scratch[0..n), counter-clockwise into hull.
     private void Hull(int n)
     {
         // insertion sort by x, then z; n stays tiny
@@ -221,8 +228,8 @@ public class RingRoomBoundary : UdonSharpBehaviour
         }
         if (n < 3)
         {
-            for (int i = 0; i < n; i++) corners[i] = sorted[i];
-            cornerCount = n;
+            for (int i = 0; i < n; i++) hull[i] = sorted[i];
+            hullCount = n;
             return;
         }
 
@@ -238,8 +245,8 @@ public class RingRoomBoundary : UdonSharpBehaviour
             while (k >= lower && Cross(scratch[k - 2], scratch[k - 1], sorted[i]) <= 0f) k--;
             scratch[k++] = sorted[i];
         }
-        cornerCount = k - 1;
-        for (int i = 0; i < cornerCount; i++) corners[i] = scratch[i];
+        hullCount = k - 1;
+        for (int i = 0; i < hullCount; i++) hull[i] = scratch[i];
     }
 
     private float Cross(Vector2 o, Vector2 a, Vector2 b)
@@ -247,14 +254,54 @@ public class RingRoomBoundary : UdonSharpBehaviour
         return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
     }
 
-    // drops corners that barely bend the outline, so slow walking along a wall leaves one long wall
+    // The smallest rectangle around the hull: one of its sides always lies along a hull edge, so every edge direction
+    // is tried. The corners come out counter-clockwise.
+    private void FitRectangle()
+    {
+        if (hullCount < 3)
+        {
+            cornerCount = 0;
+            return;
+        }
+        float bestArea = float.MaxValue;
+        for (int e = 0; e < hullCount; e++)
+        {
+            Vector2 d = hull[(e + 1) % hullCount] - hull[e];
+            if (d.sqrMagnitude < 0.000001f) continue;
+            Vector2 u = d.normalized;
+            Vector2 v = new Vector2(-u.y, u.x);
+            float minU = float.MaxValue;
+            float maxU = -float.MaxValue;
+            float minV = float.MaxValue;
+            float maxV = -float.MaxValue;
+            for (int i = 0; i < hullCount; i++)
+            {
+                float pu = Vector2.Dot(hull[i], u);
+                float pv = Vector2.Dot(hull[i], v);
+                if (pu < minU) minU = pu;
+                if (pu > maxU) maxU = pu;
+                if (pv < minV) minV = pv;
+                if (pv > maxV) maxV = pv;
+            }
+            float area = (maxU - minU) * (maxV - minV);
+            if (area >= bestArea) continue;
+            bestArea = area;
+            corners[0] = u * minU + v * minV;
+            corners[1] = u * maxU + v * minV;
+            corners[2] = u * maxU + v * maxV;
+            corners[3] = u * minU + v * maxV;
+        }
+        cornerCount = bestArea < float.MaxValue ? 4 : 0;
+    }
+
+    // drops hull corners that barely bend it, so slow walking along a wall leaves one long edge
     private void Straighten()
     {
         bool changed = true;
-        while (changed && cornerCount > 3)
+        while (changed && hullCount > 3)
         {
             changed = false;
-            for (int i = 0; i < cornerCount && cornerCount > 3; i++)
+            for (int i = 0; i < hullCount && hullCount > 3; i++)
             {
                 if (CornerBend(i) < straightenTolerance)
                 {
@@ -266,12 +313,12 @@ public class RingRoomBoundary : UdonSharpBehaviour
         }
     }
 
-    // how far corner i sticks out from the line through its neighbours
+    // how far hull corner i sticks out from the line through its neighbours
     private float CornerBend(int i)
     {
-        Vector2 a = corners[(i + cornerCount - 1) % cornerCount];
-        Vector2 b = corners[i];
-        Vector2 c = corners[(i + 1) % cornerCount];
+        Vector2 a = hull[(i + hullCount - 1) % hullCount];
+        Vector2 b = hull[i];
+        Vector2 c = hull[(i + 1) % hullCount];
         float len = (c - a).magnitude;
         if (len < 0.0001f) return 0f;
         return Mathf.Abs(Cross(a, c, b)) / len;
@@ -281,7 +328,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
     {
         int best = 0;
         float bestBend = float.MaxValue;
-        for (int i = 0; i < cornerCount; i++)
+        for (int i = 0; i < hullCount; i++)
         {
             float bend = CornerBend(i);
             if (bend < bestBend)
@@ -295,12 +342,28 @@ public class RingRoomBoundary : UdonSharpBehaviour
 
     private void RemoveCorner(int index)
     {
-        for (int i = index; i < cornerCount - 1; i++) corners[i] = corners[i + 1];
-        cornerCount--;
+        for (int i = index; i < hullCount - 1; i++) hull[i] = hull[i + 1];
+        hullCount--;
     }
 
-    // Distance of p to the outline in the recorded frame: positive inside, negative outside (for a convex outline the
-    // nearest edge line is the nearest edge from the inside; outside it is a good enough estimate).
+    // distance of p to the hull, positive inside (the nearest edge line, see SignedDistance)
+    private float HullDistance(Vector2 p)
+    {
+        float d = float.MaxValue;
+        for (int i = 0; i < hullCount; i++)
+        {
+            Vector2 a = hull[i];
+            Vector2 b = hull[(i + 1) % hullCount];
+            float len = (b - a).magnitude;
+            if (len < 0.0001f) continue;
+            float e = Cross(a, b, p) / len;
+            if (e < d) d = e;
+        }
+        return d;
+    }
+
+    // Distance of p to the room rectangle in the recorded frame: positive inside, negative outside (inside a convex
+    // shape the nearest edge line is the nearest edge; outside it is a good enough estimate).
     private float SignedDistance(Vector2 p)
     {
         float d = float.MaxValue;
@@ -312,7 +375,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
         return d;
     }
 
-    // distance of p to edge i's line, positive on the inner side (the outline is counter-clockwise)
+    // distance of p to wall i's line, positive on the inner side (the corners are counter-clockwise)
     private float EdgeLineDistance(int i, Vector2 p)
     {
         Vector2 a = corners[i];
