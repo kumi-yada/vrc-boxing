@@ -13,6 +13,7 @@ using static HoloUi;
 // icon button (LinkButton instances). Drag the prefab into the scene and then set on the instance:
 //  - Supporters > gistUrl (the same raw gist URL as the scene's other Supporters, if any)
 //  - the Patreon / Twitter LinkButton "link" fields (placeholders until set)
+// The "Become a supporter" text switches to a thank-you for supporters and to a note when one is in the instance.
 // The icon buttons show a letter glyph; to use real logos add an Image to the button and assign a sprite.
 // Rerunnable: the prefab is rebuilt in place, so instances in scenes keep following it.
 public static class SupporterPanelBuilder
@@ -86,7 +87,15 @@ public static class SupporterPanelBuilder
             TextMeshProUGUI blurb = AddLabel(kit, Inset(NewUi("Blurb", root), 14f, 46f, 14f, BoardSize.y - 98f), 11f, TextColor, TextAlignmentOptions.Center);
             blurb.enableAutoSizing = true;
             blurb.enableWordWrapping = true;
-            blurb.text = "Become a supporter to playtest features earlier";
+            blurb.text = "SUPPORTERS"; // localization key: the default English text is "Become a supporter to playtest features earlier"
+
+            // Supporters swaps the blurb between SUPPORTERS / SUPPORTER_IN_INSTANCE / THANK_YOU_SUPPORT.
+            LocalizedText blurbText = blurb.GetComponent<LocalizedText>();
+            if (blurbText == null) blurbText = UdonSharpUndo.AddComponent<LocalizedText>(blurb.gameObject);
+            SerializedObject blurbProxy = new SerializedObject(blurbText);
+            blurbProxy.FindProperty("textElement").objectReferenceValue = blurb;
+            blurbProxy.ApplyModifiedPropertiesWithoutUndo();
+            UdonSharpEditorUtility.CopyProxyToUdon(blurbText);
 
             float gap = 14f;
             BuildIconButton(linkPrefab, root, "PatreonButton", -(IconSize + gap) / 2f, 24f, "P", "https://www.patreon.com/");
@@ -95,6 +104,7 @@ public static class SupporterPanelBuilder
             Supporters supporters = root.GetComponent<Supporters>();
             if (supporters == null) supporters = UdonSharpUndo.AddComponent<Supporters>(root.gameObject);
             supporters.listText = list;
+            supporters.supporterText = blurbText;
             supporters.autoScrollRect = scrollRect;
             supporters.autoScrollSpeed = 0.1f;
             UdonSharpEditorUtility.CopyProxyToUdon(supporters);
