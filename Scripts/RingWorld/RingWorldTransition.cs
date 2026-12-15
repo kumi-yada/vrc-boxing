@@ -54,6 +54,8 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Tooltip("Where the build wave starts, in the destination's local space (default: on the floor ahead of the player)")]
     public Vector3 revealOffset = new Vector3(0f, 0f, 2.5f);
     public bool immobilizeDuringTransition = true;
+    [Tooltip("Takes over once the arena is built: height and room calibration, locked movement. Left empty, the scene's RingArenaSession.")]
+    public RingArenaSession session;
 
     [Header("Effect")]
     public Renderer shell;
@@ -116,6 +118,11 @@ public class RingWorldTransition : UdonSharpBehaviour
         {
             Transform button = prompt.transform.Find("StartButton");
             if (button != null) startButton = button.gameObject;
+        }
+        if (session == null)
+        {
+            GameObject found = GameObject.Find("RingArenaSession");
+            if (found != null) session = found.GetComponent<RingArenaSession>();
         }
         if (destination == null)
         {
@@ -206,7 +213,7 @@ public class RingWorldTransition : UdonSharpBehaviour
 
     public bool CanTransition()
     {
-        return state == STATE_IDLE && destination != null && shellMat != null;
+        return state == STATE_IDLE && (session == null || !session.IsActive()) && destination != null && shellMat != null;
     }
 
     private bool HasSupporter()
@@ -245,6 +252,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         shell.gameObject.SetActive(false);
         if (immobilizeDuringTransition) player.Immobilize(false);
         Play(doneClip);
+        if (session != null) session._Begin();
     }
 
     private void Enter(int next)
