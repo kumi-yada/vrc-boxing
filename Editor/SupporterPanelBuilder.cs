@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using TMPro;
+using UdonSharp;
 using UdonSharpEditor;
 using UnityEditor;
 using UnityEngine;
