@@ -15,7 +15,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Adds what takes over once the player arrives in the BoxingRingWorld arena (RingArenaSession): the room setup panel
-// that follows the player (title, instructions, status line, FINISH and LEAVE pads), the RingRoomBoundary with its wall
+// that follows the player (title, instructions, status line, FINISH / CONFIRM, NEW ROOM and LEAVE pads), the RingRoomBoundary with its wall
 // template, two hand markers and the sounds, and hooks it up to the ring's RingWorldTransition.
 // The setup happens while the transition's hex tiles still cover the view (queue Overlay+10, ZTest Always), so the
 // panel, the walls and the hand markers get their own material copies in Assets/Materials/RingArena drawn after them.
@@ -40,11 +40,12 @@ public static class RingArenaSessionBuilder
     private const string SoundDir = "Assets/Sounds";
 
     private static readonly Vector2 BoardSize = new Vector2(240f, 110f);
-    private static readonly Vector2 ButtonSize = new Vector2(110f, 40f);
+    private static readonly Vector2 ButtonSize = new Vector2(76f, 36f);
     private const float MetersPerUnit = 0.0022f;
     // button centres below the board's centre, in board units
     private const float ButtonDrop = 85f;
-    private const float ButtonSpread = 62f;
+    // three pads in a row under the board: LEAVE, NEW ROOM, FINISH / CONFIRM
+    private const float ButtonSpread = 82f;
 
     private static readonly Type[] ProgramTypes = { typeof(RingArenaSession), typeof(RingRoomBoundary), typeof(RingArenaButton) };
 
@@ -303,6 +304,11 @@ public static class RingArenaSessionBuilder
         session.finishButton = BuildButton(kit, panel.transform, "FinishButton", finishPos, session, "_FinishRoom", "Finish",
             "FINISH", HoloUi.GoColor, out TextMeshProUGUI finishLabel);
         session.finishText = finishLabel;
+        Vector3 newRoomPos = new Vector3(0f, -ButtonDrop * MetersPerUnit, 0f);
+        session.newRoomButton = BuildButton(kit, panel.transform, "NewRoomButton", newRoomPos, session, "_NewRoom", "New room",
+            "NEW ROOM", HoloUi.AccentTextColor, out TextMeshProUGUI newRoomLabel);
+        session.newRoomText = newRoomLabel;
+        session.newRoomButton.SetActive(false);
         session.leaveButton = BuildButton(kit, panel.transform, "LeaveButton", leavePos, session, "_Leave", "Leave",
             "LEAVE", HoloUi.StopColor, out TextMeshProUGUI leaveLabel);
         session.leaveText = leaveLabel;
@@ -331,9 +337,9 @@ public static class RingArenaSessionBuilder
 
         RectTransform canvas = HoloUi.NewWorldCanvas("Canvas", button.transform, ButtonSize, new Vector2(0.5f, 0.5f), MetersPerUnit);
         HoloUi.AddPanelChrome(kit, canvas);
-        label = HoloUi.AddLabel(kit, HoloUi.Inset(HoloUi.NewUi("Label", canvas), 6f), 16f, color, TextAlignmentOptions.Center);
+        label = HoloUi.AddLabel(kit, HoloUi.Inset(HoloUi.NewUi("Label", canvas), 5f), 12f, color, TextAlignmentOptions.Center);
         label.fontStyle = FontStyles.Bold;
-        label.characterSpacing = 10f;
+        label.characterSpacing = 6f;
         label.text = text;
         return button;
     }
