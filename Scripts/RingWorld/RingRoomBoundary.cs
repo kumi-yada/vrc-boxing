@@ -4,7 +4,8 @@ using VRC.SDKBase;
 
 // The local player's physical play space inside the boxing ring arena, always a rectangle. While capturing, every head
 // and hand position the player reaches grows a convex outline on the floor, and the smallest rectangle around it (at
-// any angle) is drawn as four holographic walls; Lock() freezes it. After that
+// any angle) is drawn as four holographic walls; Lock() freezes it and remembers it until the player leaves the
+// instance, so a later visit can show it again (ShowSaved) and reuse it (LockSaved) instead of a new capture. After that
 // the walls stay faintly visible (lockedColor) and the ones the player's head or hands get close to light up, with a
 // warning sound and hand haptics when they get very close.
 //
@@ -48,8 +49,15 @@ public class RingRoomBoundary : UdonSharpBehaviour
     public float hapticInterval = 0.25f;
 
     private bool capturing;
+    // showing the saved room for the player to confirm
+    private bool previewing;
     private bool locked;
     private float recordedEyeHeight = 1f;
+
+    // the last locked room and the eye height it was recorded at; kept through Clear()
+    private Vector2[] savedCorners;
+    private bool hasSaved;
+    private float savedEyeHeight = 1f;
 
     // the convex outline of everything reached, counter-clockwise in the origin frame's xz plane (Vector2.y is z)
     private Vector2[] hull;
@@ -76,6 +84,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
         scratch = new Vector2[cap];
         sorted = new Vector2[cap];
         corners = new Vector2[4];
+        savedCorners = new Vector2[4];
         walls = new Renderer[4];
         wallMats = new Material[4];
         wallLook = new float[4];
@@ -84,6 +93,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
     }
 
     public bool IsCapturing() { return capturing; }
+    public bool HasSaved() { return hasSaved; }
     public bool IsLocked() { return locked; }
     public int CornerCount() { return cornerCount; }
     // Smallest distance of the head or a hand to the room's walls (m, in the world); negative when outside them.
@@ -118,18 +128,49 @@ public class RingRoomBoundary : UdonSharpBehaviour
         capturing = true;
     }
 
+    // Locks the captured room and remembers it.
     public void Lock()
     {
         if (!capturing) return;
         capturing = false;
+        for (int i = 0; i < 4; i++) savedCorners[i] = corners[i];
+        savedEyeHeight = recordedEyeHeight;
+        hasSaved = true;
+        SetLocked();
+    }
+
+    // Shows the remembered room's walls (in the capture look) for the player to confirm or redo.
+    public void ShowSaved()
+    {
+        if (!hasSaved) return;
+        Clear();
+        for (int i = 0; i < 4; i++) corners[i] = savedCorners[i];
+        cornerCount = 4;
+        recordedEyeHeight = savedEyeHeight;
+        previewing = true;
+        wallsDirty = true;
+    }
+
+    // Locks the remembered room as shown by ShowSaved.
+    public void LockSaved()
+    {
+        if (!previewing) return;
+        previewing = false;
+        SetLocked();
+    }
+
+    private void SetLocked()
+    {
         locked = true;
         // re-tint every wall in its locked look
         for (int i = 0; i < cornerCount; i++) wallLook[i] = -1f;
     }
 
+    // Hides the walls and drops the current room; the remembered one stays.
     public void Clear()
     {
         capturing = false;
+        previewing = false;
         locked = false;
         hullCount = 0;
         cornerCount = 0;
@@ -149,7 +190,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
 
     public override void PostLateUpdate()
     {
-        if (!capturing && !locked) return;
+        if (!capturing && !previewing && !locked) return;
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
         FollowOrigin(player);
@@ -166,8 +207,8 @@ public class RingRoomBoundary : UdonSharpBehaviour
             Grow(h);
             Grow(l);
             Grow(r);
-            if (wallsDirty) LayoutWalls();
         }
+        if (wallsDirty) LayoutWalls();
         UpdateDistances(player, h, l, r);
     }
 
@@ -435,16 +476,17 @@ public class RingRoomBoundary : UdonSharpBehaviour
         wallLook[i] = -1f;
     }
 
-    // look: 0 = locked and far (lockedColor), 1 = fully in warnColor, 2 = danger; while capturing every wall shows captureColor
+    // look: 0 = locked and far (lockedColor), 1 = fully in warnColor, 2 = danger; while capturing or previewing every
+    // wall shows captureColor
     private void SetWallLook(int i, float look)
     {
         if (walls[i] == null || Mathf.Abs(wallLook[i] - look) < 0.01f) return;
         wallLook[i] = look;
-        bool visible = capturing || look > 0f || lockedColor.a > 0f;
+        bool visible = capturing || previewing || look > 0f || lockedColor.a > 0f;
         if (walls[i].gameObject.activeSelf != visible) walls[i].gameObject.SetActive(visible);
         if (!visible) return;
         Color c;
-        if (capturing) c = captureColor;
+        if (capturing || previewing) c = captureColor;
         else if (look <= 1f) c = Color.Lerp(lockedColor, warnColor, look);
         else c = Color.Lerp(warnColor, dangerColor, look - 1f);
         wallMats[i].color = c;
@@ -465,7 +507,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
         float warn = Mathf.Max(warnDistance, dangerDistance + 0.01f);
         for (int i = 0; i < cornerCount; i++)
         {
-            if (capturing)
+            if (capturing || previewing)
             {
                 SetWallLook(i, 1f);
                 continue;
