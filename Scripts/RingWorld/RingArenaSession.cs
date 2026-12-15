@@ -3,13 +3,17 @@ using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 
-// The local player's stay in the boxing ring arena, from the moment RingWorldTransition has built the arena around
-// them until they respawn or press LEAVE:
+// The local player's stay in the boxing ring arena, from the moment RingWorldTransition has teleported them there
+// (the view still black) until they respawn or press LEAVE:
 //   1. HEIGHT: like at the training stations (StationPlayArea), they hold a relaxed guard while the avatar is scaled
 //      so the head in guard stance sits at StationPlayArea.PLAY_EYE_HEIGHT.
 //   2. ROOM: they walk around their real room and reach out to its edges; RingRoomBoundary draws the outline as walls.
-//      FINISH locks it.
-//   3. PLAYING: the room is locked, the walls stay faint and light up when the player gets close, and `game` gets EVENT_START.
+//      FINISH locks it (READY), and the transition then builds the arena around them.
+//   3. PLAYING: once the arena is visible (_StartGame) `game` gets EVENT_START; the walls stay faint and light up
+//      when the player gets close.
+// Steps 1 and 2 happen in the black, so the panel, the walls and two hand markers are drawn above the transition's
+// tiles (render queue above Overlay+10, set up by RingArenaSessionBuilder). The panel's pads work with the laser
+// and also by holding a hand in them, since the laser may not show in the black.
 // Controller locomotion (walk, run, strafe, jump) and manual avatar scaling are off for the whole stay, so the
 // player only moves physically and the arena stays lined up with the room. Everything comes back when they leave.
 // Fully local.
@@ -20,7 +24,8 @@ public class RingArenaSession : UdonSharpBehaviour
     public const int STATE_HEIGHT = 1;
     public const int STATE_SETTLE = 2;
     public const int STATE_ROOM = 3;
-    public const int STATE_PLAYING = 4;
+    public const int STATE_READY = 4;
+    public const int STATE_PLAYING = 5;
 
     public const string EVENT_START = "_OnRingGameStart";
     public const string EVENT_END = "_OnRingGameEnd";
@@ -33,7 +38,7 @@ public class RingArenaSession : UdonSharpBehaviour
     private const int CAL_HOLD_STILL = 5;
 
     public RingRoomBoundary boundary;
-    [Tooltip("Gets EVENT_START once the room is locked and EVENT_END when the player leaves")]
+    [Tooltip("Gets EVENT_START once the arena is visible around the locked room and EVENT_END when the player leaves")]
     public UdonSharpBehaviour game;
     [Tooltip("Where LEAVE takes the player back to, e.g. the ring in the gym")]
     public Transform returnPoint;
@@ -61,6 +66,12 @@ public class RingArenaSession : UdonSharpBehaviour
     [Tooltip("The panel moves back in front of the player once they look this far away from it (degrees)")]
     public float panelRecenterAngle = 40f;
     public float panelSmooth = 6f;
+    [Tooltip("Seconds a hand has to stay inside a pad to press it")]
+    public float touchHoldTime = 0.4f;
+
+    [Header("Hands (shown while setting up, as the avatar is hidden by the black)")]
+    public Transform leftHandMarker;
+    public Transform rightHandMarker;
 
     [Header("Sound")]
     public SfxSource audioSource;
@@ -96,6 +107,10 @@ public class RingArenaSession : UdonSharpBehaviour
     private Vector3 panelTarget;
     private Quaternion panelTargetRot;
     private bool panelPlaced;
+    private BoxCollider finishCollider;
+    private BoxCollider leaveCollider;
+    // when a hand went into the FINISH (0) and LEAVE (1) pads, -1 while none is in
+    private float[] touchedAt = { -1f, -1f };
 
     private LocalizationManager localization;
     private int textLanguage = -1;
@@ -114,13 +129,15 @@ public class RingArenaSession : UdonSharpBehaviour
     {
         GameObject loc = GameObject.Find("Localization");
         if (loc != null) localization = loc.GetComponent<LocalizationManager>();
-        if (panel != null) panel.gameObject.SetActive(false);
+        if (finishButton != null) finishCollider = finishButton.GetComponent<BoxCollider>();
+        if (leaveButton != null) leaveCollider = leaveButton.GetComponent<BoxCollider>();
+        ShowSetup(false);
     }
 
     public int GetState() { return state; }
     public bool IsActive() { return state != STATE_OFF; }
 
-    // Called by RingWorldTransition once the arena has been built around the player.
+    // Called by RingWorldTransition once the player is in the arena, while the view is still black.
     public void _Begin()
     {
         VRCPlayerApi player = Networking.LocalPlayer;
@@ -133,7 +150,9 @@ public class RingArenaSession : UdonSharpBehaviour
         LockMovement(player);
         scaled = false;
         panelPlaced = false;
-        if (panel != null) panel.gameObject.SetActive(true);
+        touchedAt[0] = -1f;
+        touchedAt[1] = -1f;
+        ShowSetup(true);
         if (player.IsUserInVR()) StartHeight(player);
         else Enter(STATE_HEIGHT); // desktop: stays on the VR ONLY panel until LEAVE
         RefreshPanel();
@@ -148,14 +167,21 @@ public class RingArenaSession : UdonSharpBehaviour
         if (Utilities.IsValid(player) && returnPoint != null) player.TeleportTo(returnPoint.position, returnPoint.rotation);
     }
 
-    // The FINISH button: locks the room and starts the game.
+    // The FINISH button: locks the room; RingWorldTransition sees READY and builds the arena around it.
     public void _FinishRoom()
     {
         if (state != STATE_ROOM || boundary == null || !boundary.CanLock()) return;
         boundary.Lock();
-        Enter(STATE_PLAYING);
-        if (panel != null) panel.gameObject.SetActive(false);
+        Enter(STATE_READY);
+        ShowSetup(false);
         Play(lockClip);
+    }
+
+    // Called by RingWorldTransition once the arena is fully visible.
+    public void _StartGame()
+    {
+        if (state != STATE_READY) return;
+        Enter(STATE_PLAYING);
         if (game != null) game.SendCustomEvent(EVENT_START);
     }
 
@@ -198,14 +224,61 @@ public class RingArenaSession : UdonSharpBehaviour
             Enter(STATE_ROOM);
             if (boundary != null) boundary.BeginCapture();
         }
-        if (state != STATE_PLAYING) RefreshPanel();
+        if (!InSetup()) return;
+        RefreshPanel();
+        if (Touched(player, finishButton, finishCollider, 0)) _FinishRoom();
+        else if (Touched(player, leaveButton, leaveCollider, 1)) _Leave();
+    }
+
+    private bool InSetup()
+    {
+        return state == STATE_HEIGHT || state == STATE_SETTLE || state == STATE_ROOM;
+    }
+
+    private void ShowSetup(bool show)
+    {
+        if (panel != null) panel.gameObject.SetActive(show);
+        if (leftHandMarker != null) leftHandMarker.gameObject.SetActive(show);
+        if (rightHandMarker != null) rightHandMarker.gameObject.SetActive(show);
+    }
+
+    // True once a hand has stayed inside the pad's collider for touchHoldTime; touchedAt[slot] keeps when it went in.
+    private bool Touched(VRCPlayerApi player, GameObject button, BoxCollider box, int slot)
+    {
+        if (button == null || box == null || !button.activeInHierarchy || !player.IsUserInVR())
+        {
+            touchedAt[slot] = -1f;
+            return false;
+        }
+        bool inside = InBox(box, player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position)
+                   || InBox(box, player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position);
+        if (!inside)
+        {
+            touchedAt[slot] = -1f;
+            return false;
+        }
+        if (touchedAt[slot] < 0f) touchedAt[slot] = Time.time;
+        if (Time.time - touchedAt[slot] < touchHoldTime) return false;
+        touchedAt[slot] = -1f;
+        return true;
+    }
+
+    // a little deeper than the collider, so a hand pushed through the pad still counts
+    private bool InBox(BoxCollider box, Vector3 world)
+    {
+        Vector3 p = box.transform.InverseTransformPoint(world) - box.center;
+        Vector3 half = box.size * 0.5f;
+        return Mathf.Abs(p.x) <= half.x && Mathf.Abs(p.y) <= half.y && Mathf.Abs(p.z) <= half.z + 0.05f;
     }
 
     public override void PostLateUpdate()
     {
-        if (state == STATE_OFF || state == STATE_PLAYING || panel == null) return;
+        if (!InSetup()) return;
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
+        if (leftHandMarker != null) leftHandMarker.position = player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
+        if (rightHandMarker != null) rightHandMarker.position = player.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position;
+        if (panel == null) return;
         VRCPlayerApi.TrackingData head = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
         Vector3 fwd = head.rotation * Vector3.forward;
         fwd.y = 0f;
@@ -247,7 +320,7 @@ public class RingArenaSession : UdonSharpBehaviour
         Enter(STATE_OFF);
         StopCalibrationLoop();
         if (boundary != null) boundary.Clear();
-        if (panel != null) panel.gameObject.SetActive(false);
+        ShowSetup(false);
         VRCPlayerApi player = Networking.LocalPlayer;
         if (Utilities.IsValid(player))
         {

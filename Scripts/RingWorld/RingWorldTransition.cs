@@ -6,7 +6,8 @@ using VRC.SDKBase;
 // Takes the local player from the boxing ring into the BoxingRingWorld arena. While they stand in the ring a start
 // prompt shows up (RingWorldStartButton); starting fades the view to black through a sphere of hex tiles kept around
 // the head (HomeGym/HoloHexTransition), teleports the player to the centre of the arena while it is black, holds
-// the black for a moment and then flips the tiles away in a wave starting from one point in front of the player, so
+// the black for a moment, lets RingArenaSession scale the player and calibrate their room while it stays black, and
+// then flips the tiles away in a wave starting from one point in front of the player, so
 // the arena looks like it is being built around them. Fully local: only the player who started sees the effect.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class RingWorldTransition : UdonSharpBehaviour
@@ -15,6 +16,8 @@ public class RingWorldTransition : UdonSharpBehaviour
     private const int STATE_FADING = 1;
     private const int STATE_HOLD = 2;
     private const int STATE_BUILDING = 3;
+    // still black, waiting for RingArenaSession's height and room setup
+    private const int STATE_CALIBRATING = 4;
 
     [Header("Ring (local XZ box centred on this transform)")]
     public Vector2 ringSize = new Vector2(1.62f, 1.62f);
@@ -54,7 +57,7 @@ public class RingWorldTransition : UdonSharpBehaviour
     [Tooltip("Where the build wave starts, in the destination's local space (default: on the floor ahead of the player)")]
     public Vector3 revealOffset = new Vector3(0f, 0f, 2.5f);
     public bool immobilizeDuringTransition = true;
-    [Tooltip("Takes over once the arena is built: height and room calibration, locked movement. Left empty, the scene's RingArenaSession.")]
+    [Tooltip("Runs the height and room calibration in the black before the arena is built, and locks movement. Left empty, the scene's RingArenaSession.")]
     public RingArenaSession session;
 
     [Header("Effect")]
@@ -182,9 +185,16 @@ public class RingWorldTransition : UdonSharpBehaviour
             SetLook(1f, 0f);
             if (k >= 1f)
             {
-                Enter(STATE_BUILDING);
-                Play(buildClip);
+                if (session != null) BeginCalibration(player);
+                else StartBuilding();
             }
+        }
+        else if (state == STATE_CALIBRATING)
+        {
+            SetLook(1f, 0f);
+            // LEAVE or a respawn ends the session; FINISH locks the room
+            if (!session.IsActive()) Abort();
+            else if (session.GetState() == RingArenaSession.STATE_READY) StartBuilding();
         }
         else if (state == STATE_BUILDING)
         {
@@ -245,6 +255,37 @@ public class RingWorldTransition : UdonSharpBehaviour
         Enter(STATE_HOLD);
     }
 
+    // The session locks movement through the walk speeds instead, so the player can still walk around their room.
+    private void BeginCalibration(VRCPlayerApi player)
+    {
+        if (immobilizeDuringTransition) player.Immobilize(false);
+        Enter(STATE_CALIBRATING);
+        session._Begin();
+    }
+
+    private void StartBuilding()
+    {
+        // the build wave starts in front of where the player stands now, not where they arrived
+        if (session != null && destination != null)
+        {
+            VRCPlayerApi player = Networking.LocalPlayer;
+            Vector3 fwd = player.GetRotation() * Vector3.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude > 0.0001f)
+                originWorld = player.GetPosition() + Quaternion.LookRotation(fwd.normalized, Vector3.up) * revealOffset;
+        }
+        Enter(STATE_BUILDING);
+        Play(buildClip);
+    }
+
+    // the player left the arena while it was still black: just drop the tiles
+    private void Abort()
+    {
+        Enter(STATE_IDLE);
+        SetLook(0f, 0f);
+        shell.gameObject.SetActive(false);
+    }
+
     private void Finish(VRCPlayerApi player)
     {
         Enter(STATE_IDLE);
@@ -252,7 +293,7 @@ public class RingWorldTransition : UdonSharpBehaviour
         shell.gameObject.SetActive(false);
         if (immobilizeDuringTransition) player.Immobilize(false);
         Play(doneClip);
-        if (session != null) session._Begin();
+        if (session != null) session._StartGame();
     }
 
     private void Enter(int next)
