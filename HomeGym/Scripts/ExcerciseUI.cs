@@ -27,8 +27,10 @@ public class ExcerciseUI : UdonSharpBehaviour
     private const int SETTING_HUD = 0;
     private const int SETTING_REP_SOUND = 1;
     private const int SETTING_HAPTICS = 2;
-    private const int SETTING_WRIST_MENU = 3;
+    private const int SETTING_AUTOFINISH = 3;
     private const int SETTING_COUNT = 4;
+
+    private const float AUTOFINISH_SECONDS = 5f;
 
     private const int TUNE_COUNT = 6;
 
@@ -185,9 +187,9 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     [Header("Settings Page")]
     [SerializeField] private GameObject settingsPage;
-    [Tooltip("Toggles in SETTING_* order: Exercise HUD, Rep sound, Haptics, Exercise Wrist Menu.")]
+    [Tooltip("Toggles in SETTING_* order: Exercise HUD, Rep sound, Haptics, Autofinish.")]
     [SerializeField] private MenuPad[] settingPads;
-    [Tooltip("Caption of the Exercise Wrist Menu toggle; its text is the settings.wristmenu key.")]
+    [Tooltip("Caption of the Autofinish toggle; its text is the settings.autofinish key.")]
     [SerializeField] private TextMeshProUGUI wristMenuCaptionLabel;
     [Tooltip("One toggle per language (LocalizationManager table order); pads beyond the language count stay hidden.")]
     [SerializeField] private MenuPad[] languagePads;
@@ -415,7 +417,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         UpdateHoldGesture();
         UpdateDesktopKey();
 
-        if (!_menuOpen || tracker == null) return;
+        if (tracker == null) return;
+        UpdateAutofinish();
+        if (!_menuOpen) return;
 
         if (ResolveSupporterStatus())
         {
@@ -762,6 +766,16 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshPage();
     }
 
+    // Finishes the running exercise once the player has done no rep / hold for AUTOFINISH_SECONDS after starting it.
+    private void UpdateAutofinish()
+    {
+        if (tracker.GetCurrentState() != ExcerciseTracker.STATE_TRACKING) return;
+        if (tracker.GetSecondsSinceActivity() < AUTOFINISH_SECONDS) return;
+        FindGameSettings();
+        if (gameSettings == null || !gameSettings.GetAutofinish()) return;
+        FinishFromWrist();
+    }
+
     // FINISH on the wrist menu: the same as FINISH here, whether or not this menu has been opened yet.
     public void FinishFromWrist()
     {
@@ -799,7 +813,10 @@ public class ExcerciseUI : UdonSharpBehaviour
             case SETTING_HUD: _hudOn = !_hudOn; break;
             case SETTING_REP_SOUND: _repSoundOn = !_repSoundOn; break;
             case SETTING_HAPTICS: _hapticsOn = !_hapticsOn; break;
-            case SETTING_WRIST_MENU: _wristMenuOn = !_wristMenuOn; break;
+            case SETTING_AUTOFINISH:
+                FindGameSettings();
+                if (gameSettings != null) gameSettings.SetAutofinish(!gameSettings.GetAutofinish());
+                break;
         }
         ApplySettings();
         SaveSettings();
@@ -1010,14 +1027,18 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HUD], _hudOn);
         SetToggle(settingPads[SETTING_REP_SOUND], _repSoundOn);
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
-        // The wrist menu toggle is hidden while the wrist menu is off.
-        if (settingPads.Length > SETTING_WRIST_MENU)
-        {
-            SetActive(settingPads[SETTING_WRIST_MENU].gameObject, false);
-            if (wristMenuCaptionLabel != null) SetActive(wristMenuCaptionLabel.gameObject, false);
-        }
 
         FindGameSettings();
+        // The fourth toggle (a former wrist menu toggle slot) is Autofinish; on unless the player turned it off.
+        if (settingPads.Length > SETTING_AUTOFINISH)
+        {
+            SetToggle(settingPads[SETTING_AUTOFINISH], gameSettings == null || gameSettings.GetAutofinish());
+            if (wristMenuCaptionLabel != null)
+            {
+                SetActive(wristMenuCaptionLabel.gameObject, true);
+                SetText(wristMenuCaptionLabel, TranslateOr("settings.autofinish", "AUTOFINISH"));
+            }
+        }
         int sfxLevel = gameSettings != null ? gameSettings.GetSfxLevel() : -1;
         for (int i = 0; i < sfxPads.Length && i < _sfxNames.Length; i++)
         {
