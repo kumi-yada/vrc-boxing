@@ -121,6 +121,10 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private float _holdTime;
     private bool _isInHoldPosition;
 
+    // Time of the last counted rep / last moment in the hold position, once the player has started the exercise.
+    private float _lastActivityTime;
+    private bool _hasActivity;
+
     // Hand tracking
     private float _calibratedYaw;
     private int _lastSweepSide;
@@ -246,6 +250,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _smoothedInitialized = false;
         _holdTime = 0f;
         _isInHoldPosition = false;
+        _hasActivity = false;
         ResetHandState();
     }
 
@@ -266,6 +271,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _smoothedInitialized = false;
         _holdTime = 0f;
         _isInHoldPosition = false;
+        _hasActivity = false;
         ResetHandState();
     }
 
@@ -322,6 +328,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public float GetHeadPitch()                 { return _headPitch; }
     public float GetHeadSidePitch()             { return _headSidePitch; }
     public float GetHoldTime()                  { return _holdTime; }
+    /// <summary>Seconds since the player last did a rep or held the position, or -1 before they have started.</summary>
+    public float GetSecondsSinceActivity() { return (_currentState == STATE_TRACKING && _hasActivity) ? Time.time - _lastActivityTime : -1f; }
     public bool GetIsInHoldPosition()           { return _isInHoldPosition; }
     public bool GetIsInDownPhase()              { return _isInDownPhase; }
     public float GetExerciseValueA(int exercise) { return (exercise >= 0 && exercise < EXERCISE_COUNT) ? _threshA[exercise] : 0f; }
@@ -404,6 +412,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _smoothedInitialized = false;
         _holdTime = 0f;
         _isInHoldPosition = false;
+        _hasActivity = false;
         ResetHandState();
     }
 
@@ -579,6 +588,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         if (_isInHoldPosition)
         {
             _holdTime += Time.deltaTime;
+            MarkActivity();
         }
     }
 
@@ -681,10 +691,17 @@ public class ExcerciseTracker : UdonSharpBehaviour
         AddRep();
     }
 
+    private void MarkActivity()
+    {
+        _hasActivity = true;
+        _lastActivityTime = Time.time;
+    }
+
     private void AddRep()
     {
         _repCount++;
         _lastRepTime = Time.time;
+        MarkActivity();
         if (repCompleteSFX != null)
         {
             repCompleteSFX.Play();

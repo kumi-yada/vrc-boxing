@@ -13,10 +13,12 @@ public class GameSettings : UdonSharpBehaviour
     public const int SFX_COUNT = 4;
     public const int SFX_DEFAULT = 3;
     private const string KEY_SFX = "HandMenu.SfxLevel";
+    private const string KEY_AUTOFINISH = "Settings.Autofinish";
 
     // Volume scale per level: Off, Low, Medium, High.
     private readonly float[] _sfxLevels = { 0f, 0.25f, 0.6f, 1f };
     private int _sfxLevel = SFX_DEFAULT;
+    private bool _autofinish = true;
 
     public int GetSfxLevel()
     {
@@ -34,10 +36,24 @@ public class GameSettings : UdonSharpBehaviour
         PlayerData.SetInt(KEY_SFX, _sfxLevel);
     }
 
+    // Finish an exercise automatically once the player has stopped doing reps/holds for a while. On by default.
+    public bool GetAutofinish()
+    {
+        return _autofinish;
+    }
+
+    public void SetAutofinish(bool on)
+    {
+        _autofinish = on;
+        PlayerData.SetBool(KEY_AUTOFINISH, on);
+    }
+
     public override void OnPlayerRestored(VRCPlayerApi player)
     {
         if (!player.isLocal) return;
         int level;
         if (PlayerData.TryGetInt(player, KEY_SFX, out level)) _sfxLevel = Mathf.Clamp(level, 0, SFX_COUNT - 1);
+        bool autofinish;
+        if (PlayerData.TryGetBool(player, KEY_AUTOFINISH, out autofinish)) _autofinish = autofinish;
     }
 }
