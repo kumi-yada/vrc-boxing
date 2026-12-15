@@ -88,9 +88,9 @@ public static class SupporterPanelBuilder
             TextMeshProUGUI blurb = AddLabel(kit, Inset(NewUi("Blurb", root), 14f, 46f, 14f, BoardSize.y - 98f), 11f, TextColor, TextAlignmentOptions.Center);
             blurb.enableAutoSizing = true;
             blurb.enableWordWrapping = true;
-            blurb.text = "SUPPORTERS"; // localization key: the default English text is "Become a supporter to playtest features earlier"
+            blurb.text = "supporters.become"; // localization key: the default English text is "Become a supporter to playtest features earlier"
 
-            // SupporterPanelUI swaps the blurb between SUPPORTERS / SUPPORTER_IN_INSTANCE / THANK_YOU_SUPPORT.
+            // SupporterPanelUI swaps the blurb between supporters.become / supporters.instance / supporters.thanks.
             LocalizedText blurbText = blurb.GetComponent<LocalizedText>();
             if (blurbText == null) blurbText = UdonSharpUndo.AddComponent<LocalizedText>(blurb.gameObject);
             SerializedObject blurbProxy = new SerializedObject(blurbText);

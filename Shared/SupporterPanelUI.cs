@@ -20,14 +20,14 @@ public class SupporterPanelUI : UdonSharpBehaviour
     [Tooltip("Objects deactivated when the supporter list is empty, activated otherwise")]
     public GameObject[] supporterObjects;
 
-    [Tooltip("If set, this text shows a thank-you when the local player is a supporter, SUPPORTER_IN_INSTANCE when another supporter is in this instance, and SUPPORTERS otherwise")]
+    [Tooltip("If set, this text shows a thank-you when the local player is a supporter, supporters.instance when another supporter is in this instance, and supporters.become otherwise")]
     public LocalizedText supporterText;
 
     [Tooltip("Localization key for the text shown when the local player is a supporter")]
-    public string supporterTextMessage = "THANK_YOU_SUPPORT";
+    public string supporterTextMessage = "supporters.thanks";
 
-    private const string SupporterInInstanceTextKey = "SUPPORTER_IN_INSTANCE";
-    private const string SupportersTextKey = "SUPPORTERS";
+    private const string SupporterInInstanceTextKey = "supporters.instance";
+    private const string SupportersTextKey = "supporters.become";
 
     public void _OnSupportersChanged()
     {
