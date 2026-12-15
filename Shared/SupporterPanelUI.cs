@@ -36,7 +36,8 @@ public class SupporterPanelUI : UdonSharpBehaviour
 
     private void Start()
     {
-        _Refresh();
+        // Before the list loads there is nothing to show; _OnSupportersChanged refreshes after loading.
+        if (supporters != null && supporters.IsLoaded()) _Refresh();
     }
 
     public void _Refresh()
@@ -50,7 +51,10 @@ public class SupporterPanelUI : UdonSharpBehaviour
     private void _UpdateListText()
     {
         if (listText == null) return;
-        listText.text = string.Join("\n", supporters.GetVisibleSupporterNames());
+        // Can be null when this runs before Supporters has initialised (Start order), so guard it.
+        string[] names = supporters.GetVisibleSupporterNames();
+        if (names == null) return;
+        listText.text = string.Join("\n", names);
     }
 
     private void _UpdateSupporterObjects()
