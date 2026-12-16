@@ -141,7 +141,7 @@ public class ExerciseHud : UdonSharpBehaviour
             return;
         }
 
-        // Hand exercises have no head height gauge, only a prompt.
+        // Show a head gauge for exercises whose head-height condition can be tuned.
         bool headGauge = tracker.UsesHeadGauge(exercise);
         if (gauge.activeSelf != headGauge) gauge.SetActive(headGauge);
 
@@ -219,7 +219,7 @@ public class ExerciseHud : UdonSharpBehaviour
 
         string angleHint = GetAngleHint(exercise);
 
-        if (hold)
+        if (tracker.UsesHeadZone(exercise))
         {
             float bottom = Mathf.Min(yA, yB);
             SetZone(bottom, Mathf.Abs(yB - yA));
@@ -231,7 +231,7 @@ public class ExerciseHud : UdonSharpBehaviour
             zoneImage.color = WithAlpha(goodColor, holding ? 0.45f : 0.2f);
             markerImage.color = holding ? goodColor : warnColor;
 
-            if (holding) SetPrompt(_txtHold, goodColor);
+            if (holding) SetPrompt(hold ? _txtHold : tracker.GetExerciseHint(exercise), goodColor);
             else if (ratio >= b) SetPrompt(_txtGoLower, warnColor);
             else if (ratio <= a) SetPrompt(_txtGoHigher, warnColor);
             else SetPrompt(angleHint, warnColor);

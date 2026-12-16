@@ -64,12 +64,11 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private const int TRACK_PULL_UP   = 3;  // head against the hands on a bar (A = chin-up gap m, B = hanging gap m)
     private const int TRACK_HAND_LIFT = 4;  // hands at different heights while low, e.g. plank shoulder taps (A = lift m, B = re-arm m)
     private const int TRACK_HANDS_UP  = 5;  // both hands above the head, then back down (A = above head m, B = below head m)
-    private const int TRACK_HAND_SWEEP = 6; // hands swing side to side of the body, one rep per switch (A = sideways m)
+    private const int TRACK_HAND_SWEEP = 6; // hands swing side to side, one rep per switch (A/B = min/max head ratio)
     private const int TRACK_SIDE_LUNGE = 7; // lower and move sideways, then return upright to the centre
 
     private const float HAND_LIFT_MAX_RATIO  = 0.5f;  // hand lifts only count while low (plank position)
-    private const float HAND_SWEEP_MAX_RATIO = 0.85f; // twists only count while leaning back / seated
-    private const float HAND_SWEEP_MIN_RATIO = 0.12f; // ...and only while the head is held slightly off the ground
+    private const float HAND_SWEEP_SIDE_DISTANCE = 0.20f; // hands must reach this far to either side (m)
 
     // ── Exercise groups ──────────────────────────────────────────────
     public const string GROUP_UPPER_BODY = "Upper";
@@ -205,11 +204,11 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _hints[EXERCISE_CALF_RAISE] = "RISE ON YOUR TOES";
         Register(EXERCISE_JUMP_SQUAT,   "Jump Squat",   GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.80f,   1.03f,   MIN_PITCH, MIN_PITCH);
 
-        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.21f,   0.24f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.26f,   0.28f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.19f,   0.29f,   20f,       MIN_PITCH);
-        Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.20f,  0.05f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.12f,  0.85f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_RUSSIAN_TWIST] = "TWIST SIDE TO SIDE";
-        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.10f,   0.20f,   MIN_PITCH, 20f); // prone, chest lifted, looking forward
+        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.20f,   0.30f,   MIN_PITCH, 40f); // prone, chest lifted, looking forward
         Register(EXERCISE_SHOULDER_TAP, "Shoulder Tap", GROUP_CORE,       TRACK_HAND_LIFT, 0.12f,   0.05f,   20f,       MIN_PITCH);
         _hints[EXERCISE_SHOULDER_TAP] = "LIFT A HAND";
 
@@ -398,7 +397,14 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public bool UsesHeadGauge(int exercise)
     {
         if (exercise < 0 || exercise >= EXERCISE_COUNT) return false;
-        return _modes[exercise] == TRACK_RATIO_REP || _modes[exercise] == TRACK_DELTA_REP || _modes[exercise] == TRACK_HOLD || _modes[exercise] == TRACK_PULL_UP;
+        return _modes[exercise] == TRACK_RATIO_REP || _modes[exercise] == TRACK_DELTA_REP || _modes[exercise] == TRACK_HOLD || _modes[exercise] == TRACK_PULL_UP || _modes[exercise] == TRACK_HAND_SWEEP;
+    }
+
+    /// <summary>True when the head must stay between A/B, rather than cross them to complete a rep.</summary>
+    public bool UsesHeadZone(int exercise)
+    {
+        if (exercise < 0 || exercise >= EXERCISE_COUNT) return false;
+        return _modes[exercise] == TRACK_HOLD || _modes[exercise] == TRACK_HAND_SWEEP;
     }
 
     public bool IsDeltaExercise(int exercise)
@@ -576,7 +582,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
                 TrackHandsUp(headData, a, b);
                 break;
             case TRACK_HAND_SWEEP:
-                TrackHandSweep(headData, _smoothedHeadHeight / _calibratedHeight, a);
+                TrackHandSweep(headData, _smoothedHeadHeight / _calibratedHeight, a, b, p, pMax, sp, spMax);
                 break;
             case TRACK_SIDE_LUNGE:
                 TrackSideLunge(headData, _smoothedHeadHeight / _calibratedHeight, a, b);
@@ -771,9 +777,17 @@ public class ExcerciseTracker : UdonSharpBehaviour
     }
 
     // Russian twist: the hands' midpoint swings to the other side of the head (in the calibrated facing direction).
-    private void TrackHandSweep(VRCPlayerApi.TrackingData headData, float headRatio, float sideDistance)
+    private void TrackHandSweep(VRCPlayerApi.TrackingData headData, float headRatio,
+        float minRatio, float maxRatio, float minPitch, float maxPitch, float minSidePitch, float maxSidePitch)
     {
-        if (headRatio > HAND_SWEEP_MAX_RATIO || headRatio < HAND_SWEEP_MIN_RATIO) return;
+        _isInHoldPosition = headRatio > minRatio && headRatio < maxRatio
+            && IsPitchInRange(minPitch, maxPitch) && IsSidePitchInRange(minSidePitch, maxSidePitch);
+        if (!_isInHoldPosition)
+        {
+            // Leaving the target zone breaks the sequence; re-enter before starting a new twist.
+            _lastSweepSide = 0;
+            return;
+        }
 
         Vector3 left = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
         Vector3 right = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position;
@@ -781,8 +795,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
         float side = Vector3.Dot(mid, Quaternion.Euler(0f, _calibratedYaw, 0f) * Vector3.right);
 
         int newSide = 0;
-        if (side > sideDistance) newSide = 1;
-        else if (side < -sideDistance) newSide = -1;
+        if (side > HAND_SWEEP_SIDE_DISTANCE) newSide = 1;
+        else if (side < -HAND_SWEEP_SIDE_DISTANCE) newSide = -1;
         if (newSide == 0 || newSide == _lastSweepSide) return;
 
         bool switched = _lastSweepSide != 0;
