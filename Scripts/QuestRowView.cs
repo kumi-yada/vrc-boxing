@@ -3,7 +3,7 @@ using UdonSharp;
 using UnityEngine;
 
 // One daily quest line: category, title, progress text and a progress bar. The QuestRow prefab carries it, and both
-// the hand menu's Quests tab and the quest wall panel use instances of that prefab (built by QuestUiPrefabs).
+// the hand menu's Quests tab and the quest wall panel use instances of that prefab.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class QuestRowView : UdonSharpBehaviour
 {
