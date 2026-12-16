@@ -197,8 +197,8 @@ public class ExerciseHud : UdonSharpBehaviour
 
     private void UpdateGauge(int exercise, bool hold)
     {
-        float a = tracker.GetExerciseValueA(exercise);
-        float b = tracker.GetExerciseValueB(exercise);
+        float a = tracker.GetGaugeLineA(exercise);
+        float b = tracker.GetGaugeLineB(exercise);
         float lo = Mathf.Min(a, b);
         float hi = Mathf.Max(a, b);
         float pad = Mathf.Max(minPadding, hi - lo);
@@ -206,7 +206,7 @@ public class ExerciseHud : UdonSharpBehaviour
         hi = hi + pad;
 
         float height = track.rect.height;
-        float ratio = tracker.GetHeadHeightPercentage();
+        float ratio = tracker.GetGaugeValue(exercise);
         float yA = Mathf.InverseLerp(lo, hi, a) * height;
         float yB = Mathf.InverseLerp(lo, hi, b) * height;
 

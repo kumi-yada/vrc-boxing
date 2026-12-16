@@ -114,6 +114,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // Smoothed head tracking
     private float _smoothedHeadHeight;
+    private float _pullUpGap; // hands minus head height (m), shown on the HUD gauge
     private bool _smoothedInitialized;
     private float _headPitch;
     private float _headSidePitch;
@@ -368,7 +369,37 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public bool UsesHeadGauge(int exercise)
     {
         if (exercise < 0 || exercise >= EXERCISE_COUNT) return false;
-        return _modes[exercise] == TRACK_RATIO_REP || _modes[exercise] == TRACK_HOLD;
+        return _modes[exercise] == TRACK_RATIO_REP || _modes[exercise] == TRACK_HOLD || _modes[exercise] == TRACK_PULL_UP;
+    }
+
+    // The gauge plots a value that rises as the player goes up. Pull-ups plot the head's closeness to the hands
+    // (offset minus gap) so the hang line sits below the chin line like the down/up lines of the other exercises.
+    private const float PULL_UP_GAUGE_OFFSET = 1.5f;
+
+    /// <summary>Lower gauge line: where the rep arms (down position).</summary>
+    public float GetGaugeLineA(int exercise)
+    {
+        if (IsPullUp(exercise)) return PULL_UP_GAUGE_OFFSET - GetExerciseValueB(exercise);
+        return GetExerciseValueA(exercise);
+    }
+
+    /// <summary>Upper gauge line: where the rep completes (up position).</summary>
+    public float GetGaugeLineB(int exercise)
+    {
+        if (IsPullUp(exercise)) return PULL_UP_GAUGE_OFFSET - GetExerciseValueA(exercise);
+        return GetExerciseValueB(exercise);
+    }
+
+    /// <summary>Current value for the gauge marker, on the same scale as the gauge lines.</summary>
+    public float GetGaugeValue(int exercise)
+    {
+        if (IsPullUp(exercise)) return PULL_UP_GAUGE_OFFSET - _pullUpGap;
+        return GetHeadHeightPercentage();
+    }
+
+    private bool IsPullUp(int exercise)
+    {
+        return exercise >= 0 && exercise < EXERCISE_COUNT && _modes[exercise] == TRACK_PULL_UP;
     }
 
     /// <summary>Returns the prompt for exercises that have no head height gauge.</summary>
@@ -623,6 +654,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         float handsY = (_localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position.y
                       + _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position.y) * 0.5f;
         float gap = handsY - headData.position.y; // how far the head hangs below the hands
+        _pullUpGap = gap;
 
         if (!_isInDownPhase)
         {
