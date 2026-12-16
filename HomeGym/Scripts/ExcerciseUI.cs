@@ -318,7 +318,25 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
+        // The tuning panel's Reset is a nested MenuButton, separate from the twelve +/- pads.
+        // Bind it once here so both its pointer click and finger probe use the reset event,
+        // even if the duplicated button still has its original Recalibrate event serialized.
+        MenuPad tuneResetPad = null;
+        if (tuneDeck != null)
+        {
+            MenuPad[] deckPads = tuneDeck.GetComponentsInChildren<MenuPad>(true);
+            for (int i = 0; i < deckPads.Length; i++)
+            {
+                if (deckPads[i].gameObject.name != "Reset") continue;
+                tuneResetPad = deckPads[i];
+                tuneResetPad.menu = this;
+                tuneResetPad.eventName = "_OnTuneReset";
+                tuneResetPad.SetLabel("RESET");
+                break;
+            }
+        }
         int count = tabPads.Length + 9 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length + timerPads.Length;
+        if (tuneResetPad != null) count++;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
@@ -333,6 +351,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < languagePads.Length; i++) _pads[n++] = languagePads[i];
         for (int i = 0; i < sfxPads.Length; i++) _pads[n++] = sfxPads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
+        if (tuneResetPad != null) _pads[n++] = tuneResetPad;
         for (int i = 0; i < timerPads.Length; i++)
         {
             _pads[n++] = timerPads[i];
@@ -871,6 +890,15 @@ public class ExcerciseUI : UdonSharpBehaviour
         float value = GetTuneValue(exercise, param) + direction * (ratio ? 0.01f : 5f);
         value = ratio ? Mathf.Clamp(value, 0f, 2f) : Mathf.Clamp(value, ExcerciseTracker.MIN_PITCH, 60f);
         SetTuneValue(exercise, param, value);
+        RefreshTune(exercise);
+    }
+
+    public void _OnTuneReset()
+    {
+        if (!EnsureInitialized()) return;
+        int exercise = tracker.GetSelectedExercise();
+        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        tracker.ResetExerciseTuning(exercise);
         RefreshTune(exercise);
     }
 

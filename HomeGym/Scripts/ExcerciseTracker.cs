@@ -99,6 +99,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private float[]  _maxPitch; // max pitch (> min pitch = enabled)
     private float[]  _sidePitch;    // min sideways pitch/roll (0 = no check)
     private float[]  _sideMaxPitch; // max sideways pitch/roll (> min = enabled)
+    private float[]  _defaultTuneValues; // six values per exercise, captured from Register (never mutated by tuning)
     private string[] _groups;   // display group/category per exercise
     private string[] _hints;    // prompt shown on the HUD for exercises without a head height gauge
     private float[]  _handGap;  // max distance between the hands (m) for a rep to count, 0 = unused
@@ -181,6 +182,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _maxPitch = new float[EXERCISE_COUNT];
         _sidePitch = new float[EXERCISE_COUNT];
         _sideMaxPitch = new float[EXERCISE_COUNT];
+        _defaultTuneValues = new float[EXERCISE_COUNT * 6];
         _groups  = new string[EXERCISE_COUNT];
         _hints   = new string[EXERCISE_COUNT];
         _handGap = new float[EXERCISE_COUNT];
@@ -241,6 +243,13 @@ public class ExcerciseTracker : UdonSharpBehaviour
         _maxPitch[id] = maxPitch;
         _sidePitch[id] = minSidePitch;
         _sideMaxPitch[id] = maxSidePitch;
+        int offset = id * 6;
+        _defaultTuneValues[offset] = a;
+        _defaultTuneValues[offset + 1] = b;
+        _defaultTuneValues[offset + 2] = minPitch;
+        _defaultTuneValues[offset + 3] = maxPitch;
+        _defaultTuneValues[offset + 4] = minSidePitch;
+        _defaultTuneValues[offset + 5] = maxSidePitch;
     }
 
     // ── Public API (called from UI buttons via SendCustomEvent) ──────
@@ -310,6 +319,26 @@ public class ExcerciseTracker : UdonSharpBehaviour
     {
         if (exercise < 0 || exercise >= EXERCISE_COUNT) return;
         _threshA[exercise] = a;
+    }
+
+    /// <summary>Restores this exercise's registered tuning defaults for this player only.</summary>
+    public void ResetExerciseTuning(int exercise)
+    {
+        if (exercise < 0 || exercise >= EXERCISE_COUNT || _defaultTuneValues == null) return;
+        int offset = exercise * 6;
+        _threshA[exercise] = _defaultTuneValues[offset];
+        _threshB[exercise] = _defaultTuneValues[offset + 1];
+        _pitch[exercise] = _defaultTuneValues[offset + 2];
+        _maxPitch[exercise] = _defaultTuneValues[offset + 3];
+        _sidePitch[exercise] = _defaultTuneValues[offset + 4];
+        _sideMaxPitch[exercise] = _defaultTuneValues[offset + 5];
+        if (exercise == _selectedExercise)
+        {
+            // A partial rep under the old thresholds must not complete under the defaults.
+            _isInDownPhase = false;
+            _isInHoldPosition = false;
+            ResetHandState();
+        }
     }
 
     public void SetExerciseValueB(int exercise, float b)
