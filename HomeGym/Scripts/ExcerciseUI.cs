@@ -927,7 +927,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
         startPad.SetLabel(_timerRunning ? "Stop" : "START");
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
-        if (recalibratePad != null) SetActive(recalibratePad.gameObject, !_timerRunning && state != ExcerciseTracker.STATE_CALIBRATING);
+        if (recalibratePad != null) SetActive(recalibratePad.gameObject, !_timerRunning && state == ExcerciseTracker.STATE_IDLE);
         SetActive(timerButtons, !_timerRunning && state == ExcerciseTracker.STATE_IDLE);
         if (setLabel != null)
         {
