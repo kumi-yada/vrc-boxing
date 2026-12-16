@@ -32,6 +32,13 @@ public class Notification : UdonSharpBehaviour
 
     private string _currentMessage = "";
 
+    // Messages that arrive while one is showing wait here and play in order. When the queue is full
+    // the newest message is dropped.
+    private const int QueueSize = 8;
+    private string[] _queuedMessages = new string[QueueSize];
+    private AudioClip[] _queuedClips = new AudioClip[QueueSize];
+    private int _queueCount;
+
     private void Start()
     {
         _fadeInStepDelay = fadeInDuration / FadeSteps;
@@ -53,8 +60,32 @@ public class Notification : UdonSharpBehaviour
     public void Notify(string message, AudioClip clip)
     {
         if (display == null || canvasGroup == null || messageText == null) return;
+        if (string.IsNullOrEmpty(message)) return;
         if (message == _currentMessage) return;
 
+        if (_state != StateIdle)
+        {
+            Enqueue(message, clip);
+            return;
+        }
+
+        Show(message, clip);
+    }
+
+    private void Enqueue(string message, AudioClip clip)
+    {
+        for (int i = 0; i < _queueCount; i++)
+        {
+            if (_queuedMessages[i] == message) return;
+        }
+        if (_queueCount >= QueueSize) return;
+        _queuedMessages[_queueCount] = message;
+        _queuedClips[_queueCount] = clip;
+        _queueCount++;
+    }
+
+    private void Show(string message, AudioClip clip)
+    {
         if (clip == null) clip = notificationClip;
 
         _currentMessage = message;
@@ -103,10 +134,29 @@ public class Notification : UdonSharpBehaviour
             _state = StateIdle;
             if (display != null) display.SetActive(false);
             _currentMessage = "";
+            ShowNext();
         }
         else
         {
             SendCustomEventDelayedSeconds(nameof(FadeOutStep), _fadeOutStepDelay);
         }
+    }
+
+    private void ShowNext()
+    {
+        if (_queueCount == 0) return;
+
+        string message = _queuedMessages[0];
+        AudioClip clip = _queuedClips[0];
+        for (int i = 1; i < _queueCount; i++)
+        {
+            _queuedMessages[i - 1] = _queuedMessages[i];
+            _queuedClips[i - 1] = _queuedClips[i];
+        }
+        _queueCount--;
+        _queuedMessages[_queueCount] = null;
+        _queuedClips[_queueCount] = null;
+
+        Show(message, clip);
     }
 }
