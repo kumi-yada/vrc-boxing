@@ -7,7 +7,7 @@ using UnityEngine.Assertions;
 // Editor-only regression checks; no player tracking or open world scene needed.
 public static class ComboStationChecks
 {
-    [MenuItem("Tools/Home Gym/Validate Combo Guard Transitions")]
+    [MenuItem("Tools/Home Gym/Validate Immediate Combo Hits")]
     public static void Run()
     {
         GameObject host = new GameObject("Combo Station Checks");
@@ -16,36 +16,31 @@ public static class ComboStationChecks
             ComboStationManager manager = host.AddUdonSharpComponent<ComboStationManager>();
             Invoke(manager, "ParseLadder");
             Set(manager, "runComboCount", manager.comboSequences.Length);
+            manager.zone = host.AddUdonSharpComponent<ComboStationTarget>();
 
-            // Return to guard during the call, then begin moving before it ends.
-            Announce(manager);
-            Set(manager, "inGuard", true);
-            Open(manager, 9f);
-            Assert.AreEqual(1, (int)Get(manager, "state"), "The call must finish before the zone opens.");
-            Set(manager, "inGuard", false);
-            Open(manager, 10f);
-            Assert.AreEqual(2, (int)Get(manager, "state"), "An early guard return must not be forgotten.");
+            // No guard capture or elapsed time: showing the combo enables it.
+            CheckReady(manager);
+            Punch(manager, ComboStationManager.HAND_LEFT, PunchType.Jab);
+            Assert.AreEqual(1, (int)Get(manager, "step"));
+            Punch(manager, ComboStationManager.HAND_RIGHT, PunchType.Jab);
+            Assert.AreEqual(4, (int)Get(manager, "state"));
+            Assert.IsFalse(manager.zone.IsLit());
 
-            // The second combo must not inherit the first combo's ready flag.
+            // The second combo and retries are immediately punchable too.
             Set(manager, "comboIndex", 1);
-            Announce(manager);
-            Open(manager, 10f);
-            Assert.AreEqual(1, (int)Get(manager, "state"));
-            Set(manager, "inGuard", true);
-            Open(manager, 11f);
-            Assert.AreEqual(2, (int)Get(manager, "state"), "A late guard return must still open the combo.");
+            CheckReady(manager);
+            Punch(manager, ComboStationManager.HAND_LEFT, PunchType.Jab);
+            Assert.AreEqual(1, (int)Get(manager, "step"));
+            CheckReady(manager);
 
-            // Retry/resume use Announce too: neither may inherit stale readiness
-            // or the previous frame's inGuard value.
-            Announce(manager);
-            Assert.IsFalse((bool)Get(manager, "guardReady"));
-            Assert.IsFalse((bool)Get(manager, "inGuard"));
-            Open(manager, 20f);
-            Assert.AreEqual(1, (int)Get(manager, "state"));
-            Set(manager, "inGuard", true);
-            Open(manager, 21f);
+            manager.playArea = host.AddUdonSharpComponent<StationPlayArea>();
+            manager._OnAreaGamePause();
+            Assert.IsFalse(manager.zone.IsLit());
+            manager._OnAreaGameResume();
             Assert.AreEqual(2, (int)Get(manager, "state"));
-            Debug.Log("Combo guard transition checks passed: early return, second combo, late return and retry reset.");
+            Assert.AreEqual(0, (int)Get(manager, "step"));
+            Assert.IsTrue(manager.zone.IsLit());
+            Debug.Log("Immediate combo hit checks passed: first combo, second combo, retry and resume.");
         }
         finally
         {
@@ -53,16 +48,18 @@ public static class ComboStationChecks
         }
     }
 
-    private static void Announce(ComboStationManager manager)
+    private static void CheckReady(ComboStationManager manager)
     {
         Invoke(manager, "Announce");
-        Set(manager, "phaseEndsAt", 10f);
+        Assert.AreEqual(2, (int)Get(manager, "state"));
+        Assert.AreEqual(0, (int)Get(manager, "step"));
+        Assert.IsTrue(manager.zone.IsLit());
     }
 
-    private static void Open(ComboStationManager manager, float now)
+    private static void Punch(ComboStationManager manager, int hand, PunchType type)
     {
-        manager.GetType().GetMethod("TryOpenCombo", BindingFlags.Instance | BindingFlags.NonPublic)
-            .Invoke(manager, new object[] { now });
+        manager.GetType().GetMethod("GradePunch", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(manager, new object[] { hand, (int)type, 6f });
     }
 
     private static void Set(object target, string field, object value)
