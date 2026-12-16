@@ -180,7 +180,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
         Register(EXERCISE_PIKE_PUSHUP,  "Pike Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.22f,   0.35f,   40f,       MIN_PITCH);
         Register(EXERCISE_DIAMOND_PUSHUP, "Diamond Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f, 0.24f, 20f,     MIN_PITCH);
         _handGap[EXERCISE_DIAMOND_PUSHUP] = 0.18f; // hands together under the chest
-        Register(EXERCISE_PULL_UP,      "Pull-Up",      GROUP_UPPER_BODY, TRACK_PULL_UP,   0.15f,   0.45f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_PULL_UP,      "Pull-Up",      GROUP_UPPER_BODY, TRACK_PULL_UP,   0.15f,   0.3f ,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_PULL_UP] = "HANG, THEN CHIN TO HANDS";
 
         Register(EXERCISE_SQUAT,        "Squat",        GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.75f,   0.85f,   MIN_PITCH, MIN_PITCH);
