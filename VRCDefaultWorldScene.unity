@@ -4224,6 +4224,11 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 5217550148310011058, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
+    - target: {fileID: 5232484701254220228, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: _syncMethod
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 5234938944973490524, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -4860,6 +4865,12 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 6834293016963438290, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: serializationData.Prefab
+      value: 
+      objectReference: {fileID: 6834293016963438290, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
     - target: {fileID: 6837793355053095659, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -37400,7 +37411,6 @@ MonoBehaviour:
   - gameObject: {fileID: 1409567414}
     ID: 574
     SerializedTypeNames:
-    - VRC.Udon.UdonBehaviour
     - VRC.Udon.UdonBehaviour
   portraitCameraPositionOffset: {x: 0, y: 0, z: 0}
   portraitCameraRotationOffset: {x: 0, y: 1, z: 0, w: -0.00000004371139}
