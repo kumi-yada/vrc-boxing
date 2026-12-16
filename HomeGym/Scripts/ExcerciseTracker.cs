@@ -45,7 +45,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     // Display order is separate from persistent IDs. Retired IDs remain reserved.
     private readonly int[] _availableExercises = {
-        EXERCISE_PUSHUP, EXERCISE_PIKE_PUSHUP,
+        EXERCISE_PUSHUP, EXERCISE_PIKE_PUSHUP, EXERCISE_PULL_UP,
         EXERCISE_SQUAT, EXERCISE_SIDE_LUNGE, EXERCISE_CALF_RAISE,
         EXERCISE_SITUP, EXERCISE_RUSSIAN_TWIST, EXERCISE_PLANK, EXERCISE_SUPERMAN,
         EXERCISE_JUMPING_JACKS, EXERCISE_BURPEES

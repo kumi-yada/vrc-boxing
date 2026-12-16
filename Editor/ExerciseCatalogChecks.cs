@@ -28,12 +28,12 @@ public static class ExerciseCatalogChecks
 
     private static void CheckCatalog(ExcerciseTracker tracker)
     {
-        string[] names = { "Push", "Pike Push", "Squats", "Side Lunges", "Calf Raises",
+        string[] names = { "Push", "Pike Push", "Pull-Up", "Squats", "Side Lunges", "Calf Raises",
             "Sit ups", "Russian Twist", "Plank", "Superman", "Jumping Jacks", "Burpees" };
-        string[] groups = { "Upper", "Upper", "Lower", "Lower", "Lower",
+        string[] groups = { "Upper", "Upper", "Upper", "Lower", "Lower", "Lower",
             "Core", "Core", "Core", "Core", "Cardio", "Cardio" };
         // Literal IDs guard persistence compatibility, including the new ID appended after all old IDs.
-        int[] ids = { 0, 6, 1, 18, 10, 2, 12, 4, 13, 15, 17 };
+        int[] ids = { 0, 6, 8, 1, 18, 10, 2, 12, 4, 13, 15, 17 };
         Assert.AreEqual(names.Length, tracker.GetAvailableExerciseCount());
         for (int i = 0; i < ids.Length; i++)
         {
