@@ -13,7 +13,7 @@ public class WarningPanel : UdonSharpBehaviour
 {
     public const string KEY_HIDE = "Warning.Hide";
 
-    [Tooltip("The panel's visual root, switched on/off. Must not be this object if this object has to keep running.")]
+    [Tooltip("The panel's canvas root. It may be this object: the panel is hidden by disabling its Canvas and colliders, never by deactivating the object, so this script keeps running.")]
     [SerializeField] private GameObject panel;
     [SerializeField] private Toggle doNotShowAgain;
 
@@ -24,7 +24,7 @@ public class WarningPanel : UdonSharpBehaviour
 
     void Start()
     {
-        if (panel != null) panel.SetActive(false);
+        SetVisible(false);
     }
 
     public override void OnPlayerRestored(VRCPlayerApi player)
@@ -46,13 +46,22 @@ public class WarningPanel : UdonSharpBehaviour
     {
         if (panel == null) return;
         if (doNotShowAgain != null) doNotShowAgain.isOn = false;
-        panel.SetActive(true);
+        SetVisible(true);
+    }
+
+    private void SetVisible(bool visible)
+    {
+        if (panel == null) return;
+        Canvas canvas = panel.GetComponent<Canvas>();
+        if (canvas != null) canvas.enabled = visible;
+        Collider[] colliders = panel.GetComponents<Collider>();
+        for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = visible;
     }
 
     // Wired to the close button's onClick.
     public void Close()
     {
         if (doNotShowAgain != null && doNotShowAgain.isOn) PlayerData.SetBool(KEY_HIDE, true);
-        if (panel != null) panel.SetActive(false);
+        SetVisible(false);
     }
 }
