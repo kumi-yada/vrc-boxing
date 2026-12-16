@@ -25,8 +25,7 @@ using VRC.SDKBase;
 // XP and levels: every activity converts its result into XP (see the XP table in the inspector), capped per activity
 // per local day so grinding one activity pays no more than a mix. The level is derived from Progress.Xp, never
 // stored: XpForLevel(n) = min(5000, 100 * n^1.3) is the XP from level n to n+1, levels start at 1, and every 10 levels
-// earns a title (TitleForLevel). On a level-up the local player gets a popup with a sound and a burst at their
-// feet. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
+// earns a title (TitleForLevel). On a level-up the local player gets a popup with a sound. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
 //
 // Daily quests (DailyQuests, a child of this object, owner of the "Quests.*" keys) get every report forwarded, so
 // they move with the same counters. Popups from both go through Announce to the global Notification, which queues a
@@ -97,8 +96,6 @@ public class PlayerProgress : UdonSharpBehaviour
     [Header("Level-up feedback (local)")]
     public Notification notification;
     public AudioClip levelUpClip;
-    [Tooltip("World-space burst, not playing on awake; moved to the player and played on a level-up.")]
-    public ParticleSystem levelUpBurst;
 
     [Header("Daily quests")]
     [Tooltip("Gets every report forwarded. Optional.")]
@@ -371,11 +368,6 @@ public class PlayerProgress : UdonSharpBehaviour
         if (TitleKeyForLevel(level) != TitleKeyForLevel(previous)) message += "\n" + TranslateOr("progress.newtitle", "New title: {0}").Replace("{0}", title);
         else message += "  " + title;
         Announce(message, levelUpClip);
-        if (levelUpBurst != null && Utilities.IsValid(Networking.LocalPlayer))
-        {
-            levelUpBurst.transform.position = Networking.LocalPlayer.GetPosition();
-            levelUpBurst.Play();
-        }
     }
 
     // The text of `key` in the current language, or the English fallback without the manager or for missing keys.
