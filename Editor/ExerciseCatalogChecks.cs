@@ -17,9 +17,10 @@ public static class ExerciseCatalogChecks
             ExcerciseTracker tracker = host.AddUdonSharpComponent<ExcerciseTracker>();
             Invoke(tracker, "InitExercises");
             CheckCatalog(tracker);
+            CheckTuningDefaults(tracker);
             CheckSideLunges(tracker);
             CheckPikePitch(tracker);
-            Debug.Log("Exercise catalog, side-lunge and pike-pitch checks passed.");
+            Debug.Log("Exercise catalog, tuning defaults, side-lunge and pike-pitch checks passed.");
         }
         finally
         {
@@ -55,6 +56,28 @@ public static class ExerciseCatalogChecks
         Assert.IsTrue(ExcerciseTracker.EXERCISE_COUNT > 18);
     }
 
+    private static void CheckTuningDefaults(ExcerciseTracker tracker)
+    {
+        int[] ids = { ExcerciseTracker.EXERCISE_PUSHUP, ExcerciseTracker.EXERCISE_PIKE_PUSHUP,
+            ExcerciseTracker.EXERCISE_PULL_UP, ExcerciseTracker.EXERCISE_SITUP,
+            ExcerciseTracker.EXERCISE_RUSSIAN_TWIST, ExcerciseTracker.EXERCISE_PLANK,
+            ExcerciseTracker.EXERCISE_SUPERMAN };
+        float[] a = { 0.20f, 0.18f, 0.08f, 0.26f, 0.25f, 0.15f, 0.15f };
+        float[] b = { 0.25f, 0.22f, 0.20f, 0.30f, 0.45f, 0.30f, 0.30f };
+        for (int i = 0; i < ids.Length; i++)
+        {
+            Assert.AreEqual(a[i], tracker.GetExerciseValueA(ids[i]));
+            Assert.AreEqual(b[i], tracker.GetExerciseValueB(ids[i]));
+            tracker.SetExerciseValueA(ids[i], 0.01f);
+            tracker.SetExerciseValueB(ids[i], 0.02f);
+            tracker.ResetExerciseTuning(ids[i]);
+            Assert.AreEqual(a[i], tracker.GetExerciseValueA(ids[i]));
+            Assert.AreEqual(b[i], tracker.GetExerciseValueB(ids[i]));
+        }
+        Assert.AreEqual(20f, tracker.GetExercisePitch(ExcerciseTracker.EXERCISE_PLANK));
+        Assert.AreEqual(40f, tracker.GetExerciseMaxPitch(ExcerciseTracker.EXERCISE_SUPERMAN));
+    }
+
     private static void CheckSideLunges(ExcerciseTracker tracker)
     {
         tracker.SelectExercise(ExcerciseTracker.EXERCISE_SIDE_LUNGE);
@@ -65,25 +88,45 @@ public static class ExerciseCatalogChecks
         Set(tracker, "_lastRepTime", -1f);
 
         Sample(tracker, 0.4f, 0.7f); // Starting low is not a rep: first stand centred.
+        Assert.AreEqual("CENTER", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
+        Sample(tracker, 0f, 0.7f);
+        Assert.AreEqual("STAND UP", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
         Sample(tracker, 0f, 1f);
+        Assert.AreEqual("MOVE LEFT", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
         Assert.AreEqual(0, tracker.GetRepCount());
         Sample(tracker, 0f, 0.7f); // Squat in place.
         Sample(tracker, 0f, 1f);
         Sample(tracker, 0.4f, 1f); // Side step without lowering.
+        Assert.AreEqual("LOWER", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
         Sample(tracker, 0f, 1f);
         Assert.AreEqual(0, tracker.GetRepCount());
 
         Sample(tracker, -0.4f, 0.7f);
+        Assert.AreEqual("CENTER", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
         Sample(tracker, -0.4f, 0.7f); // Holding low does not repeat.
         Sample(tracker, -0.4f, 1f); // Must also return to the centre.
         Assert.AreEqual(0, tracker.GetRepCount());
+        Sample(tracker, 0f, 0.89f); // Returning low still needs an upright finish.
+        Assert.AreEqual("STAND UP", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
+        Assert.AreEqual(0, tracker.GetRepCount());
         Sample(tracker, 0f, 1f);
         Assert.AreEqual(1, tracker.GetRepCount());
+        Assert.AreEqual("MOVE RIGHT", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
         Sample(tracker, 0f, 1f);
         Assert.AreEqual(1, tracker.GetRepCount());
         Sample(tracker, 0.4f, 0.7f);
         Sample(tracker, 0f, 1f);
         Assert.AreEqual(2, tracker.GetRepCount());
+        Assert.AreEqual("MOVE LEFT", tracker.GetExerciseHint(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
+
+        // A shallower, smaller lunge and a less exact return now count.
+        Sample(tracker, -0.21f, 0.84f);
+        Assert.IsTrue(tracker.GetIsInDownPhase());
+        Sample(tracker, -0.15f, 0.91f);
+        Assert.AreEqual(3, tracker.GetRepCount());
+        Sample(tracker, -0.21f, 0.84f); // Either side still works despite the suggested direction.
+        Sample(tracker, 0f, 1f);
+        Assert.AreEqual(4, tracker.GetRepCount());
 
         tracker.ResetReps();
         Sample(tracker, 0.4f, 0.7f);
@@ -104,7 +147,8 @@ public static class ExerciseCatalogChecks
         {
             tracker.ResetReps();
             Set(tracker, "_headPitch", pitches[i]);
-            Invoke(tracker, "TrackRatioRep", 0.2f, 0.22f, 0.35f,
+            Invoke(tracker, "TrackRatioRep", 0.17f,
+                tracker.GetExerciseValueA(exercise), tracker.GetExerciseValueB(exercise),
                 tracker.GetExercisePitch(exercise), tracker.GetExerciseMaxPitch(exercise),
                 ExcerciseTracker.MIN_PITCH, ExcerciseTracker.MIN_PITCH);
             Assert.AreEqual(pitches[i] >= 50f && pitches[i] <= 80f, tracker.GetIsInDownPhase());
@@ -121,7 +165,9 @@ public static class ExerciseCatalogChecks
     {
         VRCPlayerApi.TrackingData head = new VRCPlayerApi.TrackingData();
         head.position = new Vector3(side, ratio * 1.65f, 0f);
-        Invoke(tracker, "TrackSideLunge", head, ratio, 0.8f, 0.9f);
+        Invoke(tracker, "TrackSideLunge", head, ratio,
+            tracker.GetExerciseValueA(ExcerciseTracker.EXERCISE_SIDE_LUNGE),
+            tracker.GetExerciseValueB(ExcerciseTracker.EXERCISE_SIDE_LUNGE));
     }
 
     private static void Set(ExcerciseTracker tracker, string field, object value)

@@ -143,6 +143,9 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private bool _handGateOk;
     private Vector3 _lungeOrigin;
     private bool _lungeReady;
+    private int _lungeSide;
+    private int _nextLungeSide = -1;
+    private string _lungeHint = "CENTER";
 
     // ── Lifecycle ────────────────────────────────────────────────────
 
@@ -190,27 +193,26 @@ public class ExcerciseTracker : UdonSharpBehaviour
         // A/B are fractions of the calibrated standing head height, derived from the
         // original metre values tuned for a ~1.65 m standing eye height.
         //       ID                     Name            Group             Mode             A        B        MinPitch   MaxPitch   MinSidePitch MaxSidePitch
-        Register(EXERCISE_PUSHUP,       "Push",         GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f,   0.24f,   20f,       MIN_PITCH);
-        Register(EXERCISE_PIKE_PUSHUP,  "Pike Push",    GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.22f,   0.35f,   50f,       80f);
+        Register(EXERCISE_PUSHUP,       "Push",         GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.20f,   0.25f,   20f,       MIN_PITCH);
+        Register(EXERCISE_PIKE_PUSHUP,  "Pike Push",    GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.18f,   0.22f,   50f,       80f);
         Register(EXERCISE_DIAMOND_PUSHUP, "Diamond Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f, 0.24f, 20f,     MIN_PITCH);
         _handGap[EXERCISE_DIAMOND_PUSHUP] = 0.18f; // hands together under the chest
-        Register(EXERCISE_PULL_UP,      "Pull-Up",      GROUP_UPPER_BODY, TRACK_PULL_UP,   0.15f,   0.3f ,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_PULL_UP,      "Pull-Up",      GROUP_UPPER_BODY, TRACK_PULL_UP,   0.08f,   0.20f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_PULL_UP] = "HANG, THEN CHIN TO HANDS";
 
         Register(EXERCISE_SQUAT,        "Squats",       GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.75f,   0.85f,   MIN_PITCH, MIN_PITCH);
-        Register(EXERCISE_SIDE_LUNGE,   "Side Lunges",  GROUP_LOWER_BODY, TRACK_SIDE_LUNGE, 0.80f,  0.90f,   MIN_PITCH, MIN_PITCH);
-        _hints[EXERCISE_SIDE_LUNGE] = "STAND CENTRED, LUNGE TO EITHER SIDE, THEN RETURN";
+        Register(EXERCISE_SIDE_LUNGE,   "Side Lunges",  GROUP_LOWER_BODY, TRACK_SIDE_LUNGE, 0.85f,  0.90f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_SQUAT_HOLD,   "Squat Hold",   GROUP_LOWER_BODY, TRACK_HOLD,      0.68f,   0.85f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_LUNGE,        "Lunge",        GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.80f,   0.90f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_CALF_RAISE,   "Calf Raises",  GROUP_LOWER_BODY, TRACK_DELTA_REP, 0.04f,   0.015f,  MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_CALF_RAISE] = "RISE ON YOUR TOES";
         Register(EXERCISE_JUMP_SQUAT,   "Jump Squat",   GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.80f,   1.03f,   MIN_PITCH, MIN_PITCH);
 
-        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.26f,   0.28f,   MIN_PITCH, MIN_PITCH);
-        Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.19f,   0.29f,   20f,       MIN_PITCH);
-        Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.12f,  0.85f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.26f,   0.30f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.15f,   0.30f,   20f,       MIN_PITCH);
+        Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.25f,  0.45f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_RUSSIAN_TWIST] = "TWIST SIDE TO SIDE";
-        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.20f,   0.30f,   MIN_PITCH, 40f); // prone, chest lifted, looking forward
+        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.15f,   0.30f,   MIN_PITCH, 40f); // prone, chest lifted, looking forward
         Register(EXERCISE_SHOULDER_TAP, "Shoulder Tap", GROUP_CORE,       TRACK_HAND_LIFT, 0.12f,   0.05f,   20f,       MIN_PITCH);
         _hints[EXERCISE_SHOULDER_TAP] = "LIFT A HAND";
 
@@ -313,6 +315,9 @@ public class ExcerciseTracker : UdonSharpBehaviour
     {
         _lastSweepSide = 0;
         _lungeReady = false;
+        _lungeSide = 0;
+        _nextLungeSide = -1;
+        _lungeHint = "CENTER";
     }
 
     public void SetExerciseValueA(int exercise, float a)
@@ -476,6 +481,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     /// <summary>Returns the prompt for exercises that have no head height gauge.</summary>
     public string GetExerciseHint(int exercise)
     {
+        if (exercise == EXERCISE_SIDE_LUNGE) return _lungeHint;
         if (exercise < 0 || exercise >= EXERCISE_COUNT || _hints[exercise] == null) return "";
         return _hints[exercise];
     }
@@ -614,7 +620,9 @@ public class ExcerciseTracker : UdonSharpBehaviour
                 TrackHandSweep(headData, _smoothedHeadHeight / _calibratedHeight, a, b, p, pMax, sp, spMax);
                 break;
             case TRACK_SIDE_LUNGE:
-                TrackSideLunge(headData, _smoothedHeadHeight / _calibratedHeight, a, b);
+                // Use the same tracking sample for height and lateral position, not a delayed height
+                // against an instantaneous sideways shift (which can miss the bottom of a lunge).
+                TrackSideLunge(headData, rawHeight / _calibratedHeight, a, b);
                 break;
         }
     }
@@ -727,23 +735,44 @@ public class ExcerciseTracker : UdonSharpBehaviour
     // Lateral thresholds scale with standing height; either side may be used, with no foot trackers required.
     private void TrackSideLunge(VRCPlayerApi.TrackingData headData, float headRatio, float downRatio, float upRatio)
     {
-        float side = Mathf.Abs(Vector3.Dot(headData.position - _lungeOrigin,
-            Quaternion.Euler(0f, _calibratedYaw, 0f) * Vector3.right)) / _calibratedHeight;
-        bool centred = headRatio > upRatio && side < 0.08f;
+        float signedSide = Vector3.Dot(headData.position - _lungeOrigin,
+            Quaternion.Euler(0f, _calibratedYaw, 0f) * Vector3.right) / _calibratedHeight;
+        float side = Mathf.Abs(signedSide);
+        // Separate outward/centre limits provide hysteresis, scaled to the player's height.
+        bool atCentre = side <= 0.10f;
+        bool centred = headRatio >= upRatio && atCentre;
 
         if (!_lungeReady)
         {
             if (centred) _lungeReady = true;
+            _lungeHint = !atCentre ? "CENTER" : !centred ? "STAND UP" : "MOVE LEFT";
             return;
         }
         if (!_isInDownPhase)
         {
-            if (headRatio < downRatio && side > 0.15f) _isInDownPhase = true;
+            int direction = side > 0.10f ? (signedSide < 0f ? -1 : 1) : _nextLungeSide;
+            _lungeHint = direction < 0 ? "MOVE LEFT" : "MOVE RIGHT";
+            if (side >= 0.12f)
+            {
+                _lungeHint = "LOWER";
+                if (headRatio <= downRatio)
+                {
+                    _isInDownPhase = true;
+                    _lungeSide = signedSide < 0f ? -1 : 1;
+                    _lungeHint = "CENTER";
+                }
+            }
         }
         else if (centred)
         {
             _isInDownPhase = false;
             CountRep();
+            _nextLungeSide = -_lungeSide;
+            _lungeHint = _nextLungeSide < 0 ? "MOVE LEFT" : "MOVE RIGHT";
+        }
+        else
+        {
+            _lungeHint = atCentre ? "STAND UP" : "CENTER";
         }
     }
 
