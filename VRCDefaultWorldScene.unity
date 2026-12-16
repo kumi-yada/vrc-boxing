@@ -1351,6 +1351,12 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 168011293}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &64360765 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7402611602852077671, guid: cadfbf00f891fe899ae57c7b1f030181,
+    type: 3}
+  m_PrefabInstance: {fileID: 1824874024678781576}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &67738309 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1832088710804048933, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
@@ -25335,6 +25341,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!1 &1212721398 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 236343653724883886, guid: cadfbf00f891fe899ae57c7b1f030181,
+    type: 3}
+  m_PrefabInstance: {fileID: 1824874024678781576}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1221900467 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 2024097520279643375, guid: 9ec719662a13920449442e43b241a63c,
@@ -34193,7 +34205,7 @@ PrefabInstance:
     - target: {fileID: 5777576759091719651, guid: cadfbf00f891fe899ae57c7b1f030181,
         type: 3}
       propertyPath: m_LocalPosition.z
-      value: -0.679
+      value: -0.615
       objectReference: {fileID: 0}
     - target: {fileID: 5777576759091719651, guid: cadfbf00f891fe899ae57c7b1f030181,
         type: 3}
@@ -34223,7 +34235,7 @@ PrefabInstance:
     - target: {fileID: 5777576759091719651, guid: cadfbf00f891fe899ae57c7b1f030181,
         type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 1.049
+      value: 1.157
       objectReference: {fileID: 0}
     - target: {fileID: 5777576759091719651, guid: cadfbf00f891fe899ae57c7b1f030181,
         type: 3}
@@ -34239,6 +34251,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6013142025145205141, guid: cadfbf00f891fe899ae57c7b1f030181,
+        type: 3}
+      propertyPath: _syncMethod
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -37440,10 +37457,6 @@ MonoBehaviour:
     ID: 748
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
-  - gameObject: {fileID: 0}
-    ID: 749
-    SerializedTypeNames:
-    - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 492851261}
     ID: 750
     SerializedTypeNames:
@@ -37498,6 +37511,14 @@ MonoBehaviour:
     - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 612687218}
     ID: 764
+    SerializedTypeNames:
+    - VRC.Udon.UdonBehaviour
+  - gameObject: {fileID: 1212721398}
+    ID: 765
+    SerializedTypeNames:
+    - VRC.Udon.UdonBehaviour
+  - gameObject: {fileID: 64360765}
+    ID: 766
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
   portraitCameraPositionOffset: {x: 0, y: 0, z: 0}
