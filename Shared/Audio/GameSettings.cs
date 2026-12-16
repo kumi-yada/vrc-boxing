@@ -18,7 +18,7 @@ public class GameSettings : UdonSharpBehaviour
     // Volume scale per level: Off, Low, Medium, High.
     private readonly float[] _sfxLevels = { 0f, 0.25f, 0.6f, 1f };
     private int _sfxLevel = SFX_DEFAULT;
-    private bool _autofinish = true;
+    private bool _autofinish = false;
 
     public int GetSfxLevel()
     {
@@ -36,7 +36,7 @@ public class GameSettings : UdonSharpBehaviour
         PlayerData.SetInt(KEY_SFX, _sfxLevel);
     }
 
-    // Finish an exercise automatically once the player has stopped doing reps/holds for a while. On by default.
+    // Finish an exercise automatically once the player has stopped doing reps/holds for a while. Off by default.
     public bool GetAutofinish()
     {
         return _autofinish;

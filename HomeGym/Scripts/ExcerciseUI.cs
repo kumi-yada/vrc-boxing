@@ -1010,10 +1010,10 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetToggle(settingPads[SETTING_HAPTICS], _hapticsOn);
 
         FindGameSettings();
-        // The fourth toggle is Autofinish; on unless the player turned it off.
+        // The fourth toggle is Autofinish; off unless the player turned it on.
         if (settingPads.Length > SETTING_AUTOFINISH)
         {
-            SetToggle(settingPads[SETTING_AUTOFINISH], gameSettings == null || gameSettings.GetAutofinish());
+            SetToggle(settingPads[SETTING_AUTOFINISH], gameSettings != null && gameSettings.GetAutofinish());
             if (autofinishCaptionLabel != null)
             {
                 SetActive(autofinishCaptionLabel.gameObject, true);
