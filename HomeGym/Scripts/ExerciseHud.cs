@@ -141,7 +141,7 @@ public class ExerciseHud : UdonSharpBehaviour
             return;
         }
 
-        // Hand and bounce exercises have no head height gauge, only a prompt.
+        // Hand exercises have no head height gauge, only a prompt.
         bool headGauge = tracker.UsesHeadGauge(exercise);
         if (gauge.activeSelf != headGauge) gauge.SetActive(headGauge);
 
@@ -201,7 +201,10 @@ public class ExerciseHud : UdonSharpBehaviour
         float b = tracker.GetGaugeLineB(exercise);
         float lo = Mathf.Min(a, b);
         float hi = Mathf.Max(a, b);
-        float pad = Mathf.Max(minPadding, hi - lo);
+        // Delta exercises move only a few centimetres; zoom in rather than using
+        // the normal standing-height padding, which would hide that movement.
+        float padding = tracker.IsDeltaExercise(exercise) ? 0.005f / tracker.GetCalibratedHeight() : minPadding;
+        float pad = Mathf.Max(padding, hi - lo);
         lo = Mathf.Max(0f, lo - pad);
         hi = hi + pad;
 
@@ -236,8 +239,17 @@ public class ExerciseHud : UdonSharpBehaviour
         }
 
         bool reachedBottom = tracker.GetIsInDownPhase();
-        if (reachedBottom) SetZone(yB, height - yB);
-        else SetZone(0f, yA);
+        bool riseFirst = a > b;
+        if (reachedBottom)
+        {
+            if (riseFirst) SetZone(0f, yB);
+            else SetZone(yB, height - yB);
+        }
+        else
+        {
+            if (riseFirst) SetZone(yA, height - yA);
+            else SetZone(0f, yA);
+        }
 
         lineAImage.color = reachedBottom ? dimColor : goodColor;
         lineBImage.color = reachedBottom ? goodColor : dimColor;
@@ -246,7 +258,7 @@ public class ExerciseHud : UdonSharpBehaviour
         if (reachedBottom)
         {
             markerImage.color = goodColor;
-            SetPrompt(_txtComeUp, goodColor);
+            SetPrompt(riseFirst ? "LOWER BACK DOWN" : _txtComeUp, goodColor);
         }
         else if (angleHint != "")
         {
@@ -256,7 +268,7 @@ public class ExerciseHud : UdonSharpBehaviour
         else
         {
             markerImage.color = activeColor;
-            SetPrompt(_txtGoDown, goodColor);
+            SetPrompt(riseFirst ? tracker.GetExerciseHint(exercise) : _txtGoDown, goodColor);
         }
     }
 

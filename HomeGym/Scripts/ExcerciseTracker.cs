@@ -369,24 +369,31 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public bool UsesHeadGauge(int exercise)
     {
         if (exercise < 0 || exercise >= EXERCISE_COUNT) return false;
-        return _modes[exercise] == TRACK_RATIO_REP || _modes[exercise] == TRACK_HOLD || _modes[exercise] == TRACK_PULL_UP;
+        return _modes[exercise] == TRACK_RATIO_REP || _modes[exercise] == TRACK_DELTA_REP || _modes[exercise] == TRACK_HOLD || _modes[exercise] == TRACK_PULL_UP;
+    }
+
+    public bool IsDeltaExercise(int exercise)
+    {
+        return exercise >= 0 && exercise < EXERCISE_COUNT && _modes[exercise] == TRACK_DELTA_REP;
     }
 
     // The gauge plots a value that rises as the player goes up. Pull-ups plot the head's closeness to the hands
     // (offset minus gap) so the hang line sits below the chin line like the down/up lines of the other exercises.
     private const float PULL_UP_GAUGE_OFFSET = 1.5f;
 
-    /// <summary>Lower gauge line: where the rep arms (down position).</summary>
+    /// <summary>Gauge line where the rep arms (upper line for delta exercises).</summary>
     public float GetGaugeLineA(int exercise)
     {
         if (IsPullUp(exercise)) return PULL_UP_GAUGE_OFFSET - GetExerciseValueB(exercise);
+        if (IsDeltaExercise(exercise)) return _calibratedHeight > 0f ? 1f + GetExerciseValueA(exercise) / _calibratedHeight : 1f;
         return GetExerciseValueA(exercise);
     }
 
-    /// <summary>Upper gauge line: where the rep completes (up position).</summary>
+    /// <summary>Gauge line where the rep completes (lower line for delta exercises).</summary>
     public float GetGaugeLineB(int exercise)
     {
         if (IsPullUp(exercise)) return PULL_UP_GAUGE_OFFSET - GetExerciseValueA(exercise);
+        if (IsDeltaExercise(exercise)) return _calibratedHeight > 0f ? 1f + GetExerciseValueB(exercise) / _calibratedHeight : 1f;
         return GetExerciseValueB(exercise);
     }
 
