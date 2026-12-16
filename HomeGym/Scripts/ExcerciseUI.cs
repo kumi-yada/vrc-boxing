@@ -127,7 +127,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private SfxSource clickSound;
     [SerializeField] private AudioClip openClip;
     [SerializeField] private AudioClip closeClip;
-    [SerializeField] private AudioSource repSound;
+    [SerializeField] private SfxSource repSound;
 
     [Header("Tabs")]
     [Tooltip("The tab strip across the top. Each tab's pad argument is its TAB_* index, which picks its label and page.")]
@@ -1308,7 +1308,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     private void ApplySettings()
     {
         if (hud != null) hud.SetHudEnabled(_hudOn);
-        if (repSound != null) repSound.mute = !_repSoundOn;
+        if (repSound != null)
+        {
+            AudioSource source = repSound.source;
+            if (source == null) source = repSound.GetComponent<AudioSource>();
+            if (source != null) source.mute = !_repSoundOn;
+        }
     }
 
     private void FindGameSettings()
