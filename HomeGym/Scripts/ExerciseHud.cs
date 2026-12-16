@@ -53,7 +53,7 @@ public class ExerciseHud : UdonSharpBehaviour
     private bool _hudEnabled = true;
 
     // The exercise name comes from the Localization tables (key "exercise." + English name without spaces or dashes),
-    // as on the exercise menu and wrist menu, looked up again when the exercise or the language changes. Without the
+    // as on the exercise menu, looked up again when the exercise or the language changes. Without the
     // manager or the key the English name stays up.
     private LocalizationManager localization;
     private int _nameLanguage = -1;
