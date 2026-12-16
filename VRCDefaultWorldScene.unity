@@ -3295,6 +3295,11 @@ PrefabInstance:
       propertyPath: _syncMethod
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 2815432730582508753, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: _syncMethod
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 2823180927843315106, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -3490,6 +3495,12 @@ PrefabInstance:
       propertyPath: serializationData.Prefab
       value: 
       objectReference: {fileID: 3330957377185070931, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+    - target: {fileID: 3352667931243798841, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: serializationData.Prefab
+      value: 
+      objectReference: {fileID: 3352667931243798841, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
     - target: {fileID: 3359356258764451088, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
@@ -4288,6 +4299,12 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 5431703251435471856, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
+    - target: {fileID: 5443857147050456057, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: serializationData.Prefab
+      value: 
+      objectReference: {fileID: 5443857147050456057, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
     - target: {fileID: 5446455261318053840, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -4419,7 +4436,7 @@ PrefabInstance:
     - target: {fileID: 5789646764190410064, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5795450278078168352, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
@@ -5156,6 +5173,21 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7762967768842899440, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: m_text
+      value: Best 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 7762967768842899440, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: m_fontSize
+      value: 7.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 7762967768842899440, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4294963840
+      objectReference: {fileID: 0}
     - target: {fileID: 7770460137169846802, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -5408,7 +5440,7 @@ PrefabInstance:
     - target: {fileID: 8554102572605069376, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8567110967713769809, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
@@ -25475,6 +25507,12 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 168011293}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1257634504 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1019251132432635176, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+    type: 3}
+  m_PrefabInstance: {fileID: 168011293}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1263260722 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7990648080926293185, guid: 9ec719662a13920449442e43b241a63c,
@@ -27538,6 +27576,12 @@ MonoBehaviour:
   notification: {fileID: 1751502084}
   levelUpClip: {fileID: 8300000, guid: bc2398c779b254f76a528a8b52c896a3, type: 3}
   quests: {fileID: 1205035830}
+--- !u!1 &1554664737 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8317571754641998439, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+    type: 3}
+  m_PrefabInstance: {fileID: 168011293}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1556638084 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7478743061949752719, guid: 0ca92d0fbf2bf3944bfeef01f4977da5,
@@ -37410,6 +37454,14 @@ MonoBehaviour:
     - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 1409567414}
     ID: 574
+    SerializedTypeNames:
+    - VRC.Udon.UdonBehaviour
+  - gameObject: {fileID: 1554664737}
+    ID: 778
+    SerializedTypeNames:
+    - VRC.Udon.UdonBehaviour
+  - gameObject: {fileID: 1257634504}
+    ID: 779
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
   portraitCameraPositionOffset: {x: 0, y: 0, z: 0}
