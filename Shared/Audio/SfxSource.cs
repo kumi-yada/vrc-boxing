@@ -20,7 +20,7 @@ public class SfxSource : UdonSharpBehaviour
         if (_baseVolume < 0f) _baseVolume = source.volume;
         if (_settings == null)
         {
-            GameObject settingsObject = GameObject.Find(GameSettings.ObjectName);
+            GameObject settingsObject = GameObject.Find(GameSettings.ObjectPath);
             if (settingsObject != null) _settings = settingsObject.GetComponent<GameSettings>();
         }
         return true;

@@ -41,7 +41,7 @@ public class AudioPool : UdonSharpBehaviour
     {
         if (_settings == null)
         {
-            GameObject settingsObject = GameObject.Find(GameSettings.ObjectName);
+            GameObject settingsObject = GameObject.Find(GameSettings.ObjectPath);
             if (settingsObject != null) _settings = settingsObject.GetComponent<GameSettings>();
         }
         return _settings != null ? _settings.GetSfxVolume() : 1f;

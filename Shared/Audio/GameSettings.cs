@@ -3,13 +3,15 @@ using UnityEngine;
 using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 
-// The player's own settings, kept on one scene object named "Settings". The hand menu changes them here and everything
+// The player's own settings, kept on the scene root "VRCBoxingSettings". The hand menu changes them here and everything
 // else reads them from here. For now it holds the SFX volume; it saves with the player's other data and is restored
 // when the player's data arrives, so the level is right from the start of the session.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class GameSettings : UdonSharpBehaviour
 {
-    public const string ObjectName = "Settings";
+    // A generic "Settings" lookup can resolve a VRChat/client UI object instead of our world settings.
+    public const string ObjectName = "VRCBoxingSettings";
+    public const string ObjectPath = "/VRCBoxingSettings";
     public const int SFX_COUNT = 4;
     public const int SFX_DEFAULT = 3;
     private const string KEY_SFX = "HandMenu.SfxLevel";

@@ -1348,7 +1348,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private void FindGameSettings()
     {
         if (gameSettings != null) return;
-        GameObject found = GameObject.Find(GameSettings.ObjectName);
+        GameObject found = GameObject.Find(GameSettings.ObjectPath);
         if (found != null) gameSettings = found.GetComponent<GameSettings>();
     }
 
