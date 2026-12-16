@@ -2683,7 +2683,7 @@ PrefabInstance:
     - target: {fileID: 1256129029820895721, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1287450939736587525, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
@@ -4289,7 +4289,7 @@ PrefabInstance:
     - target: {fileID: 6009387188067013515, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6011918315371622722, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
@@ -4605,6 +4605,11 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 6837793355053095659, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
+    - target: {fileID: 6891320240768383354, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
+        type: 3}
+      propertyPath: _syncMethod
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 6912202045852143138, guid: f43d1852a2bd5e79cb4ec4d3cbeff90e,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -35469,14 +35474,6 @@ MonoBehaviour:
     ID: 168
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
-  - gameObject: {fileID: 0}
-    ID: 169
-    SerializedTypeNames:
-    - VRC.Udon.UdonBehaviour
-  - gameObject: {fileID: 0}
-    ID: 170
-    SerializedTypeNames:
-    - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 1751502081}
     ID: 173
     SerializedTypeNames:
@@ -36440,10 +36437,6 @@ MonoBehaviour:
     - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 1566618222}
     ID: 490
-    SerializedTypeNames:
-    - VRC.Udon.UdonBehaviour
-  - gameObject: {fileID: 0}
-    ID: 491
     SerializedTypeNames:
     - VRC.Udon.UdonBehaviour
   - gameObject: {fileID: 927269688}
