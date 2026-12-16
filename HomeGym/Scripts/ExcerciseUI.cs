@@ -888,7 +888,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         float direction = _padArg % 2 == 0 ? -1f : 1f;
         bool ratio = param < 2;
         float value = GetTuneValue(exercise, param) + direction * (ratio ? 0.01f : 5f);
-        value = ratio ? Mathf.Clamp(value, 0f, 2f) : Mathf.Clamp(value, ExcerciseTracker.MIN_PITCH, 60f);
+        value = ratio ? Mathf.Clamp(value, 0f, 2f) : Mathf.Clamp(value, ExcerciseTracker.MIN_PITCH, 80f);
         SetTuneValue(exercise, param, value);
         RefreshTune(exercise);
     }

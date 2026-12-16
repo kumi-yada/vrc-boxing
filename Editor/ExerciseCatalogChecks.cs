@@ -18,7 +18,8 @@ public static class ExerciseCatalogChecks
             Invoke(tracker, "InitExercises");
             CheckCatalog(tracker);
             CheckSideLunges(tracker);
-            Debug.Log("Exercise catalog and side-lunge checks passed.");
+            CheckPikePitch(tracker);
+            Debug.Log("Exercise catalog, side-lunge and pike-pitch checks passed.");
         }
         finally
         {
@@ -88,6 +89,32 @@ public static class ExerciseCatalogChecks
         Sample(tracker, 0.4f, 0.7f);
         Sample(tracker, 0f, 1f);
         Assert.AreEqual(0, tracker.GetRepCount());
+    }
+
+    private static void CheckPikePitch(ExcerciseTracker tracker)
+    {
+        int exercise = ExcerciseTracker.EXERCISE_PIKE_PUSHUP;
+        tracker.SelectExercise(exercise);
+        Assert.AreEqual(50f, tracker.GetExercisePitch(exercise));
+        Assert.AreEqual(80f, tracker.GetExerciseMaxPitch(exercise));
+        Set(tracker, "_handGateOk", true);
+
+        float[] pitches = { 49f, 50f, 65f, 80f, 81f };
+        for (int i = 0; i < pitches.Length; i++)
+        {
+            tracker.ResetReps();
+            Set(tracker, "_headPitch", pitches[i]);
+            Invoke(tracker, "TrackRatioRep", 0.2f, 0.22f, 0.35f,
+                tracker.GetExercisePitch(exercise), tracker.GetExerciseMaxPitch(exercise),
+                ExcerciseTracker.MIN_PITCH, ExcerciseTracker.MIN_PITCH);
+            Assert.AreEqual(pitches[i] >= 50f && pitches[i] <= 80f, tracker.GetIsInDownPhase());
+        }
+
+        tracker.SetExercisePitch(exercise, 55f);
+        tracker.SetExerciseMaxPitch(exercise, 75f);
+        tracker.ResetExerciseTuning(exercise);
+        Assert.AreEqual(50f, tracker.GetExercisePitch(exercise));
+        Assert.AreEqual(80f, tracker.GetExerciseMaxPitch(exercise));
     }
 
     private static void Sample(ExcerciseTracker tracker, float side, float ratio)
