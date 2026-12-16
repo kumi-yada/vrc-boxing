@@ -7,8 +7,9 @@ using VRC.Udon;
 // calibration (StationPlayArea) -> a fixed ladder of called combos punched into
 // one cyan zone on the Holo-Coach -> accuracy % and C/B/A/S grade. Every step
 // names the hand and the punch; there is no clock on the player: once the combo
-// is called and the guard is up the zone stays lit until the combo lands or
-// breaks, and each punch is judged only on hand, type and speed. Leaving the
+// is called and the guard has been raised during or after the call, the zone
+// stays lit until the combo lands or breaks. Each punch is judged only on hand,
+// type and speed. Leaving the
 // area pauses the run; resuming re-announces the interrupted combo. Fully local (no [UdonSynced]),
 // VR-only; hits arrive via the zone's PunchTarget hook through
 // ComboStationTarget.OnTargetHit. The station's own short phases (announce,
@@ -135,6 +136,7 @@ public class ComboStationManager : UdonSharpBehaviour
     private Vector3 guardR;
     private bool outOfGuard;
     private bool inGuard;
+    private bool guardReady;
     private int lastAreaState = -1;
     private float lastGuardCue = -999f;
 
@@ -323,7 +325,7 @@ public class ComboStationManager : UdonSharpBehaviour
 
         if (state == STATE_ANNOUNCE)
         {
-            if (now >= phaseEndsAt && inGuard) LightStep();
+            TryOpenCombo(now);
         }
         else if (state == STATE_BREAK)
         {
@@ -356,6 +358,14 @@ public class ComboStationManager : UdonSharpBehaviour
         if (now - lastGuardCue < guardCueInterval) return;
         lastGuardCue = now;
         Cue(ComboCuePlayer.CUE_GUARD_READY);
+    }
+
+    private void TryOpenCombo(float now)
+    {
+        // A return to guard during the call counts even if the player starts
+        // their next punch before the announcement finishes.
+        if (inGuard) guardReady = true;
+        if (now >= phaseEndsAt && guardReady) LightStep();
     }
 
     private void RefreshStartPad(float now)
@@ -428,6 +438,9 @@ public class ComboStationManager : UdonSharpBehaviour
     private void Announce()
     {
         state = STATE_ANNOUNCE;
+        // Every new combo, retry and resume needs its own guard return.
+        guardReady = false;
+        inGuard = false;
         step = 0;
         comboTries++;
         phaseEndsAt = Time.time + announceDuration;
@@ -616,7 +629,7 @@ public class ComboStationManager : UdonSharpBehaviour
 
     private bool WaitingForGuard()
     {
-        return state == STATE_ANNOUNCE && Time.time >= phaseEndsAt && !inGuard;
+        return state == STATE_ANNOUNCE && Time.time >= phaseEndsAt && !guardReady;
     }
 
     public float AccuracyPercent(int points, int punches)
