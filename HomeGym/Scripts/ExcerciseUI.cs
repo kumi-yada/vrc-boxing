@@ -64,8 +64,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
     }
 
-    // Exercise and group names are keyed by their English name without spaces or dashes, so "Push-Up" is
-    // "exercise.pushup" and "Upper Body" is "group.upperbody".
+    // Exercise and group names are keyed by their English name without spaces or dashes.
+    // New names fall back to English until their translations are added.
     public static string NameKey(string prefix, string englishName)
     {
         return prefix + englishName.ToLower().Replace(" ", "").Replace("-", "");
@@ -364,12 +364,12 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CacheExerciseGroups()
     {
-        int count = ExcerciseTracker.EXERCISE_COUNT;
+        int count = tracker.GetAvailableExerciseCount();
         string[] groups = new string[count];
         int groupCount = 0;
         for (int i = 0; i < count; i++)
         {
-            string group = tracker.GetExerciseGroup(i);
+            string group = tracker.GetExerciseGroup(tracker.GetAvailableExercise(i));
             bool exists = false;
             for (int g = 0; g < groupCount; g++)
             {
@@ -389,8 +389,8 @@ public class ExcerciseUI : UdonSharpBehaviour
             _exerciseGroups[i] = groups[i];
             _groupNames[i] = groups[i];
         }
-        _exerciseNames = new string[count];
-        for (int i = 0; i < count; i++) _exerciseNames[i] = tracker.GetExerciseName(i);
+        _exerciseNames = new string[ExcerciseTracker.EXERCISE_COUNT];
+        for (int i = 0; i < _exerciseNames.Length; i++) _exerciseNames[i] = tracker.GetExerciseName(i);
     }
 
     void Update()
@@ -962,8 +962,9 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
 
         int slot = 0;
-        for (int e = 0; e < ExcerciseTracker.EXERCISE_COUNT && slot < listPads.Length; e++)
+        for (int i = 0; i < tracker.GetAvailableExerciseCount() && slot < listPads.Length; i++)
         {
+            int e = tracker.GetAvailableExercise(i);
             if (tracker.GetExerciseGroup(e) != _selectedGroup) continue;
             _slotExercise[slot] = e;
             listPads[slot].SetLabel(_exerciseNames[e]);

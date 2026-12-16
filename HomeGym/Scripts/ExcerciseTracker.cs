@@ -12,8 +12,8 @@ using VRC.SDKBase;
 /// To add a new exercise:
 ///   1. Add a new EXERCISE_* constant and increment EXERCISE_COUNT.
 ///   2. Add values directly in InitExercises().
-///   3. Register the exercise in InitExercises().
-///   4. Add a public Select*() method (required by VRC SendCustomEvent).
+///   3. Add the ID to _availableExercises in the desired menu order.
+/// Existing IDs must never be reused, including retired exercises.
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise Tracker")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
@@ -40,7 +40,16 @@ public class ExcerciseTracker : UdonSharpBehaviour
     public const int EXERCISE_HIGH_KNEES = 16;
     public const int EXERCISE_BURPEES = 17;
     // New exercises are appended: scores are saved per ID, so never renumber.
-    public const int EXERCISE_COUNT = 18;
+    public const int EXERCISE_SIDE_LUNGE = 18;
+    public const int EXERCISE_COUNT = 19;
+
+    // Display order is separate from persistent IDs. Retired IDs remain reserved.
+    private readonly int[] _availableExercises = {
+        EXERCISE_PUSHUP, EXERCISE_PIKE_PUSHUP,
+        EXERCISE_SQUAT, EXERCISE_SIDE_LUNGE, EXERCISE_CALF_RAISE,
+        EXERCISE_SITUP, EXERCISE_RUSSIAN_TWIST, EXERCISE_PLANK, EXERCISE_SUPERMAN,
+        EXERCISE_JUMPING_JACKS, EXERCISE_BURPEES
+    };
 
     // ── Tracker state constants ──────────────────────────────────────
     public const int STATE_IDLE = 0;
@@ -56,15 +65,16 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private const int TRACK_HAND_LIFT = 4;  // hands at different heights while low, e.g. plank shoulder taps (A = lift m, B = re-arm m)
     private const int TRACK_HANDS_UP  = 5;  // both hands above the head, then back down (A = above head m, B = below head m)
     private const int TRACK_HAND_SWEEP = 6; // hands swing side to side of the body, one rep per switch (A = sideways m)
+    private const int TRACK_SIDE_LUNGE = 7; // lower and move sideways, then return upright to the centre
 
     private const float HAND_LIFT_MAX_RATIO  = 0.5f;  // hand lifts only count while low (plank position)
     private const float HAND_SWEEP_MAX_RATIO = 0.85f; // twists only count while leaning back / seated
     private const float HAND_SWEEP_MIN_RATIO = 0.12f; // ...and only while the head is held slightly off the ground
 
     // ── Exercise groups ──────────────────────────────────────────────
-    public const string GROUP_UPPER_BODY = "Upper Body";
+    public const string GROUP_UPPER_BODY = "Upper";
     public const string GROUP_CORE       = "Core";
-    public const string GROUP_LOWER_BODY = "Lower Body";
+    public const string GROUP_LOWER_BODY = "Lower";
     public const string GROUP_CARDIO     = "Cardio";
 
     public const float MIN_PITCH = -60f; // Minimum possible pitch (looking straight down)
@@ -131,6 +141,8 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private float _calibratedYaw;
     private int _lastSweepSide;
     private bool _handGateOk;
+    private Vector3 _lungeOrigin;
+    private bool _lungeReady;
 
     // ── Lifecycle ────────────────────────────────────────────────────
 
@@ -177,21 +189,23 @@ public class ExcerciseTracker : UdonSharpBehaviour
         // A/B are fractions of the calibrated standing head height, derived from the
         // original metre values tuned for a ~1.65 m standing eye height.
         //       ID                     Name            Group             Mode             A        B        MinPitch   MaxPitch   MinSidePitch MaxSidePitch
-        Register(EXERCISE_PUSHUP,       "Push-Up",      GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f,   0.24f,   20f,       MIN_PITCH);
-        Register(EXERCISE_PIKE_PUSHUP,  "Pike Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.22f,   0.35f,   40f,       MIN_PITCH);
+        Register(EXERCISE_PUSHUP,       "Push",         GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f,   0.24f,   20f,       MIN_PITCH);
+        Register(EXERCISE_PIKE_PUSHUP,  "Pike Push",    GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.22f,   0.35f,   40f,       MIN_PITCH);
         Register(EXERCISE_DIAMOND_PUSHUP, "Diamond Push-Up", GROUP_UPPER_BODY, TRACK_RATIO_REP, 0.15f, 0.24f, 20f,     MIN_PITCH);
         _handGap[EXERCISE_DIAMOND_PUSHUP] = 0.18f; // hands together under the chest
         Register(EXERCISE_PULL_UP,      "Pull-Up",      GROUP_UPPER_BODY, TRACK_PULL_UP,   0.15f,   0.3f ,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_PULL_UP] = "HANG, THEN CHIN TO HANDS";
 
-        Register(EXERCISE_SQUAT,        "Squat",        GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.75f,   0.85f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SQUAT,        "Squats",       GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.75f,   0.85f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SIDE_LUNGE,   "Side Lunges",  GROUP_LOWER_BODY, TRACK_SIDE_LUNGE, 0.80f,  0.90f,   MIN_PITCH, MIN_PITCH);
+        _hints[EXERCISE_SIDE_LUNGE] = "STAND CENTRED, LUNGE TO EITHER SIDE, THEN RETURN";
         Register(EXERCISE_SQUAT_HOLD,   "Squat Hold",   GROUP_LOWER_BODY, TRACK_HOLD,      0.68f,   0.85f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_LUNGE,        "Lunge",        GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.80f,   0.90f,   MIN_PITCH, MIN_PITCH);
-        Register(EXERCISE_CALF_RAISE,   "Calf Raise",   GROUP_LOWER_BODY, TRACK_DELTA_REP, 0.04f,   0.015f,  MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_CALF_RAISE,   "Calf Raises",  GROUP_LOWER_BODY, TRACK_DELTA_REP, 0.04f,   0.015f,  MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_CALF_RAISE] = "RISE ON YOUR TOES";
         Register(EXERCISE_JUMP_SQUAT,   "Jump Squat",   GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.80f,   1.03f,   MIN_PITCH, MIN_PITCH);
 
-        Register(EXERCISE_SITUP,        "Sit-Up",       GROUP_CORE,       TRACK_RATIO_REP, 0.21f,   0.24f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.21f,   0.24f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.19f,   0.29f,   20f,       MIN_PITCH);
         Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.20f,  0.05f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_RUSSIAN_TWIST] = "TWIST SIDE TO SIDE";
@@ -275,7 +289,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
 
     public void SelectExercise(int exercise)
     {
-        if (exercise < 0 || exercise >= EXERCISE_COUNT) return;
+        if (!IsAvailableExercise(exercise)) return;
         _currentState = STATE_IDLE;
         _selectedExercise = exercise;
         _repCount = 0;
@@ -290,6 +304,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private void ResetHandState()
     {
         _lastSweepSide = 0;
+        _lungeReady = false;
     }
 
     public void SetExerciseValueA(int exercise, float a)
@@ -329,6 +344,20 @@ public class ExcerciseTracker : UdonSharpBehaviour
     }
 
     // ── Read-only accessors ──────────────────────────────────────────
+
+    public int GetAvailableExerciseCount() { return _availableExercises.Length; }
+
+    public int GetAvailableExercise(int index)
+    {
+        return index >= 0 && index < _availableExercises.Length ? _availableExercises[index] : EXERCISE_NONE;
+    }
+
+    public bool IsAvailableExercise(int exercise)
+    {
+        for (int i = 0; i < _availableExercises.Length; i++)
+            if (_availableExercises[i] == exercise) return true;
+        return false;
+    }
 
     public int GetCurrentState()                { return _currentState; }
     public int GetSelectedExercise()            { return _selectedExercise; }
@@ -465,6 +494,7 @@ public class ExcerciseTracker : UdonSharpBehaviour
     private void StartTracking()
     {
         _calibratedYaw = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).rotation.eulerAngles.y;
+        _lungeOrigin = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
 
         _currentState = STATE_TRACKING;
         _isInDownPhase = false;
@@ -547,6 +577,9 @@ public class ExcerciseTracker : UdonSharpBehaviour
                 break;
             case TRACK_HAND_SWEEP:
                 TrackHandSweep(headData, _smoothedHeadHeight / _calibratedHeight, a);
+                break;
+            case TRACK_SIDE_LUNGE:
+                TrackSideLunge(headData, _smoothedHeadHeight / _calibratedHeight, a, b);
                 break;
         }
     }
@@ -654,6 +687,30 @@ public class ExcerciseTracker : UdonSharpBehaviour
     }
 
     // ── Hand / lateral tracking ──────────────────────────────────────
+
+    // One rep per lowered lateral lunge and upright return. A squat in place is not a side lunge.
+    // Lateral thresholds scale with standing height; either side may be used, with no foot trackers required.
+    private void TrackSideLunge(VRCPlayerApi.TrackingData headData, float headRatio, float downRatio, float upRatio)
+    {
+        float side = Mathf.Abs(Vector3.Dot(headData.position - _lungeOrigin,
+            Quaternion.Euler(0f, _calibratedYaw, 0f) * Vector3.right)) / _calibratedHeight;
+        bool centred = headRatio > upRatio && side < 0.08f;
+
+        if (!_lungeReady)
+        {
+            if (centred) _lungeReady = true;
+            return;
+        }
+        if (!_isInDownPhase)
+        {
+            if (headRatio < downRatio && side > 0.15f) _isInDownPhase = true;
+        }
+        else if (centred)
+        {
+            _isInDownPhase = false;
+            CountRep();
+        }
+    }
 
     // Pull-up: hang with the head well below the hands on the bar, then pull until the head is within chinGap of them.
     private void TrackPullUp(VRCPlayerApi.TrackingData headData, float chinGap, float hangGap)
