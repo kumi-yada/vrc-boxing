@@ -776,13 +776,23 @@ public class ExcerciseTracker : UdonSharpBehaviour
         }
     }
 
-    // Pull-up: hang with the head well below the hands on the bar, then pull until the head is within chinGap of them.
+    // Pull-up: keep both hands above calibrated standing head height, hang, then pull within chinGap.
     private void TrackPullUp(VRCPlayerApi.TrackingData headData, float chinGap, float hangGap)
     {
-        float handsY = (_localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position.y
-                      + _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position.y) * 0.5f;
+        float leftY = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position.y;
+        float rightY = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position.y;
+        float handsY = (leftY + rightY) * 0.5f;
         float gap = handsY - headData.position.y; // how far the head hangs below the hands
         _pullUpGap = gap;
+
+        // Calibration is measured above the feet, while tracking positions are in world space.
+        float standingHeadY = _localPlayer.GetPosition().y + _calibratedHeight;
+        if (leftY <= standingHeadY || rightY <= standingHeadY)
+        {
+            // Dropping either hand invalidates the hang; require a fresh one before counting.
+            _isInDownPhase = false;
+            return;
+        }
 
         if (!_isInDownPhase)
         {
