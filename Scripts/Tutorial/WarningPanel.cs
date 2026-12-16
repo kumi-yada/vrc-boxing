@@ -20,10 +20,17 @@ public class WarningPanel : UdonSharpBehaviour
     [Tooltip("Seconds after the player's data is loaded before the panel shows, so it doesn't land on a loading screen.")]
     [SerializeField] private float showDelay = 1.5f;
 
+    [Tooltip("Seconds for the panel to shrink away when closed. Zero hides it immediately.")]
+    [SerializeField] private float closeDuration = 0.2f;
+
     private float _showAt = -1f;
+    private float _closeStartedAt = -1f;
+    private Vector3 _panelScale;
+    private bool _visible;
 
     void Start()
     {
+        if (panel != null) _panelScale = panel.transform.localScale;
         SetVisible(false);
     }
 
@@ -37,6 +44,21 @@ public class WarningPanel : UdonSharpBehaviour
 
     public override void PostLateUpdate()
     {
+        if (_closeStartedAt >= 0f)
+        {
+            float progress = closeDuration <= 0f ? 1f : Mathf.Clamp01((Time.time - _closeStartedAt) / closeDuration);
+            if (progress >= 1f)
+            {
+                _closeStartedAt = -1f;
+                SetVisible(false);
+                if (panel != null) panel.transform.localScale = _panelScale;
+            }
+            else if (panel != null)
+            {
+                panel.transform.localScale = _panelScale * (1f - Mathf.SmoothStep(0f, 1f, progress));
+            }
+        }
+
         if (_showAt < 0f || Time.time < _showAt) return;
         _showAt = -1f;
         Show();
@@ -45,23 +67,36 @@ public class WarningPanel : UdonSharpBehaviour
     private void Show()
     {
         if (panel == null) return;
+        _closeStartedAt = -1f;
+        panel.transform.localScale = _panelScale;
         if (doNotShowAgain != null) doNotShowAgain.isOn = false;
         SetVisible(true);
     }
 
     private void SetVisible(bool visible)
     {
+        _visible = visible;
         if (panel == null) return;
         Canvas canvas = panel.GetComponent<Canvas>();
         if (canvas != null) canvas.enabled = visible;
+        SetInteractable(visible);
+    }
+
+    private void SetInteractable(bool interactable)
+    {
+        if (panel == null) return;
+        GraphicRaycaster raycaster = panel.GetComponent<GraphicRaycaster>();
+        if (raycaster != null) raycaster.enabled = interactable;
         Collider[] colliders = panel.GetComponents<Collider>();
-        for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = visible;
+        for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = interactable;
     }
 
     // Wired to the close button's onClick.
     public void Close()
     {
+        if (!_visible || _closeStartedAt >= 0f) return;
         if (doNotShowAgain != null && doNotShowAgain.isOn) PlayerData.SetBool(KEY_HIDE, true);
-        SetVisible(false);
+        SetInteractable(false);
+        _closeStartedAt = Time.time;
     }
 }
