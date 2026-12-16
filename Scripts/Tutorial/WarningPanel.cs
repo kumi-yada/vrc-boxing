@@ -23,6 +23,10 @@ public class WarningPanel : UdonSharpBehaviour
     [Tooltip("Seconds for the panel to shrink away when closed. Zero hides it immediately.")]
     [SerializeField] private float closeDuration = 0.2f;
 
+    [Tooltip("Local sound played when the panel starts closing, through the shared SFX pool.")]
+    [SerializeField] private AudioClip closeSound;
+
+    private AudioPool _audioPool;
     private float _showAt = -1f;
     private float _closeStartedAt = -1f;
     private Vector3 _panelScale;
@@ -98,5 +102,14 @@ public class WarningPanel : UdonSharpBehaviour
         if (doNotShowAgain != null && doNotShowAgain.isOn) PlayerData.SetBool(KEY_HIDE, true);
         SetInteractable(false);
         _closeStartedAt = Time.time;
+        if (closeSound != null)
+        {
+            if (_audioPool == null)
+            {
+                GameObject poolObject = GameObject.Find(AudioPool.ObjectName);
+                if (poolObject != null) _audioPool = poolObject.GetComponent<AudioPool>();
+            }
+            if (_audioPool != null) _audioPool.PlayLocal(closeSound, panel != null ? panel.transform.position : transform.position);
+        }
     }
 }
