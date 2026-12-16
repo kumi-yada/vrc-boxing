@@ -1,6 +1,5 @@
 using UdonSharp;
 using UnityEngine;
-using VRC.Udon;
 
 // Sits on an AudioSource object and plays its sounds scaled by the player's SFX volume (GameSettings). Scripts that
 // make sound hold one of these instead of the AudioSource. The source keeps its own volume as the base level.
@@ -22,7 +21,7 @@ public class SfxSource : UdonSharpBehaviour
         if (_settings == null)
         {
             GameObject settingsObject = GameObject.Find(GameSettings.ObjectName);
-            if (settingsObject != null) _settings = (GameSettings)settingsObject.GetComponent(typeof(UdonBehaviour));
+            if (settingsObject != null) _settings = settingsObject.GetComponent<GameSettings>();
         }
         return true;
     }

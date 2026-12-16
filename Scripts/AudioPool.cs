@@ -1,5 +1,4 @@
 using UdonSharp;
-using VRC.Udon;
 using UnityEngine;
 using VRC.SDK3.UdonNetworkCalling;
 using VRC.SDKBase;
@@ -43,7 +42,7 @@ public class AudioPool : UdonSharpBehaviour
         if (_settings == null)
         {
             GameObject settingsObject = GameObject.Find(GameSettings.ObjectName);
-            if (settingsObject != null) _settings = (GameSettings)settingsObject.GetComponent(typeof(UdonBehaviour));
+            if (settingsObject != null) _settings = settingsObject.GetComponent<GameSettings>();
         }
         return _settings != null ? _settings.GetSfxVolume() : 1f;
     }
