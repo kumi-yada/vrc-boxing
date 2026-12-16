@@ -29,8 +29,8 @@ using VRC.SDKBase;
 // feet. All of it is local; other players can read Progress.Xp from PlayerData (e.g. for a leaderboard).
 //
 // Daily quests (DailyQuests, a child of this object, owner of the "Quests.*" keys) get every report forwarded, so
-// they move with the same counters. Popups from both go through Announce, which queues a message while another
-// one is still showing instead of replacing it.
+// they move with the same counters. Popups from both go through Announce to the global Notification, which queues a
+// message while another one is still showing instead of replacing it.
 //
 // Writes made before OnPlayerRestored are queued (same idea as ExerciseScores) and flushed on restore:
 // counters queue as summed deltas, bests as the highest score seen, the active day as the latest day.
@@ -99,8 +99,6 @@ public class PlayerProgress : UdonSharpBehaviour
     public AudioClip levelUpClip;
     [Tooltip("World-space burst, not playing on awake; moved to the player and played on a level-up.")]
     public ParticleSystem levelUpBurst;
-    [Tooltip("Seconds a popup stays up before the next queued one replaces it (Notification fade in + display + fade out).")]
-    public float announceSeconds = 3.6f;
 
     [Header("Daily quests")]
     [Tooltip("Gets every report forwarded. Optional.")]
@@ -116,12 +114,6 @@ public class PlayerProgress : UdonSharpBehaviour
 
     private int bagPunches;          // bag hits not yet paid out
     private int bagFlushToken;       // invalidates older delayed flushes
-
-    private const int ANNOUNCE_QUEUE = 6;
-    private string[] announceMessages = new string[ANNOUNCE_QUEUE];
-    private AudioClip[] announceClips = new AudioClip[ANNOUNCE_QUEUE];
-    private int announceCount;
-    private float announceBusyUntil;
 
     // Scene object, looked up by name on first use; without it the level-up popup stays in English.
     private LocalizationManager localization;
@@ -403,48 +395,10 @@ public class PlayerProgress : UdonSharpBehaviour
 
     // ---- popups ----
 
-    // Shows a popup on the progress notification, or queues it while another one is still up.
+    // Shows a popup on the global notification, which queues it while another one is still showing.
     public void Announce(string message, AudioClip clip)
     {
         if (notification == null || string.IsNullOrEmpty(message)) return;
-        if (Time.time >= announceBusyUntil && announceCount == 0)
-        {
-            ShowAnnouncement(message, clip);
-            return;
-        }
-        if (announceCount >= ANNOUNCE_QUEUE) return;   // a burst this long is not worth showing in full
-        announceMessages[announceCount] = message;
-        announceClips[announceCount] = clip;
-        announceCount++;
-        if (announceCount == 1) SendCustomEventDelayedSeconds(nameof(_NextAnnouncement), Mathf.Max(0.1f, announceBusyUntil - Time.time));
-    }
-
-    public void _NextAnnouncement()
-    {
-        if (announceCount == 0) return;
-        float wait = announceBusyUntil - Time.time;
-        if (wait > 0.05f)
-        {
-            SendCustomEventDelayedSeconds(nameof(_NextAnnouncement), wait);
-            return;
-        }
-        string message = announceMessages[0];
-        AudioClip clip = announceClips[0];
-        for (int i = 1; i < announceCount; i++)
-        {
-            announceMessages[i - 1] = announceMessages[i];
-            announceClips[i - 1] = announceClips[i];
-        }
-        announceCount--;
-        announceMessages[announceCount] = null;
-        announceClips[announceCount] = null;
-        ShowAnnouncement(message, clip);
-        if (announceCount > 0) SendCustomEventDelayedSeconds(nameof(_NextAnnouncement), announceSeconds);
-    }
-
-    private void ShowAnnouncement(string message, AudioClip clip)
-    {
-        announceBusyUntil = Time.time + announceSeconds;
         notification.Notify(message, clip);
     }
 
