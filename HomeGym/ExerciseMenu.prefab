@@ -2352,6 +2352,15 @@ MonoBehaviour:
   unitLabel: {fileID: 7834609335320972115}
   bestLabel: {fileID: 4456545354228686360}
   statusLabel: {fileID: 5464204147328733265}
+  timerButtons: {fileID: 2831851546100827099}
+  timerPads:
+  - {fileID: 5120000000000000101}
+  - {fileID: 5120000000000000102}
+  - {fileID: 5120000000000000103}
+  - {fileID: 5120000000000000104}
+  - {fileID: 5120000000000000105}
+  timerRing: {fileID: 4659946515198071901}
+  setLabel: {fileID: 1817449883897955820}
   settingsPage: {fileID: 362240307468911203}
   settingPads:
   - {fileID: 3987583176770619135}
@@ -15910,7 +15919,12 @@ PrefabInstance:
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
       propertyPath: eventName
-      value: _OnRecalibrate
+      value: _OnTimer
+      objectReference: {fileID: 0}
+    - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+        type: 3}
+      propertyPath: argument
+      value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
@@ -18909,7 +18923,12 @@ PrefabInstance:
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
       propertyPath: eventName
-      value: _OnRecalibrate
+      value: _OnTimer
+      objectReference: {fileID: 0}
+    - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+        type: 3}
+      propertyPath: argument
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
@@ -21326,7 +21345,12 @@ PrefabInstance:
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
       propertyPath: eventName
-      value: _OnRecalibrate
+      value: _OnTimer
+      objectReference: {fileID: 0}
+    - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+        type: 3}
+      propertyPath: argument
+      value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
@@ -22129,7 +22153,12 @@ PrefabInstance:
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
       propertyPath: eventName
-      value: _OnRecalibrate
+      value: _OnTimer
+      objectReference: {fileID: 0}
+    - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+        type: 3}
+      propertyPath: argument
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
@@ -23731,7 +23760,12 @@ PrefabInstance:
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
       propertyPath: eventName
-      value: _OnRecalibrate
+      value: _OnTimer
+      objectReference: {fileID: 0}
+    - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+        type: 3}
+      propertyPath: argument
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
         type: 3}
@@ -24385,3 +24419,63 @@ RectTransform:
     type: 3}
   m_PrefabInstance: {fileID: 9186844214356905844}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &5120000000000000101 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+    type: 3}
+  m_PrefabInstance: {fileID: 7294431368143589431}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fc63fc444371a3dc8175bd49ba7413b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &5120000000000000102 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+    type: 3}
+  m_PrefabInstance: {fileID: 8862701168243911721}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fc63fc444371a3dc8175bd49ba7413b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &5120000000000000103 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+    type: 3}
+  m_PrefabInstance: {fileID: 4651313873974117791}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fc63fc444371a3dc8175bd49ba7413b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &5120000000000000104 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+    type: 3}
+  m_PrefabInstance: {fileID: 6376752915021392841}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fc63fc444371a3dc8175bd49ba7413b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &5120000000000000105 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6287706226089069250, guid: 2631ef36beaef5dcc928272c09298323,
+    type: 3}
+  m_PrefabInstance: {fileID: 2315341578409900350}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fc63fc444371a3dc8175bd49ba7413b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:

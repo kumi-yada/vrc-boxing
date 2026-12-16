@@ -160,6 +160,13 @@ public class ExcerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI bestLabel;
     [SerializeField] private TextMeshProUGUI statusLabel;
 
+    [Header("Rest Timer and Sets")]
+    [SerializeField] private GameObject timerButtons;
+    [Tooltip("Each pad's argument is its duration in minutes.")]
+    [SerializeField] private MenuPad[] timerPads = new MenuPad[0];
+    [SerializeField] private Image timerRing;
+    [SerializeField] private TextMeshProUGUI setLabel;
+
     [Header("Settings Page")]
     [SerializeField] private GameObject settingsPage;
     [Tooltip("Toggles in SETTING_* order: Exercise HUD, Rep sound, Haptics, Autofinish.")]
@@ -227,6 +234,11 @@ public class ExcerciseUI : UdonSharpBehaviour
     private int _lastRepCount = -1;
     private int _lastExercise = -2;
     private int _lastTuneExercise = -2;
+    private bool _timerRunning;
+    private float _timerEndTime;
+    private float _timerDuration;
+    private int _setExercise = ExcerciseTracker.EXERCISE_NONE;
+    private int _completedSets;
 
     private MenuPad[] _pads;
     private int _padArg;
@@ -302,7 +314,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void CollectPads()
     {
-        int count = tabPads.Length + 9 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length;
+        int count = tabPads.Length + 9 + listPads.Length + settingPads.Length + languagePads.Length + sfxPads.Length + tunePads.Length + timerPads.Length;
         _pads = new MenuPad[count];
         int n = 0;
         for (int i = 0; i < tabPads.Length; i++) _pads[n++] = tabPads[i];
@@ -317,6 +329,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < languagePads.Length; i++) _pads[n++] = languagePads[i];
         for (int i = 0; i < sfxPads.Length; i++) _pads[n++] = sfxPads[i];
         for (int i = 0; i < tunePads.Length; i++) _pads[n++] = tunePads[i];
+        for (int i = 0; i < timerPads.Length; i++)
+        {
+            _pads[n++] = timerPads[i];
+            if (timerPads[i] != null) timerPads[i].SetLabel(timerPads[i].argument + " MIN");
+        }
     }
 
     // Deferred until first open: the tracker is a sibling player object whose Start
@@ -379,6 +396,8 @@ public class ExcerciseUI : UdonSharpBehaviour
         UpdateDesktopKey();
 
         if (tracker == null) return;
+        SyncSetExercise();
+        UpdateTimer();
         UpdateAutofinish();
         if (!_menuOpen) return;
 
@@ -408,7 +427,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             _lastExercise = exercise;
             RefreshPage();
         }
-        else if (state == ExcerciseTracker.STATE_CALIBRATING
+        else if (_timerRunning || state == ExcerciseTracker.STATE_CALIBRATING
                  || (state == ExcerciseTracker.STATE_TRACKING && tracker.IsHoldExercise(exercise)))
         {
             UpdateSessionText();
@@ -697,6 +716,13 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnStart()
     {
+        if (tracker == null) return;
+        if (_timerRunning)
+        {
+            StopTimer();
+            return;
+        }
+        if (tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE) return;
         tracker.ResetReps();
         tracker.BeginExercise();
         RefreshPage();
@@ -704,9 +730,40 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnRecalibrate()
     {
+        if (tracker == null || _timerRunning) return;
         tracker.ResetReps();
         tracker.Recalibrate();
         RefreshPage();
+    }
+
+    public void _OnTimer()
+    {
+        if (tracker == null || _timerRunning || _padArg <= 0) return;
+        if (tracker.GetSelectedExercise() == ExcerciseTracker.EXERCISE_NONE
+            || tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE) return;
+        _timerDuration = _padArg * 60f;
+        _timerEndTime = Time.time + _timerDuration;
+        _timerRunning = true;
+        RefreshPage();
+    }
+
+    private void UpdateTimer()
+    {
+        if (_timerRunning && Time.time >= _timerEndTime) StopTimer();
+    }
+
+    private void StopTimer()
+    {
+        _timerRunning = false;
+        RefreshPage();
+    }
+
+    private void SyncSetExercise()
+    {
+        int exercise = tracker.GetSelectedExercise();
+        if (exercise == _setExercise) return;
+        _setExercise = exercise;
+        _completedSets = 0;
     }
 
     // Finishes the running exercise once the player has done no rep / hold for AUTOFINISH_SECONDS after starting it.
@@ -721,11 +778,16 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnFinish()
     {
+        if (tracker == null || _timerRunning || tracker.GetCurrentState() == ExcerciseTracker.STATE_IDLE) return;
+        bool tracking = tracker.GetCurrentState() == ExcerciseTracker.STATE_TRACKING;
+        SyncSetExercise();
         tracker.StopTracking();
         int exercise = tracker.GetSelectedExercise();
         int score = tracker.IsHoldExercise(exercise)
             ? Mathf.FloorToInt(tracker.GetHoldTime())
             : tracker.GetRepCount();
+        // Cancelling calibration or an empty session is not a completed set.
+        if (tracking && score > 0) _completedSets++;
         if (scores != null && exercise != ExcerciseTracker.EXERCISE_NONE)
         {
             scores.SetExerciseScore(exercise, score);
@@ -808,6 +870,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         RefreshTexts();
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
+        SyncSetExercise();
         bool train = _tab == TAB_TRAIN;
         bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
 
@@ -851,8 +914,15 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetText(infoLabel, GetGroupName(tracker.GetExerciseGroup(exercise)).ToUpper() + "  //  "
                            + (tracker.IsHoldExercise(exercise) ? _txtHold : _txtReps));
         SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
+        startPad.SetLabel(_timerRunning ? "STOP TIMER" : "START");
         SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
-        if (recalibratePad != null) SetActive(recalibratePad.gameObject, state != ExcerciseTracker.STATE_CALIBRATING);
+        if (recalibratePad != null) SetActive(recalibratePad.gameObject, !_timerRunning && state != ExcerciseTracker.STATE_CALIBRATING);
+        SetActive(timerButtons, !_timerRunning && state == ExcerciseTracker.STATE_IDLE);
+        if (setLabel != null)
+        {
+            SetActive(setLabel.gameObject, _completedSets > 0);
+            SetText(setLabel, "Set " + _completedSets);
+        }
         UpdateSessionText();
     }
 
@@ -1034,7 +1104,23 @@ public class ExcerciseUI : UdonSharpBehaviour
         int state = tracker.GetCurrentState();
         bool hold = tracker.IsHoldExercise(exercise);
 
-        if (state == ExcerciseTracker.STATE_CALIBRATING)
+        if (timerRing != null)
+        {
+            timerRing.type = _timerRunning ? Image.Type.Filled : Image.Type.Simple;
+            timerRing.fillMethod = Image.FillMethod.Radial360;
+            timerRing.fillOrigin = (int)Image.Origin360.Top;
+            // Counter-clockwise remaining fill makes the emptied sector advance clockwise.
+            timerRing.fillClockwise = false;
+            timerRing.fillAmount = _timerRunning ? Mathf.Clamp01((_timerEndTime - Time.time) / _timerDuration) : 1f;
+        }
+
+        if (_timerRunning)
+        {
+            SetText(countLabel, FormatTime(Mathf.CeilToInt(Mathf.Max(0f, _timerEndTime - Time.time))));
+            SetText(unitLabel, "REST");
+            SetText(statusLabel, "Stop the timer to start an exercise");
+        }
+        else if (state == ExcerciseTracker.STATE_CALIBRATING)
         {
             SetText(countLabel, Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()).ToString());
             SetText(unitLabel, _txtGetReady);
