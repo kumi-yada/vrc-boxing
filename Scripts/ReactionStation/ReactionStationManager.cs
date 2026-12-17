@@ -27,6 +27,20 @@ public class ReactionStationManager : UdonSharpBehaviour
     public TMP_Text hud;                    // debug HUD
     public StationPlayArea playArea;
 
+    [Header("Dummy hit reaction (local)")]
+    public Transform dummyRoot;             // parent of the animated model, never an animated bone
+    public float recoilDuration = 0.22f;
+    public float recoilDistance = 0.035f;    // m at a 5 m/s punch
+    public float recoilAngle = 3f;          // degrees at a 5 m/s punch
+
+    private bool dummyPoseCached;
+    private Vector3 dummyBasePosition;
+    private Quaternion dummyBaseRotation;
+    private Vector3 recoilOffset;
+    private Vector3 recoilEuler;
+    private float recoilStartedAt;
+    private bool recoiling;
+
     [Header("Run tuning")]
     public float runDuration = 60f;         // s
     public float readyDuration = 1.5f;      // s "READY" phase before the run begins
@@ -147,6 +161,7 @@ public class ReactionStationManager : UdonSharpBehaviour
 
     void Update()
     {
+        UpdateDummyRecoil(Time.time);
         RefreshStartPad();
         if (state == STATE_IDLE || state == STATE_PAUSED)
         {
@@ -222,6 +237,7 @@ public class ReactionStationManager : UdonSharpBehaviour
         pad.MarkScored();
         pad.SetLit(false);
         pad.Burst();
+        BeginDummyRecoil(pad);
         activePad = -1;
 
         float reaction = now - pad.LitAt();
@@ -234,6 +250,61 @@ public class ReactionStationManager : UdonSharpBehaviour
         FireEvent(hitTarget, hitEvent);
         UpdateHud();
         nextPadAt = now + runPadDelay;
+    }
+
+    private void BeginDummyRecoil(ReactionStationPad pad)
+    {
+        // Also works on existing station prefabs without rebuilding or Inspector wiring.
+        if (dummyRoot == null) dummyRoot = transform.Find("Dummy");
+        if (dummyRoot == null || recoilDuration <= 0f) return;
+        if (!dummyPoseCached)
+        {
+            dummyBasePosition = dummyRoot.localPosition;
+            dummyBaseRotation = dummyRoot.localRotation;
+            dummyPoseCached = true;
+        }
+
+        PunchTarget punch = pad.punchTarget;
+        Vector3 direction = punch != null ? punch.LastPunchDirection : Vector3.zero;
+        // Work in station space, not the model's imported facing direction.
+        if (dummyRoot.parent != null) direction = dummyRoot.parent.InverseTransformDirection(direction);
+        if (direction.sqrMagnitude < 0.0001f) direction = Vector3.forward;
+        direction.Normalize();
+        float strength = punch != null ? Mathf.Clamp(punch.LastPunchSpeed / 5f, 0.4f, 1.2f) : 0.6f;
+        recoilOffset = direction * (recoilDistance * strength);
+        recoilEuler = new Vector3(direction.z, 0f, -direction.x) * (recoilAngle * strength);
+        recoilStartedAt = Time.time;
+        recoiling = true;
+    }
+
+    private void UpdateDummyRecoil(float now)
+    {
+        if (!recoiling || dummyRoot == null) return;
+        float t = (now - recoilStartedAt) / Mathf.Max(recoilDuration, 0.001f);
+        if (t >= 1f)
+        {
+            ResetDummyRecoil();
+            return;
+        }
+        // Fast impact, then a smooth return. Always offset the rest pose so hits cannot accumulate drift.
+        float envelope = t < 0.18f ? Mathf.Clamp01(t / 0.18f) : 1f - Mathf.SmoothStep(0f, 1f, (t - 0.18f) / 0.82f);
+        dummyRoot.localPosition = dummyBasePosition + recoilOffset * envelope;
+        dummyRoot.localRotation = Quaternion.Euler(recoilEuler * envelope) * dummyBaseRotation;
+    }
+
+    private void ResetDummyRecoil()
+    {
+        if (dummyPoseCached && dummyRoot != null)
+        {
+            dummyRoot.localPosition = dummyBasePosition;
+            dummyRoot.localRotation = dummyBaseRotation;
+        }
+        recoiling = false;
+    }
+
+    void OnDisable()
+    {
+        ResetDummyRecoil();
     }
 
     private void StartRun()

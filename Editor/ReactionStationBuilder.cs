@@ -55,6 +55,7 @@ public static class ReactionStationBuilder
         dummy.transform.SetParent(root.transform, false);
         dummy.transform.localPosition = rootPos;
         dummy.transform.localRotation = yaw;
+        manager.dummyRoot = dummy.transform;
         GameObject modelGo = (GameObject)PrefabUtility.InstantiatePrefab(model);
         modelGo.name = "Model";
         modelGo.transform.SetParent(dummy.transform, false);
