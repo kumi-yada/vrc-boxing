@@ -24,13 +24,12 @@ punchable targets after compiling UdonSharp:
 
 ## Target shape
 
-Combo Cutter currently uses a 34 x 30 x 6 cm trigger box, not a zero-thickness
-plane. Keep it when a clear, flat aiming area is desired. The detector sweeps a
-10 cm fist radius through it, so it already has contact tolerance.
+Combo Cutter uses a visible 30 cm sphere with a matching trigger SphereCollider.
+Its center is 0.85 m forward from the mat origin, keeping its front surface at
+the previous pad's 0.70 m reach. Both the training-station prefab and builder
+use this geometry. The detector sweeps a 10 cm fist radius through it.
 
-A sphere can be more forgiving for multi-angle hooks and uppercuts, but also
-accepts contact around its sides/back and changes reach and timing. It does not
-fix punch classification. If testing a sphere later, align its front surface
-with the current pad's front surface rather than keeping only the same center.
-The fixes here preserve the existing target geometry and scoring rules, except
-that uppercuts now require upward motion to dominate horizontal motion.
+The sphere offers depth for multi-angle hooks and uppercuts, and also accepts
+contact around its sides/back. Test those approaches in VR as well as straight
+punches. Shape does not determine punch type: classification uses the incoming
+hand motion, with uppercuts requiring upward motion to dominate horizontal motion.

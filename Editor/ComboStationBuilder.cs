@@ -12,8 +12,10 @@ using UnityEngine.UI;
 public static class ComboStationBuilder
 {
 
-    // the punch zone keeps its original reach, which now puts it on the coach's chest behind its guard
-    private const float ZoneDistance = 0.73f;
+    // Keep the sphere's front at the old pad's front (0.73 - 0.06 / 2),
+    // preserving straight-punch reach while adding depth for hooks/uppercuts.
+    private const float ZoneDiameter = 0.30f;
+    private const float ZoneDistance = 0.70f + ZoneDiameter * 0.5f;
 
     public static ComboStationManager BuildMode(Transform station, HoloUi.HoloKit kit, StationPlayArea playArea, out Renderer[] dummyLook)
     {
@@ -40,7 +42,7 @@ public static class ComboStationBuilder
         coach.head = head;
         coach.bodyRenderers = coachRenderers;
 
-        GameObject zoneGo = Primitive(PrimitiveType.Cube, "TargetZone", b, new Vector3(-coachPos.x, StationPlayArea.PUNCH_HEIGHT, ZoneDistance - coachPos.z), Vector3.zero, new Vector3(0.34f, 0.3f, 0.06f), zoneMat, true);
+        GameObject zoneGo = Primitive(PrimitiveType.Sphere, "TargetZone", b, new Vector3(-coachPos.x, StationPlayArea.PUNCH_HEIGHT, ZoneDistance - coachPos.z), Vector3.zero, Vector3.one * ZoneDiameter, zoneMat);
         ComboStationTarget zone = PunchableTarget(zoneGo, manager);
 
         dummyLook = StationLayout.DummyLook(coachGo.transform);
@@ -142,7 +144,7 @@ public static class ComboStationBuilder
         cues.volumes[id] = volume;
     }
 
-    private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale, Material mat, bool triggerBox)
+    private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale, Material mat)
     {
         GameObject go = GameObject.CreatePrimitive(type);
         go.name = name;
@@ -150,14 +152,8 @@ public static class ComboStationBuilder
         go.transform.localPosition = pos;
         go.transform.localRotation = Quaternion.Euler(euler);
         go.transform.localScale = scale;
-        // holograms and props must never block the player; only punch targets keep a (trigger) collider
-        UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
-        if (triggerBox)
-        {
-            BoxCollider box = go.AddComponent<BoxCollider>();
-            box.isTrigger = true;
-            if (type == PrimitiveType.Cylinder) box.size = new Vector3(1f, 2f, 1f);
-        }
+        // Keep the primitive's matching collider; the hologram must not block players.
+        go.GetComponent<Collider>().isTrigger = true;
         Renderer r = go.GetComponent<Renderer>();
         r.sharedMaterial = mat;
         r.shadowCastingMode = ShadowCastingMode.Off;
