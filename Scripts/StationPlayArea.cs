@@ -7,8 +7,8 @@ using VRC.SDKBase;
 // The avatar is scaled so the head in guard stance sits at PLAY_EYE_HEIGHT, which
 // is what all station geometry is built around; the original height comes back
 // when the player leaves the area. Leaving mid-game pauses it, and a paused game
-// automatically recalibrates and resumes when the player returns, since the avatar
-// was restored in between. The mode and difficulty stay locked until the pause expires. Fully local.
+// stays paused until the player chooses Continue or Quit. Continue recalibrates,
+// since the avatar was restored in between. Fully local; there is no pause timeout.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationPlayArea : UdonSharpBehaviour
 {
@@ -56,9 +56,6 @@ public class StationPlayArea : UdonSharpBehaviour
     [Tooltip("Tracked head height must reach this fraction of the avatar eye height, so a crouch is not calibrated as standing. 0 disables.")]
     public float minUprightRatio = 0.8f;
 
-    [Header("Pause")]
-    public float pauseTimeout = 60f;
-
     [Header("Feedback")]
     public Renderer floorMarker;
     public Color idleColor = new Color(0.1f, 0.6f, 0.7f, 0.12f);
@@ -79,7 +76,6 @@ public class StationPlayArea : UdonSharpBehaviour
     private bool inside;
     private float outsideSince = -1f;
     private bool resumeAfterCalibration;
-    private float pausedAt;
     private float settleEndsAt;
 
     private float calStartedAt;
@@ -136,21 +132,7 @@ public class StationPlayArea : UdonSharpBehaviour
 
         if (state == AREA_CALIBRATING) TickCalibration(player, now);
         else if (state == AREA_SETTLING && now >= settleEndsAt) BeginPlay();
-        else if (state == AREA_PAUSED) TickPause(now);
         UpdateFloor();
-    }
-
-    private void TickPause(float now)
-    {
-        // Expiry wins even on the frame the player returns. RequestStart still checks
-        // VR and area membership, and calibrates before sending the resume event.
-        if (now - pausedAt >= pauseTimeout)
-        {
-            state = AREA_IDLE;
-            resumeAfterCalibration = false;
-            Fire(EVENT_ABORT);
-        }
-        else if (inside) RequestStart();
     }
 
     public override void OnAvatarChanged(VRCPlayerApi player)
@@ -174,17 +156,40 @@ public class StationPlayArea : UdonSharpBehaviour
     {
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player) || !player.IsUserInVR() || !inside) return false;
-        return state == AREA_IDLE || (state == AREA_PAUSED && Time.time - pausedAt < pauseTimeout);
+        return state == AREA_IDLE || state == AREA_PAUSED;
     }
 
     public bool RequestStart()
     {
-        if (!CanStart()) return false;
-        resumeAfterCalibration = state == AREA_PAUSED;
+        // A mode's old start pad must not bypass the Continue/Quit choice.
+        if (state != AREA_IDLE || !CanStart()) return false;
+        StartCalibration(false);
+        return true;
+    }
+
+    public bool RequestContinue()
+    {
+        if (state != AREA_PAUSED || !CanStart()) return false;
+        StartCalibration(true);
+        return true;
+    }
+
+    public bool RequestQuit()
+    {
+        if (state != AREA_PAUSED || !inside) return false;
+        state = AREA_IDLE;
+        resumeAfterCalibration = false;
+        Fire(EVENT_ABORT);
+        RestoreHeight();
+        return true;
+    }
+
+    private void StartCalibration(bool resume)
+    {
+        resumeAfterCalibration = resume;
         state = AREA_CALIBRATING;
         StartCalibrationLoop();
         RestartCapture(Networking.LocalPlayer, CAL_RELAXED_GUARD);
-        return true;
     }
 
     // the stations call this when a run finishes (not when it is aborted)
@@ -211,7 +216,7 @@ public class StationPlayArea : UdonSharpBehaviour
             return string.Format("{0}\n{1}  {2:0.0}s", txtCalibrating, txtCalMessages[calMessage], left);
         }
         if (state == AREA_SETTLING) return txtGetReady;
-        if (state == AREA_PAUSED) return txtPausedStepIn;
+        if (state == AREA_PAUSED) return inside ? "PAUSED - CONTINUE OR QUIT" : txtPausedStepIn;
         if (state == AREA_PLAYING) return "";
         return inside ? txtSelectMode : "";
     }
@@ -336,7 +341,6 @@ public class StationPlayArea : UdonSharpBehaviour
     private void Pause()
     {
         state = AREA_PAUSED;
-        pausedAt = Time.time;
         Fire(EVENT_PAUSE);
     }
 
@@ -344,7 +348,6 @@ public class StationPlayArea : UdonSharpBehaviour
     {
         StopCalibrationLoop();
         state = resumeAfterCalibration ? AREA_PAUSED : AREA_IDLE;
-        pausedAt = Time.time;
     }
 
     private void RestartCapture(VRCPlayerApi player, int message)

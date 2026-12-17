@@ -1,6 +1,7 @@
 #if UNITY_EDITOR && !COMPILER_UDONSHARP
 using System;
 using System.Reflection;
+using TMPro;
 using UdonSharpEditor;
 using UnityEditor;
 using UnityEngine;
@@ -18,16 +19,25 @@ public static class StationPauseChecks
             StationPlayArea area = root.AddUdonSharpComponent<StationPlayArea>();
             StationModeSelector selector = root.AddUdonSharpComponent<StationModeSelector>();
             selector.playArea = area;
-            selector.modeRoots = new GameObject[0];
-            selector.modeButtons = new PunchTarget[0];
+            selector.modeRoots = new GameObject[3];
+            selector.modeNames = new[] { "REACTION", "COMBO", "DODGE" };
+            selector.modeButtons = new PunchTarget[3];
             selector.menu = Child(root, "Mode pads");
             selector.difficultyMenu = Child(root, "Difficulty pads");
             selector.startBoard = Child(root, "Generic board");
+            selector.startText = selector.startBoard.AddComponent<TextMeshProUGUI>();
+            Set(selector, "current", 0);
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject pad = Child(selector.menu, "Mode" + i);
+                selector.modeButtons[i] = pad.AddUdonSharpComponent<PunchTarget>();
+                Child(Child(Child(pad, "Pad"), "Face"), "Label").AddComponent<TextMeshProUGUI>();
+            }
             Canvas board = Child(root, "Mode board").AddComponent<Canvas>();
             selector.modeBoards = new[] { board };
 
             int[] lockedStates = { StationPlayArea.AREA_CALIBRATING, StationPlayArea.AREA_SETTLING,
-                StationPlayArea.AREA_PLAYING, StationPlayArea.AREA_PAUSED };
+                StationPlayArea.AREA_PLAYING };
             foreach (int state in lockedStates)
             {
                 Set(area, "state", state);
@@ -36,12 +46,19 @@ public static class StationPauseChecks
                 Require(!selector.startBoard.activeSelf && board.enabled, "mode board retained in state " + state);
             }
 
-            Set(area, "pausedAt", 10f);
+            Set(area, "state", StationPlayArea.AREA_PAUSED);
             Set(area, "inside", false);
-            area.pauseTimeout = 60f;
-            Invoke(area, "TickPause", 69.9f);
-            Require(area.GetState() == StationPlayArea.AREA_PAUSED, "run retained before timeout");
+            Require(!area.RequestQuit(), "cannot quit from outside");
             Require(area.StatusText() == "PAUSED - STEP BACK IN", "paused prompt has no mode selection");
+            Set(area, "inside", true);
+            for (int i = 0; i < 3; i++) Invoke(selector, "Update");
+            Require(area.GetState() == StationPlayArea.AREA_PAUSED, "re-entry and menu updates do not resume or abort");
+            Require(selector.menu.activeSelf && !selector.difficultyMenu.activeSelf, "pause choices shown without difficulty pads");
+            Require(selector.startBoard.activeSelf && !board.enabled, "pause prompt replaces mode board");
+            Require(selector.startText.text == "REACTION\nPAUSED\nCONTINUE OR QUIT", "pause prompt has only continue/quit");
+            Require(Label(selector, 0) == "CONTINUE" && Label(selector, 2) == "QUIT", "outer pads labelled continue/quit");
+            Require(!selector.modeButtons[1].gameObject.activeSelf, "middle mode pad hidden");
+            Require(!area.RequestStart(), "old start pads cannot bypass pause choices");
 
             // An interrupted resume returns to paused, not idle or a new run.
             Set(area, "state", StationPlayArea.AREA_CALIBRATING);
@@ -49,23 +66,32 @@ public static class StationPauseChecks
             Invoke(area, "CancelCalibration");
             Require(area.GetState() == StationPlayArea.AREA_PAUSED, "cancelled resume retains run");
             Invoke(selector, "Update");
-            Require(!selector.menu.activeSelf, "cancelled resume does not show mode selection");
+            Require(selector.menu.activeSelf && Label(selector, 0) == "CONTINUE", "cancelled resume returns to pause choices");
 
-            // Expiry wins even when the player is already back inside.
-            Set(area, "pausedAt", 10f);
+            // Only an explicit quit discards the run.
             Set(area, "inside", true);
-            Invoke(area, "TickPause", 70f);
-            Require(area.GetState() == StationPlayArea.AREA_IDLE, "timeout wins on re-entry");
-            Require(!(bool)Get(area, "resumeAfterCalibration"), "expired resume flag cleared");
+            Require(area.RequestQuit(), "explicit quit accepted");
+            Require(area.GetState() == StationPlayArea.AREA_IDLE, "quit returns to idle");
+            Require(!(bool)Get(area, "resumeAfterCalibration"), "quit clears resume flag");
             Invoke(selector, "Update");
-            Require(selector.menu.activeSelf && selector.startBoard.activeSelf, "mode selection returns after expiry");
-            Require(!selector.difficultyMenu.activeSelf && !board.enabled, "expired run board hidden");
+            Require(selector.menu.activeSelf && selector.startBoard.activeSelf, "mode selection returns after quit");
+            for (int i = 0; i < 3; i++)
+            {
+                Require(selector.modeButtons[i].gameObject.activeSelf, "mode pad restored " + i);
+                Require(Label(selector, i) == selector.modeNames[i], "mode label restored " + i);
+            }
+            Require(!area.RequestQuit(), "duplicate quit ignored");
         }
         finally
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
-        Debug.Log("[StationPauseChecks] All checks passed. Verify VR re-entry/calibration in ClientSim or Build and Test.");
+        Debug.Log("[StationPauseChecks] All checks passed. Verify VR Continue/calibration in Build and Test.");
+    }
+
+    private static string Label(StationModeSelector selector, int index)
+    {
+        return selector.modeButtons[index].transform.Find("Pad/Face/Label").GetComponent<TextMeshProUGUI>().text;
     }
 
     private static GameObject Child(GameObject root, string name)

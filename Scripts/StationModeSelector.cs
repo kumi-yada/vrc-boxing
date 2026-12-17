@@ -9,8 +9,8 @@ using VRC.SDKBase;
 // place: first one pad per mode ("SELECT A MODE"); punching a mode swaps them for the EASY / MEDIUM / HARD pads, and
 // punching one of those hands the difficulty to that mode's manager, makes its game live (its board, its manager on
 // the shared StationPlayArea) and starts it, so the pads go away and the dummy comes back. The difficulty pads fall
-// back to the mode pads after a while or when the player leaves the area. A paused game keeps its own board and
-// dummy: the play area automatically recalibrates and resumes on return, or aborts after its pause timeout.
+// back to the mode pads after a while or when the player leaves the area. A paused game offers only CONTINUE and
+// QUIT on the outer mode pads. Continue recalibrates; Quit returns to mode selection. No automatic resume or abort.
 // When a run finishes, its mode's board stays up with the run's summary in place of the generic board, until the
 // player picks a mode or resultsDuration passes. Fully local.
 //
@@ -18,14 +18,15 @@ using VRC.SDKBase;
 // keys, read straight from PlayerData) show as a grid on the generic board and, once a mode is picked, under each
 // difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes.
 //
-// Every text on the start board (prompts, mode names, best-runs labels, difficulty names) comes from the Localization
-// tables (stations.* keys), and is English without the manager or a key.
+// Mode/difficulty and best-runs text comes from the Localization tables (stations.* keys),
+// and is English without the manager or a key. Continue/Quit wording is English for now.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
 public class StationModeSelector : UdonSharpBehaviour
 {
     private const int STAGE_MODES = 0;
     private const int STAGE_DIFFICULTY = 1;
     private const int STAGE_GAME = 2;
+    private const int STAGE_PAUSED = 3;
 
     // the field every mode manager reads its difficulty from when a run starts
     private const string DifficultyVariable = "difficulty";
@@ -67,7 +68,7 @@ public class StationModeSelector : UdonSharpBehaviour
     public float[] bestsColumns = { 34f, 56f, 78f };
 
     [Header("Stage (what stands in front of the player)")]
-    [Tooltip("Parent of the mode pads, shown when idle, not while a run is paused.")]
+    [Tooltip("Parent of the mode pads, also reused for Continue/Quit while paused.")]
     public GameObject menu;
     [Tooltip("Every mode's dummy renderers, hidden while a pad is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
     public Renderer[] dummyRenderers;
@@ -137,14 +138,20 @@ public class StationModeSelector : UdonSharpBehaviour
     void Update()
     {
         PaintPips();
+        if (playArea != null && playArea.GetState() == StationPlayArea.AREA_PAUSED)
+        {
+            if (stage != STAGE_PAUSED) SetStage(STAGE_PAUSED);
+            PaintMenu();
+            return;
+        }
         if (!CanSwitch())
         {
             if (stage != STAGE_GAME) SetStage(STAGE_GAME);
             return;
         }
-        if (stage == STAGE_GAME)
+        if (stage == STAGE_GAME || stage == STAGE_PAUSED)
         {
-            // the game ended: finished (its manager counted a run) rather than expired or called off while calibrating
+            // the game ended: finished (its manager counted a run) rather than quit or called off while calibrating
             showingResults = RunsCompleted() > runsAtGameStart;
             SetStage(STAGE_MODES);
         }
@@ -184,7 +191,12 @@ public class StationModeSelector : UdonSharpBehaviour
 
     private void PickMode(int mode)
     {
-        if (stage != STAGE_MODES || mode >= modeRoots.Length) return;
+        if (stage == STAGE_PAUSED)
+        {
+            PickPauseAction(mode);
+            return;
+        }
+        if (stage != STAGE_MODES || !CanSwitch() || mode >= modeRoots.Length) return;
         if (!Armed()) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
         if (playArea == null || !playArea.CanStart()) return;
@@ -193,9 +205,24 @@ public class StationModeSelector : UdonSharpBehaviour
         else SetStage(STAGE_DIFFICULTY);
     }
 
+    private void PickPauseAction(int mode)
+    {
+        if (!Armed() || playArea == null || !playArea.CanStart()) return;
+        if (mode < 0 || mode >= modeButtons.Length) return;
+        if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
+        if (mode == 0)
+        {
+            if (playArea.RequestContinue()) SetStage(STAGE_GAME);
+        }
+        else if (mode == modeButtons.Length - 1)
+        {
+            if (playArea.RequestQuit()) SetStage(STAGE_MODES);
+        }
+    }
+
     private void PickDifficulty(int level)
     {
-        if (stage != STAGE_DIFFICULTY || level >= StationPlayArea.DIFFICULTY_COUNT) return;
+        if (stage != STAGE_DIFFICULTY || !CanSwitch() || level >= StationPlayArea.DIFFICULTY_COUNT) return;
         if (!Armed()) return;
         PunchTarget pad = difficultyButtons != null && level < difficultyButtons.Length ? difficultyButtons[level] : null;
         if (pad != null && pad.LastPunchSpeed < minPunchSpeed) return;
@@ -233,7 +260,8 @@ public class StationModeSelector : UdonSharpBehaviour
         if (next != STAGE_MODES) showingResults = false;
         stage = next;
         menuShownAt = Time.time;
-        if (menu != null) menu.SetActive(stage == STAGE_MODES);
+        ConfigureModePads();
+        if (menu != null) menu.SetActive(stage == STAGE_MODES || stage == STAGE_PAUSED);
         if (difficultyMenu != null) difficultyMenu.SetActive(stage == STAGE_DIFFICULTY);
         bool pad = stage != STAGE_GAME;
         ShowBoards();
@@ -246,6 +274,24 @@ public class StationModeSelector : UdonSharpBehaviour
                 if (dummyTargets[i] != null) dummyTargets[i].enabled = dummy;
         menuDirty = true;
         if (pad) PaintMenu();
+    }
+
+    // Reuse the existing outer pads so already-built station prefabs need no new
+    // scene wiring. Their events still route through OnModeButton0/1/2.
+    private void ConfigureModePads()
+    {
+        if (modeButtons == null) return;
+        RefreshTexts();
+        bool paused = stage == STAGE_PAUSED;
+        for (int i = 0; i < modeButtons.Length; i++)
+        {
+            if (modeButtons[i] == null) continue;
+            modeButtons[i].gameObject.SetActive(!paused || i == 0 || i == modeButtons.Length - 1);
+            Transform label = modeButtons[i].transform.Find("Pad/Face/Label");
+            if (label == null) continue;
+            TextMeshProUGUI text = label.GetComponent<TextMeshProUGUI>();
+            if (text != null) text.text = paused ? (i == 0 ? "CONTINUE" : "QUIT") : ModeName(i);
+        }
     }
 
     // the generic board while the pads are up, except right after a run, when its mode's board keeps the summary up
@@ -295,7 +341,8 @@ public class StationModeSelector : UdonSharpBehaviour
         {
             Image fill = buttonFills != null && i < buttonFills.Length ? buttonFills[i] : null;
             Image frame = buttonFrames != null && i < buttonFrames.Length ? buttonFrames[i] : null;
-            Tint(fill, frame, !ready ? darkColor : i == current ? litColor : availableColor);
+            bool highlighted = stage == STAGE_PAUSED ? i == 0 : i == current;
+            Tint(fill, frame, !ready ? darkColor : highlighted ? litColor : availableColor);
         }
         int pads = difficultyButtons != null ? difficultyButtons.Length : 0;
         for (int i = 0; i < pads; i++)
@@ -307,6 +354,13 @@ public class StationModeSelector : UdonSharpBehaviour
             Tint(fill, frame, !ready ? darkColor : new Color(c.r, c.g, c.b, i == difficulty ? 0.9f : 0.5f));
         }
         RefreshTexts();
+        ConfigureModePads();
+        if (stage == STAGE_PAUSED)
+        {
+            if (bestsText != null) bestsText.text = "";
+            if (startText != null) startText.text = ModeName(current) + "\nPAUSED\nCONTINUE OR QUIT";
+            return;
+        }
         PaintBests();
 
         if (startText == null) return;
