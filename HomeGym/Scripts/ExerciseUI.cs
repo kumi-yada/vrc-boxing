@@ -223,6 +223,7 @@ public class ExerciseUI : UdonSharpBehaviour
     [SerializeField] private TextMeshProUGUI[] tuneLabels;
 
     private bool _menuOpen;
+    private RingArenaSession ringSession;
     private bool _initialized;
     private bool _stickDown;
     private float _holdTimer;
@@ -314,6 +315,8 @@ public class ExerciseUI : UdonSharpBehaviour
         if (deck != null) deck.gameObject.SetActive(false);
         SetHoldIndicatorVisible(false);
         CollectPads();
+        GameObject ring = GameObject.Find("RingArenaSession");
+        if (ring != null) ringSession = ring.GetComponent<RingArenaSession>();
     }
 
     private void CollectPads()
@@ -415,6 +418,14 @@ public class ExerciseUI : UdonSharpBehaviour
     void Update()
     {
         if (!Networking.IsOwner(gameObject)) return;
+        // A menu already open when entering the arena must not cover room setup.
+        if (ringSession != null && ringSession.IsActive() && _menuOpen)
+        {
+            CloseMenu();
+            _unfold = 0f;
+            _interactive = false;
+            if (deck != null) deck.gameObject.SetActive(false);
+        }
         UpdateHoldGesture();
         UpdateDesktopKey();
 
@@ -634,6 +645,11 @@ public class ExerciseUI : UdonSharpBehaviour
 
     private void ToggleMenu()
     {
+        if (ringSession != null && ringSession.IsActive())
+        {
+            ringSession._TogglePauseMenu();
+            return;
+        }
         if (_menuOpen) CloseMenu();
         else OpenMenu();
     }

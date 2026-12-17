@@ -166,6 +166,14 @@ public class RingWorldTransition : UdonSharpBehaviour
 
         if (state == STATE_IDLE)
         {
+            if (session != null && session.IsRebuildingRoom())
+            {
+                ShowPrompt(false);
+                SetLook(1f, 0f);
+                shell.gameObject.SetActive(true);
+                Enter(STATE_CALIBRATING);
+                return;
+            }
             bool wasInside = inside;
             UpdateInside(player);
             if (inside != wasInside) Play(inside ? openClip : closeClip);
@@ -198,6 +206,11 @@ public class RingWorldTransition : UdonSharpBehaviour
         }
         else if (state == STATE_BUILDING)
         {
+            if (session != null && !session.IsActive())
+            {
+                Abort();
+                return;
+            }
             SetLook(1f, k);
             if (k >= 1f) Finish(player);
         }

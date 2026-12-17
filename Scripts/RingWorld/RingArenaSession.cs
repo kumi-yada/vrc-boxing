@@ -13,6 +13,8 @@ using VRC.SDKBase;
 //      starts a fresh capture. RESTART (the same pad) throws away a capture in progress and starts over.
 //   3. PLAYING: once the arena is visible (_StartGame) `game` gets EVENT_START; the walls stay faint and light up
 //      when the player gets close.
+//      The hand-menu gesture opens PAUSED with Resume, Restart room calibration and Leave. Recalibration keeps the
+//      same run paused until the transition reveals the newly locked room; it resumes instead of starting again.
 // Steps 1 and 2 happen in the black, so the panel, the walls and two hand markers are drawn above the transition's
 // tiles (render queue above Overlay+10, set up by RingArenaSessionBuilder). The panel's pads work with the laser
 // and also by holding a hand in them, since the laser may not show in the black.
@@ -30,9 +32,12 @@ public class RingArenaSession : UdonSharpBehaviour
     public const int STATE_PLAYING = 5;
     // showing the remembered room: CONFIRM or NEW ROOM
     public const int STATE_CONFIRM = 6;
+    public const int STATE_PAUSED = 7;
 
     public const string EVENT_START = "_OnRingGameStart";
     public const string EVENT_END = "_OnRingGameEnd";
+    public const string EVENT_PAUSE = "_OnRingGamePause";
+    public const string EVENT_RESUME = "_OnRingGameResume";
 
     private const int CAL_RELAXED_GUARD = 0;
     private const int CAL_TRACKING_LOST = 1;
@@ -42,7 +47,7 @@ public class RingArenaSession : UdonSharpBehaviour
     private const int CAL_HOLD_STILL = 5;
 
     public RingRoomBoundary boundary;
-    [Tooltip("Gets EVENT_START once the arena is visible around the locked room and EVENT_END when the player leaves")]
+    [Tooltip("Local game: handles EVENT_START, EVENT_PAUSE, EVENT_RESUME and EVENT_END. Pause must freeze timers, scoring and hazards; resume preserves the run.")]
     public UdonSharpBehaviour game;
     [Tooltip("Where LEAVE takes the player back to, e.g. the ring in the gym")]
     public Transform returnPoint;
@@ -88,6 +93,8 @@ public class RingArenaSession : UdonSharpBehaviour
     public AudioClip lockClip;
 
     private int state = STATE_OFF;
+    private bool gameStarted;
+    private bool rebuildingRoom;
     private float stateStartedAt;
 
     // movement saved on entering
@@ -152,6 +159,22 @@ public class RingArenaSession : UdonSharpBehaviour
 
     public int GetState() { return state; }
     public bool IsActive() { return state != STATE_OFF; }
+    public bool IsRebuildingRoom() { return rebuildingRoom; }
+
+    // The hand menu owns the hold gesture; setup deliberately ignores it.
+    public void _TogglePauseMenu()
+    {
+        if (state == STATE_PAUSED) _FinishRoom();
+        else if (state == STATE_PLAYING)
+        {
+            Enter(STATE_PAUSED);
+            panelPlaced = false;
+            for (int i = 0; i < touchedAt.Length; i++) touchedAt[i] = -1f;
+            ShowSetup(true);
+            RefreshPanel();
+            if (game != null) game.SendCustomEvent(EVENT_PAUSE);
+        }
+    }
 
     // Called by RingWorldTransition once the player is in the arena, while the view is still black.
     public void _Begin()
@@ -182,10 +205,17 @@ public class RingArenaSession : UdonSharpBehaviour
         if (Utilities.IsValid(player) && returnPoint != null) player.TeleportTo(returnPoint.position, returnPoint.rotation);
     }
 
-    // The FINISH / CONFIRM button: locks the captured or the remembered room; RingWorldTransition sees READY and
-    // builds the arena around it.
+    // The RESUME / FINISH / CONFIRM button: resumes directly from pause, or locks the room so the transition sees
+    // READY and builds the arena around it before starting/resuming gameplay.
     public void _FinishRoom()
     {
+        if (state == STATE_PAUSED)
+        {
+            Enter(STATE_PLAYING);
+            ShowSetup(false);
+            if (game != null) game.SendCustomEvent(EVENT_RESUME);
+            return;
+        }
         if (boundary == null) return;
         if (state == STATE_CONFIRM) boundary.LockSaved();
         else if (state == STATE_ROOM && boundary.CanLock()) boundary.Lock();
@@ -199,6 +229,16 @@ public class RingArenaSession : UdonSharpBehaviour
     // capture (a remembered room stays remembered until the new one is locked).
     public void _NewRoom()
     {
+        if (state == STATE_PAUSED)
+        {
+            // Keep the run paused; the transition covers capture and rebuilds the arena.
+            rebuildingRoom = true;
+            panelPlaced = false;
+            for (int i = 0; i < touchedAt.Length; i++) touchedAt[i] = -1f;
+            StartRoomCapture();
+            RefreshPanel();
+            return;
+        }
         if (state != STATE_CONFIRM && state != STATE_ROOM) return;
         StartRoomCapture();
     }
@@ -214,7 +254,10 @@ public class RingArenaSession : UdonSharpBehaviour
     {
         if (state != STATE_READY) return;
         Enter(STATE_PLAYING);
-        if (game != null) game.SendCustomEvent(EVENT_START);
+        rebuildingRoom = false;
+        bool resume = gameStarted;
+        gameStarted = true;
+        if (game != null) game.SendCustomEvent(resume ? EVENT_RESUME : EVENT_START);
     }
 
     public override void OnPlayerRespawn(VRCPlayerApi player)
@@ -260,7 +303,7 @@ public class RingArenaSession : UdonSharpBehaviour
             }
             else StartRoomCapture();
         }
-        if (!InSetup()) return;
+        if (!InSetup() && state != STATE_PAUSED) return;
         RefreshPanel();
         if (Touched(player, finishButton, finishCollider, 0, touchHoldTime)) _FinishRoom();
         else if (Touched(player, newRoomButton, newRoomCollider, 2, redoTouchHoldTime)) _NewRoom();
@@ -310,7 +353,7 @@ public class RingArenaSession : UdonSharpBehaviour
 
     public override void PostLateUpdate()
     {
-        if (!InSetup()) return;
+        if (!InSetup() && state != STATE_PAUSED) return;
         VRCPlayerApi player = Networking.LocalPlayer;
         if (!Utilities.IsValid(player)) return;
         if (leftHandMarker != null) leftHandMarker.position = player.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
@@ -353,7 +396,9 @@ public class RingArenaSession : UdonSharpBehaviour
     private void End()
     {
         if (state == STATE_OFF) return;
-        bool wasPlaying = state == STATE_PLAYING;
+        bool wasPlaying = gameStarted;
+        gameStarted = false;
+        rebuildingRoom = false;
         Enter(STATE_OFF);
         StopCalibrationLoop();
         if (boundary != null) boundary.Clear();
@@ -476,7 +521,13 @@ public class RingArenaSession : UdonSharpBehaviour
         string status = "";
         bool canFinish = false;
         bool canRedo = false;
-        if (!vr) body = txtVrOnly;
+        if (state == STATE_PAUSED)
+        {
+            body = "Resume boxing, restart room calibration,\nor leave to the training room.";
+            canFinish = true;
+            canRedo = true;
+        }
+        else if (!vr) body = txtVrOnly;
         else if (state == STATE_HEIGHT)
         {
             body = txtHeight;
@@ -499,23 +550,24 @@ public class RingArenaSession : UdonSharpBehaviour
             if (boundary != null)
                 status = canFinish ? txtRoomReady : txtRoomTooSmall;
         }
-        if (titleText != null) titleText.text = txtTitle;
+        if (titleText != null) titleText.text = state == STATE_PAUSED ? "GAME PAUSED" : txtTitle;
         if (bodyText != null && bodyText.text != body) bodyText.text = body;
         if (statusText != null && statusText.text != status) statusText.text = status;
         if (finishButton != null && finishButton.activeSelf != canFinish) finishButton.SetActive(canFinish);
         if (newRoomButton != null && newRoomButton.activeSelf != canRedo) newRoomButton.SetActive(canRedo);
-        int finishLabel = state == STATE_CONFIRM ? 1 : 0;
+        int finishLabel = state == STATE_PAUSED ? 2 : (state == STATE_CONFIRM ? 1 : 0);
         if (finishText != null && finishLabel != shownFinishLabel)
         {
             shownFinishLabel = finishLabel;
-            finishText.text = finishLabel == 1 ? txtConfirm : txtFinish;
+            finishText.text = finishLabel == 2 ? "RESUME" : (finishLabel == 1 ? txtConfirm : txtFinish);
         }
         if (newRoomText != null && finishLabel != shownRedoLabel)
         {
             shownRedoLabel = finishLabel;
-            newRoomText.text = finishLabel == 1 ? txtNewRoom : txtRestart;
+            newRoomText.text = finishLabel == 2 ? "RESTART ROOM\nCALIBRATION" : (finishLabel == 1 ? txtNewRoom : txtRestart);
         }
         if (leaveButton != null && !leaveButton.activeSelf) leaveButton.SetActive(true);
+        if (leaveText != null) leaveText.text = state == STATE_PAUSED ? "LEAVE TO\nTRAINING ROOM" : txtLeave;
     }
 
     private void RefreshTexts()
