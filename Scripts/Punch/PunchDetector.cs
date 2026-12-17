@@ -7,9 +7,9 @@ using VRC.SDKBase;
 // tracks the local player's two hand bones once (ring-buffer history, then a
 // swept sphere along the prev->cur fist segment substepped at half the fist
 // radius so no tunneling) and tests every registered target against that one
-// swing. The last `classifyDistance` meters of fist travel are classified as
-// jab/hook/uppercut once per hand per frame and shared by all targets hit in
-// that frame. Per-target latch/cooldown stay on the PunchTarget.
+// swing. The last `classifyDistance` meters leading into each contact are
+// classified as jab/hook/uppercut. Motion after contact must not affect the
+// judgement. Per-target latch/cooldown stay on the PunchTarget.
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class PunchDetector : UdonSharpBehaviour
 {
@@ -32,7 +32,6 @@ public class PunchDetector : UdonSharpBehaviour
     private float[][] histTime;
     private int[] histHead = new int[2];
     private int[] histCount = new int[2];
-    private Collider[] overlapBuf = new Collider[8];
     private bool historyReady;
 
     void Start()
@@ -108,24 +107,11 @@ public class PunchDetector : UdonSharpBehaviour
         float travel = delta.magnitude;
         prevPos[h] = fist;
 
-        if (travel < 0.0005f) return;
         float speedNow = travel / dt;
-        if (speedNow < minPunchSpeed) return;
-
-        // classification window shared by every target hit this frame
-        float segStart;
-        Vector3 travelWin = fist - SampleBackByDistance(h, classifyDistance, out segStart);
-        float segTime = now - segStart;
-        if (travelWin.magnitude < 0.03f)
-        {
-            travelWin = delta;
-            segTime = dt;
-        }
-        float speed = Mathf.Max(speedNow, travelWin.magnitude / Mathf.Max(segTime, 0.001f));
         Vector3 head = player.GetBonePosition(HumanBodyBones.Head);
 
-        Vector3 dir = delta / travel;
-        int steps = Mathf.Clamp(Mathf.CeilToInt(travel / (fistRadius * 0.5f)), 1, 12);
+        Vector3 dir = travel > 0f ? delta / travel : Vector3.zero;
+        int steps = Mathf.Clamp(Mathf.CeilToInt(travel / Mathf.Max(fistRadius * 0.5f, 0.001f)), 1, 12);
 
         for (int t = 0; t < targetCount; t++)
         {
@@ -137,9 +123,15 @@ public class PunchDetector : UdonSharpBehaviour
             // one swing = one hit on this target: stay latched until the fist leaves it
             if (target.latched[h])
             {
-                if (OverlapsAt(col, fist)) continue;
-                target.latched[h] = false;
+                if (!OverlapsAt(col, fist)) target.latched[h] = false;
+                // This entire segment belongs to the already-scored contact,
+                // even if its endpoint is outside. Sweeping it again can count
+                // the withdrawal as a second hit after the cooldown expires.
+                continue;
             }
+            // Release latches even on slow/stationary frames, so withdrawing a
+            // fist slowly does not leave the next punch incorrectly latched.
+            if (travel < 0.0005f || speedNow < minPunchSpeed) continue;
             if (now < target.cooldownUntil[h]) continue;
 
             for (int s = 1; s <= steps; s++)
@@ -147,7 +139,19 @@ public class PunchDetector : UdonSharpBehaviour
                 Vector3 p = prev + dir * (travel * s / steps);
                 if (!OverlapsAt(col, p)) continue;
 
-                PunchType type = PunchClassifier.Classify(travelWin, head, p);
+                float contactTime = now - dt + dt * s / steps;
+                float segStart;
+                Vector3 travelWin = p - SampleBackByDistance(h, p, contactTime, classifyDistance, out segStart);
+                float segTime = contactTime - segStart;
+                if (travelWin.magnitude < 0.03f)
+                {
+                    travelWin = delta;
+                    segTime = dt;
+                }
+                float speed = Mathf.Max(speedNow, travelWin.magnitude / Mathf.Max(segTime, 0.001f));
+                // Aim is relative to the target's center, not the side where
+                // this hand first overlaps it (which biases left/right jabs).
+                PunchType type = PunchClassifier.Classify(travelWin, head, col.bounds.center);
                 target.latched[h] = true;
                 target.cooldownUntil[h] = now + hitCooldown;
                 target.NotifyPunchHit(player, h == 0, type, speed, p, dir);
@@ -158,10 +162,9 @@ public class PunchDetector : UdonSharpBehaviour
 
     private bool OverlapsAt(Collider col, Vector3 p)
     {
-        int n = Physics.OverlapSphereNonAlloc(p, fistRadius, overlapBuf, -1, QueryTriggerInteraction.Collide);
-        for (int i = 0; i < n; i++)
-            if (overlapBuf[i] == col) return true;
-        return false;
+        // Query this collider directly. A shared overlap buffer can fill with
+        // nearby props before the actual target is returned by physics.
+        return (col.ClosestPoint(p) - p).sqrMagnitude <= fistRadius * fistRadius;
     }
 
     private void PushHistory(int h, Vector3 p, float t)
@@ -173,24 +176,41 @@ public class PunchDetector : UdonSharpBehaviour
         histTime[h][histHead[h]] = t;
     }
 
-    // walks the ring buffer back along the fist path until `dist` meters of travel
-    // are covered; falls back to the oldest sample if the buffer is shorter
-    private Vector3 SampleBackByDistance(int h, float dist, out float t)
+    // Walk backward from contact (not the end-of-frame fist position), and
+    // interpolate the final segment to avoid frame-rate-dependent overshoot.
+    // Ignore history older than 150 ms, which can include a previous punch.
+    private Vector3 SampleBackByDistance(int h, Vector3 contact, float contactTime, float dist, out float t)
     {
         int count = histCount[h];
         int len = histPos[h].Length;
         int i = histHead[h];
-        Vector3 pos = histPos[h][i];
-        t = histTime[h][i];
-        float acc = 0f;
+        Vector3 pos = contact;
+        t = contactTime;
+        float remaining = Mathf.Max(dist, 0f);
+        float oldestTime = contactTime - 0.15f;
         for (int age = 1; age < count; age++)
         {
             int j = i - age;
             while (j < 0) j += len;
-            acc += Vector3.Distance(histPos[h][j], pos);
-            pos = histPos[h][j];
-            t = histTime[h][j];
-            if (acc >= dist) break;
+            Vector3 older = histPos[h][j];
+            float olderTime = histTime[h][j];
+            if (olderTime < oldestTime)
+            {
+                float ageFraction = Mathf.Clamp01((t - oldestTime) / Mathf.Max(t - olderTime, 0.001f));
+                older = Vector3.Lerp(pos, older, ageFraction);
+                olderTime = Mathf.Max(oldestTime, olderTime);
+            }
+            float segment = Vector3.Distance(pos, older);
+            if (segment >= remaining && segment > 0f)
+            {
+                float fraction = remaining / segment;
+                t = Mathf.Lerp(t, olderTime, fraction);
+                return Vector3.Lerp(pos, older, fraction);
+            }
+            remaining -= segment;
+            pos = older;
+            t = olderTime;
+            if (t <= oldestTime) break;
         }
         return pos;
     }

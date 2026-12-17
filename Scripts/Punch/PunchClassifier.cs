@@ -6,7 +6,9 @@ using UnityEngine;
 //   horizontal, from the side  -> Hook
 public static class PunchClassifier
 {
-    public const float UppercutMinUp = 0.5f; // upward share of travel that counts as an uppercut
+    // A straight punch can rise naturally from guard to the target. Require
+    // upward travel to dominate horizontal travel, not just a 30-degree incline.
+    public const float UppercutMinUp = 0.707107f;
     public const float JabMinForward = 0.6f; // alignment with the head->target line that counts as a jab
 
     public static PunchType Classify(Vector3 travel, Vector3 headPos, Vector3 targetPos)
