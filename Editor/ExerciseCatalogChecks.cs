@@ -1,6 +1,5 @@
 using System.Reflection;
 using UdonSharpEditor;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Assertions;
 using VRC.SDKBase;
@@ -8,7 +7,6 @@ using VRC.SDKBase;
 // Editor-only checks, independent of the Unity Test Framework package.
 public static class ExerciseCatalogChecks
 {
-    [MenuItem("Tools/Home Gym/Validate Exercise Catalog")]
     public static void Run()
     {
         GameObject host = new GameObject("Exercise Catalog Checks");

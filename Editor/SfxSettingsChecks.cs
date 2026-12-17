@@ -1,13 +1,11 @@
 using System.Reflection;
 using UdonSharpEditor;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Assertions;
 
 // Run with the world scene open. Checks the same lookups used by the menu and audio at runtime.
 public static class SfxSettingsChecks
 {
-    [MenuItem("Tools/Home Gym/Validate SFX Settings")]
     public static void Run()
     {
         GameObject settingsObject = GameObject.Find(GameSettings.ObjectPath);

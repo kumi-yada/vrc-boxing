@@ -1,13 +1,11 @@
 using System.Reflection;
 using UdonSharpEditor;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Assertions;
 
 // Editor-only regression checks; no player tracking or open world scene needed.
 public static class ComboStationChecks
 {
-    [MenuItem("Tools/Home Gym/Validate Immediate Combo Hits")]
     public static void Run()
     {
         GameObject host = new GameObject("Combo Station Checks");

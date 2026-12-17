@@ -7,7 +7,6 @@ using UnityEngine.Assertions;
 // Editor-only checks; no player tracking or open world scene needed.
 public static class ReactionStationChecks
 {
-    [MenuItem("Tools/Home Gym/Validate Reaction Hit Recoil")]
     public static void Run()
     {
         GameObject host = new GameObject("Reaction Hit Checks");
