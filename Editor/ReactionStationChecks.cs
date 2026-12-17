@@ -63,14 +63,21 @@ public static class ReactionStationChecks
             Assert.AreEqual(restRotation, dummy.localRotation);
             Invoke(manager, "BeginDummyRecoil", pad);
             Invoke(manager, "UpdateDummyRecoil", (float)Get(manager, "recoilStartedAt") + manager.recoilDuration * 0.18f);
-            Invoke(manager, "OnDisable");
+            // UdonSharp guards Unity lifecycle events on edit-mode proxies.
+            // Test the helper called by OnDisable, not the guarded event wrapper.
+            Invoke(manager, "ResetDummyRecoil");
             Assert.AreEqual(restPosition, dummy.localPosition);
             Assert.AreEqual(restRotation, dummy.localRotation);
-            Debug.Log("Reaction hit recoil checks passed: hit gating, direction, repeated hits, return and disable.");
+            Debug.Log("Reaction hit recoil checks passed: hit gating, direction, repeated hits, return and reset. Verify disable cleanup in Play Mode.");
         }
         finally
         {
-            Object.DestroyImmediate(host);
+            // AddUdonSharpComponent schedules backing-behaviour setup via delayCall.
+            // Let those callbacks finish before destroying their objects, even on assertion failure.
+            EditorApplication.delayCall += () =>
+            {
+                if (host != null) Object.DestroyImmediate(host);
+            };
         }
     }
 
