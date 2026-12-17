@@ -9,8 +9,8 @@ using VRC.SDKBase;
 // place: first one pad per mode ("SELECT A MODE"); punching a mode swaps them for the EASY / MEDIUM / HARD pads, and
 // punching one of those hands the difficulty to that mode's manager, makes its game live (its board, its manager on
 // the shared StationPlayArea) and starts it, so the pads go away and the dummy comes back. The difficulty pads fall
-// back to the mode pads after a while or when the player leaves the area. While a game is paused the mode pads come
-// back too: picking the paused mode resumes it at the difficulty it was started with, picking another drops it.
+// back to the mode pads after a while or when the player leaves the area. A paused game keeps its own board and
+// dummy: the play area automatically recalibrates and resumes on return, or aborts after its pause timeout.
 // When a run finishes, its mode's board stays up with the run's summary in place of the generic board, until the
 // player picks a mode or resultsDuration passes. Fully local.
 //
@@ -67,7 +67,7 @@ public class StationModeSelector : UdonSharpBehaviour
     public float[] bestsColumns = { 34f, 56f, 78f };
 
     [Header("Stage (what stands in front of the player)")]
-    [Tooltip("Parent of the mode pads, shown whenever no game is running.")]
+    [Tooltip("Parent of the mode pads, shown when idle, not while a run is paused.")]
     public GameObject menu;
     [Tooltip("Every mode's dummy renderers, hidden while a pad is up. Renderers, not GameObjects, so the dummies' scripts and animators keep running.")]
     public Renderer[] dummyRenderers;
@@ -106,7 +106,6 @@ public class StationModeSelector : UdonSharpBehaviour
     private float menuShownAt;
     private bool menuDirty = true;
     private bool shownReady;
-    private bool shownPaused;
     private bool pipsChasing;
     // a run just finished: its mode's board shows the summary instead of the generic board
     private bool showingResults;
@@ -118,7 +117,6 @@ public class StationModeSelector : UdonSharpBehaviour
     private int textLanguage = -1;
     private string txtSelectMode = "SELECT A MODE";
     private string txtSelectDifficulty = "SELECT DIFFICULTY";
-    private string txtPaused = "{0} PAUSED - PICK IT TO RESUME";
     private string txtModeFallback = "MODE {0}";
     private string[] txtModes = new string[0];
     private string txtBestRuns = "BEST RUNS";
@@ -146,7 +144,7 @@ public class StationModeSelector : UdonSharpBehaviour
         }
         if (stage == STAGE_GAME)
         {
-            // the game ended: finished (its manager counted a run) rather than paused or called off while calibrating
+            // the game ended: finished (its manager counted a run) rather than expired or called off while calibrating
             showingResults = RunsCompleted() > runsAtGameStart;
             SetStage(STAGE_MODES);
         }
@@ -190,12 +188,6 @@ public class StationModeSelector : UdonSharpBehaviour
         if (!Armed()) return;
         if (modeButtons[mode] != null && modeButtons[mode].LastPunchSpeed < minPunchSpeed) return;
         if (playArea == null || !playArea.CanStart()) return;
-        // the paused game resumes at the difficulty it was started with; the area tells its manager when calibration is done
-        if (mode == current && playArea.GetState() == StationPlayArea.AREA_PAUSED)
-        {
-            if (playArea.RequestStart()) SetStage(STAGE_GAME);
-            return;
-        }
         chosen = mode;
         if (difficultyMenu == null) StartChosen();
         else SetStage(STAGE_DIFFICULTY);
@@ -215,12 +207,6 @@ public class StationModeSelector : UdonSharpBehaviour
     private void StartChosen()
     {
         if (chosen < 0 || chosen >= modeRoots.Length) return;
-        // a paused game of another mode is dropped for the new one
-        if (playArea.GetState() == StationPlayArea.AREA_PAUSED)
-        {
-            if (modeManagers[current] != null) modeManagers[current].SendCustomEvent(StationPlayArea.EVENT_ABORT);
-            playArea.NotifyGameOver();
-        }
         if (chosen != current) Activate(chosen);
         if (modeManagers[current] != null) modeManagers[current].SetProgramVariable(DifficultyVariable, difficulty);
         // the area tells the now-live manager when calibration is done
@@ -294,19 +280,16 @@ public class StationModeSelector : UdonSharpBehaviour
     private bool CanSwitch()
     {
         if (playArea == null) return true;
-        int state = playArea.GetState();
-        return state == StationPlayArea.AREA_IDLE || state == StationPlayArea.AREA_PAUSED;
+        return playArea.GetState() == StationPlayArea.AREA_IDLE;
     }
 
     // pad tints and the board text, redone only when what they show changes
     private void PaintMenu()
     {
         bool ready = playArea == null || playArea.CanStart();
-        bool paused = playArea != null && playArea.GetState() == StationPlayArea.AREA_PAUSED;
-        if (!menuDirty && ready == shownReady && paused == shownPaused) return;
+        if (!menuDirty && ready == shownReady) return;
         menuDirty = false;
         shownReady = ready;
-        shownPaused = paused;
 
         for (int i = 0; i < modeButtons.Length; i++)
         {
@@ -333,8 +316,7 @@ public class StationModeSelector : UdonSharpBehaviour
             return;
         }
         string text = txtSelectMode;
-        if (paused) text += "\n" + string.Format(txtPaused, ModeName(current));
-        else if (!ready && playArea != null) text += "\n" + playArea.StatusText();
+        if (!ready && playArea != null) text += "\n" + playArea.StatusText();
         startText.text = text;
     }
 
@@ -384,7 +366,6 @@ public class StationModeSelector : UdonSharpBehaviour
             txtDifficulties[d] = TranslateOr(StationPlayArea.DifficultyKey(d), StationPlayArea.DifficultyName(d));
         txtSelectMode = TranslateOr("stations.selectmode", "SELECT A MODE");
         txtSelectDifficulty = TranslateOr("stations.selectdifficulty", "SELECT DIFFICULTY");
-        txtPaused = TranslateOr("stations.paused", "{0} PAUSED - PICK IT TO RESUME");
         txtModeFallback = TranslateOr("stations.mode.fallback", "MODE {0}");
         int modes = modeRoots != null ? modeRoots.Length : 0;
         if (txtModes.Length != modes) txtModes = new string[modes];
