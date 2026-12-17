@@ -8,7 +8,7 @@ using VRC.SDKBase;
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class ExerciseHud : UdonSharpBehaviour
 {
-    [SerializeField] private ExcerciseTracker tracker;
+    [SerializeField] private ExerciseTracker tracker;
 
     [Header("Layout")]
     [SerializeField] private GameObject content;
@@ -95,7 +95,7 @@ public class ExerciseHud : UdonSharpBehaviour
 
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
-        bool visible = exercise != ExcerciseTracker.EXERCISE_NONE && state != ExcerciseTracker.STATE_IDLE;
+        bool visible = exercise != ExerciseTracker.EXERCISE_NONE && state != ExerciseTracker.STATE_IDLE;
         if (content.activeSelf != visible) content.SetActive(visible);
         if (!visible)
         {
@@ -133,7 +133,7 @@ public class ExerciseHud : UdonSharpBehaviour
             _lastCount = -1;
         }
 
-        if (state == ExcerciseTracker.STATE_CALIBRATING)
+        if (state == ExerciseTracker.STATE_CALIBRATING)
         {
             if (gauge.activeSelf) gauge.SetActive(false);
             SetCount(Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()), _txtGetReady);
@@ -277,14 +277,14 @@ public class ExerciseHud : UdonSharpBehaviour
         float pitch = tracker.GetHeadPitch();
         float minPitch = tracker.GetExercisePitch(exercise);
         float maxPitch = tracker.GetExerciseMaxPitch(exercise);
-        if (minPitch > ExcerciseTracker.MIN_PITCH && pitch < minPitch) return _txtLookDown;
-        if (maxPitch > ExcerciseTracker.MIN_PITCH && pitch > maxPitch) return _txtLookUp;
+        if (minPitch > ExerciseTracker.MIN_PITCH && pitch < minPitch) return _txtLookDown;
+        if (maxPitch > ExerciseTracker.MIN_PITCH && pitch > maxPitch) return _txtLookUp;
 
         float side = tracker.GetHeadSidePitch();
         float minSide = tracker.GetExerciseSidePitch(exercise);
         float maxSide = tracker.GetExerciseSideMaxPitch(exercise);
-        if (minSide > ExcerciseTracker.MIN_PITCH && side < minSide) return _txtLevelHead;
-        if (maxSide > ExcerciseTracker.MIN_PITCH && side > maxSide) return _txtLevelHead;
+        if (minSide > ExerciseTracker.MIN_PITCH && side < minSide) return _txtLevelHead;
+        if (maxSide > ExerciseTracker.MIN_PITCH && side > maxSide) return _txtLevelHead;
         return "";
     }
 

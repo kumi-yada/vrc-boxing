@@ -24,7 +24,7 @@ using VRC.SDKBase;
 // Key layout (all local player's PlayerData, owned by this behaviour):
 //   Quests.Day             int   day key (UTC days since 0001-01-01) the slots below belong to
 //   Quests.Level           int   player level the day's goals were scaled for
-//   Quests.Exercises       int   bit mask of the exercises (ExcerciseTracker.EXERCISE_*) done today, for the variety quest
+//   Quests.Exercises       int   bit mask of the exercises (ExerciseTracker.EXERCISE_*) done today, for the variety quest
 //   Quests.ExReps.<ex>     int   reps done today of exercise <ex>, for the single-exercise reps quest
 //   Quests.Id.<slot>       int   quest id in that slot (progress is dropped if the pool changed under it)
 //   Quests.Progress.<slot> int   progress toward the quest goal, clamped to the goal
@@ -117,7 +117,7 @@ public class DailyQuests : UdonSharpBehaviour
     private int dayKey = -1;
     private int questLevel = 1;
     private int exerciseMask;
-    private int[] exerciseReps = new int[ExcerciseTracker.EXERCISE_COUNT];
+    private int[] exerciseReps = new int[ExerciseTracker.EXERCISE_COUNT];
     private int[] slotQuest = new int[SLOT_COUNT];
     private int[] slotGoal = new int[SLOT_COUNT];
     private int[] slotReward = new int[SLOT_COUNT];

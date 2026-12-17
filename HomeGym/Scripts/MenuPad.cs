@@ -3,7 +3,7 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 
-// A holographic push button on the hand menu. ExcerciseUI feeds it both index fingertips every frame;
+// A holographic push button on the hand menu. ExerciseUI feeds it both index fingertips every frame;
 // the button sinks with the nearer finger and reports a press once it is pushed past the click point.
 // It can also be clicked with the VRChat UI pointer: a UI Button on the same object calls PointerClick.
 [AddComponentMenu("HomeGym/Menu Pad")]
@@ -13,7 +13,7 @@ public class MenuPad : UdonSharpBehaviour
     public string eventName;
     public int argument;
     [Tooltip("Receives pointer clicks.")]
-    public ExcerciseUI menu;
+    public ExerciseUI menu;
 
     public Transform mover;
     public Image fill;

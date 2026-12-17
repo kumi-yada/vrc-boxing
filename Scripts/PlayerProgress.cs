@@ -140,7 +140,7 @@ public class PlayerProgress : UdonSharpBehaviour
         ReportExerciseSet(-1, reps, holdSeconds);
     }
 
-    // A finished exercise set: exercise is an ExcerciseTracker.EXERCISE_* id, reps for a rep exercise, holdSeconds
+    // A finished exercise set: exercise is an ExerciseTracker.EXERCISE_* id, reps for a rep exercise, holdSeconds
     // for a hold.
     public void ReportExerciseSet(int exercise, int reps, float holdSeconds)
     {

@@ -17,7 +17,7 @@ using VRC.Udon.Common;
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise UI")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
-public class ExcerciseUI : UdonSharpBehaviour
+public class ExerciseUI : UdonSharpBehaviour
 {
     private const int TAB_TRAIN = 0;
     private const int TAB_PROGRESS = 1;
@@ -239,7 +239,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private bool _timerRunning;
     private float _timerEndTime;
     private float _timerDuration;
-    private int _setExercise = ExcerciseTracker.EXERCISE_NONE;
+    private int _setExercise = ExerciseTracker.EXERCISE_NONE;
     private int _completedSets;
     // Session-only snapshot: browsing calls SelectExercise, which clears the tracker's live counts.
     private float _lastSessionCount;
@@ -304,7 +304,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private ExerciseScores scores;
     private PlayerProgress progress;
-    private ExcerciseTracker tracker;
+    private ExerciseTracker tracker;
     private ExerciseHud hud;
 
     void Start()
@@ -369,7 +369,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         for (int i = 0; i < objects.Length; i++)
         {
             if (!Utilities.IsValid(objects[i])) continue;
-            if (tracker == null) tracker = objects[i].GetComponentInChildren<ExcerciseTracker>();
+            if (tracker == null) tracker = objects[i].GetComponentInChildren<ExerciseTracker>();
             if (scores == null) scores = objects[i].GetComponentInChildren<ExerciseScores>();
             if (hud == null) hud = objects[i].GetComponentInChildren<ExerciseHud>();
         }
@@ -408,7 +408,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             _exerciseGroups[i] = groups[i];
             _groupNames[i] = groups[i];
         }
-        _exerciseNames = new string[ExcerciseTracker.EXERCISE_COUNT];
+        _exerciseNames = new string[ExerciseTracker.EXERCISE_COUNT];
         for (int i = 0; i < _exerciseNames.Length; i++) _exerciseNames[i] = tracker.GetExerciseName(i);
     }
 
@@ -449,8 +449,8 @@ public class ExcerciseUI : UdonSharpBehaviour
             _lastExercise = exercise;
             RefreshPage();
         }
-        else if (_timerRunning || state == ExcerciseTracker.STATE_CALIBRATING
-                 || (state == ExcerciseTracker.STATE_TRACKING && tracker.IsHoldExercise(exercise)))
+        else if (_timerRunning || state == ExerciseTracker.STATE_CALIBRATING
+                 || (state == ExerciseTracker.STATE_TRACKING && tracker.IsHoldExercise(exercise)))
         {
             UpdateSessionText();
         }
@@ -686,7 +686,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         _lastExercise = -2;
         // Reopen on the group of the exercise still selected, so the sidebar shows it.
         int selected = tracker.GetSelectedExercise();
-        if (_selectedGroup == "" && selected != ExcerciseTracker.EXERCISE_NONE) _selectedGroup = tracker.GetExerciseGroup(selected);
+        if (_selectedGroup == "" && selected != ExerciseTracker.EXERCISE_NONE) _selectedGroup = tracker.GetExerciseGroup(selected);
         // The very first open shows what there is to do here.
         if (!_menuOpenedBefore)
         {
@@ -744,7 +744,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             StopTimer();
             return;
         }
-        if (tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE) return;
+        if (tracker.GetCurrentState() != ExerciseTracker.STATE_IDLE) return;
         PrepareExerciseSession();
         tracker.ResetReps();
         tracker.BeginExercise();
@@ -763,8 +763,8 @@ public class ExcerciseUI : UdonSharpBehaviour
     public void _OnTimer()
     {
         if (tracker == null || _timerRunning || _padArg <= 0) return;
-        if (tracker.GetSelectedExercise() == ExcerciseTracker.EXERCISE_NONE
-            || tracker.GetCurrentState() != ExcerciseTracker.STATE_IDLE) return;
+        if (tracker.GetSelectedExercise() == ExerciseTracker.EXERCISE_NONE
+            || tracker.GetCurrentState() != ExerciseTracker.STATE_IDLE) return;
         _timerDuration = _padArg * 60f;
         _timerEndTime = Time.time + _timerDuration;
         _timerRunning = true;
@@ -797,7 +797,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     // Finishes the running exercise once the player has done no rep / hold for AUTOFINISH_SECONDS after starting it.
     private void UpdateAutofinish()
     {
-        if (tracker.GetCurrentState() != ExcerciseTracker.STATE_TRACKING) return;
+        if (tracker.GetCurrentState() != ExerciseTracker.STATE_TRACKING) return;
         if (tracker.GetSecondsSinceActivity() < AUTOFINISH_SECONDS) return;
         FindGameSettings();
         if (gameSettings == null || !gameSettings.GetAutofinish()) return;
@@ -806,8 +806,8 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     public void _OnFinish()
     {
-        if (tracker == null || _timerRunning || tracker.GetCurrentState() == ExcerciseTracker.STATE_IDLE) return;
-        bool tracking = tracker.GetCurrentState() == ExcerciseTracker.STATE_TRACKING;
+        if (tracker == null || _timerRunning || tracker.GetCurrentState() == ExerciseTracker.STATE_IDLE) return;
+        bool tracking = tracker.GetCurrentState() == ExerciseTracker.STATE_TRACKING;
         tracker.StopTracking();
         int exercise = tracker.GetSelectedExercise();
         int score = tracker.IsHoldExercise(exercise)
@@ -819,7 +819,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             _lastSessionCount = tracker.IsHoldExercise(exercise) ? tracker.GetHoldTime() : tracker.GetRepCount();
             if (score > 0) _completedSets++;
         }
-        if (scores != null && exercise != ExcerciseTracker.EXERCISE_NONE)
+        if (scores != null && exercise != ExerciseTracker.EXERCISE_NONE)
         {
             scores.SetExerciseScore(exercise, score);
         }
@@ -829,7 +829,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private void ReportProgress(int exercise)
     {
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        if (exercise == ExerciseTracker.EXERCISE_NONE) return;
         if (!FindProgress()) return;
         if (tracker.IsHoldExercise(exercise)) progress.ReportExerciseSet(exercise, 0, tracker.GetHoldTime());
         else progress.ReportExerciseSet(exercise, tracker.GetRepCount(), 0f);
@@ -883,12 +883,12 @@ public class ExcerciseUI : UdonSharpBehaviour
     public void _OnTunePad()
     {
         int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        if (exercise == ExerciseTracker.EXERCISE_NONE) return;
         int param = _padArg / 2;
         float direction = _padArg % 2 == 0 ? -1f : 1f;
         bool ratio = param < 2;
         float value = GetTuneValue(exercise, param) + direction * (ratio ? 0.01f : 5f);
-        value = ratio ? Mathf.Clamp(value, 0f, 2f) : Mathf.Clamp(value, ExcerciseTracker.MIN_PITCH, 80f);
+        value = ratio ? Mathf.Clamp(value, 0f, 2f) : Mathf.Clamp(value, ExerciseTracker.MIN_PITCH, 80f);
         SetTuneValue(exercise, param, value);
         RefreshTune(exercise);
     }
@@ -897,7 +897,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     {
         if (!EnsureInitialized()) return;
         int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        if (exercise == ExerciseTracker.EXERCISE_NONE) return;
         tracker.ResetExerciseTuning(exercise);
         RefreshTune(exercise);
     }
@@ -911,7 +911,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         int state = tracker.GetCurrentState();
         int exercise = tracker.GetSelectedExercise();
         bool train = _tab == TAB_TRAIN;
-        bool none = exercise == ExcerciseTracker.EXERCISE_NONE;
+        bool none = exercise == ExerciseTracker.EXERCISE_NONE;
 
         for (int i = 0; i < tabPads.Length; i++) if (tabPads[i] != null) SetLatched(tabPads[i], tabPads[i].argument == _tab);
         SetActive(trainPage, train);
@@ -952,11 +952,11 @@ public class ExcerciseUI : UdonSharpBehaviour
         SetText(nameLabel, _exerciseNames[exercise].ToUpper());
         SetText(infoLabel, GetGroupName(tracker.GetExerciseGroup(exercise)).ToUpper() + "  //  "
                            + (tracker.IsHoldExercise(exercise) ? _txtHold : _txtReps));
-        SetActive(startPad.gameObject, state == ExcerciseTracker.STATE_IDLE);
+        SetActive(startPad.gameObject, state == ExerciseTracker.STATE_IDLE);
         startPad.SetLabel(_timerRunning ? "Stop" : "START");
-        SetActive(finishPad.gameObject, state != ExcerciseTracker.STATE_IDLE);
-        if (recalibratePad != null) SetActive(recalibratePad.gameObject, tracker.HasCalibration() && !_timerRunning && state == ExcerciseTracker.STATE_IDLE);
-        SetActive(timerButtons, !_timerRunning && state == ExcerciseTracker.STATE_IDLE);
+        SetActive(finishPad.gameObject, state != ExerciseTracker.STATE_IDLE);
+        if (recalibratePad != null) SetActive(recalibratePad.gameObject, tracker.HasCalibration() && !_timerRunning && state == ExerciseTracker.STATE_IDLE);
+        SetActive(timerButtons, !_timerRunning && state == ExerciseTracker.STATE_IDLE);
         if (setLabel != null)
         {
             SetActive(setLabel.gameObject, exercise == _setExercise && _completedSets > 0);
@@ -968,7 +968,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     // The sidebar lists the muscle groups, or the chosen group's exercises under the sticky back button.
     private void RefreshListPads(int selectedExercise)
     {
-        for (int i = 0; i < listPads.Length; i++) _slotExercise[i] = ExcerciseTracker.EXERCISE_NONE;
+        for (int i = 0; i < listPads.Length; i++) _slotExercise[i] = ExerciseTracker.EXERCISE_NONE;
         bool inGroup = _selectedGroup != "";
         if (groupBackPad != null)
         {
@@ -1140,7 +1140,7 @@ public class ExcerciseUI : UdonSharpBehaviour
     private void UpdateSessionText()
     {
         int exercise = tracker.GetSelectedExercise();
-        if (exercise == ExcerciseTracker.EXERCISE_NONE) return;
+        if (exercise == ExerciseTracker.EXERCISE_NONE) return;
         int state = tracker.GetCurrentState();
         bool hold = tracker.IsHoldExercise(exercise);
 
@@ -1160,7 +1160,7 @@ public class ExcerciseUI : UdonSharpBehaviour
             SetText(unitLabel, "REST");
             SetText(statusLabel, "Stop the timer to start an exercise");
         }
-        else if (state == ExcerciseTracker.STATE_CALIBRATING)
+        else if (state == ExerciseTracker.STATE_CALIBRATING)
         {
             SetText(countLabel, Mathf.CeilToInt(tracker.GetRemainingCalibrationTime()).ToString());
             SetText(unitLabel, _txtGetReady);
@@ -1168,7 +1168,7 @@ public class ExcerciseUI : UdonSharpBehaviour
         }
         else
         {
-            float count = state == ExcerciseTracker.STATE_IDLE && exercise == _setExercise
+            float count = state == ExerciseTracker.STATE_IDLE && exercise == _setExercise
                 ? _lastSessionCount
                 : (hold ? tracker.GetHoldTime() : tracker.GetRepCount());
             SetText(countLabel, hold ? FormatTime(count) : Mathf.FloorToInt(count).ToString());
@@ -1187,7 +1187,7 @@ public class ExcerciseUI : UdonSharpBehaviour
 
     private string GetStatusText(int state, int exercise, bool hold)
     {
-        if (state == ExcerciseTracker.STATE_IDLE) return _txtPressStart;
+        if (state == ExerciseTracker.STATE_IDLE) return _txtPressStart;
         if (!hold) return _txtGo;
         string name = _exerciseNames[exercise].ToLower();
         return (tracker.GetIsInHoldPosition() ? _txtHolding : _txtGetInto).Replace("{0}", name);

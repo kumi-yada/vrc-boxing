@@ -3,7 +3,7 @@ using UnityEngine;
 using VRC.SDK3.Persistence;
 using VRC.SDKBase;
 
-// Points new players at the hand menu until they have opened it once (PlayerData ExcerciseUI.KEY_MENU_OPENED; ExcerciseUI
+// Points new players at the hand menu until they have opened it once (PlayerData ExerciseUI.KEY_MENU_OPENED; ExerciseUI
 // writes it and calls MarkOpened on the first open, which also shows the menu's Guide tab).
 //  - VR: "OPEN MENU" with an arrow pointing down at the right controller, floating just above it and turned to the head.
 //    While the controller is out of view, an arrow near the edge of the view points towards it, repeatedly pushing
@@ -55,7 +55,7 @@ public class MenuHint : UdonSharpBehaviour
     {
         if (!player.isLocal) return;
         bool opened;
-        if (PlayerData.TryGetBool(player, ExcerciseUI.KEY_MENU_OPENED, out opened) && opened) _opened = true;
+        if (PlayerData.TryGetBool(player, ExerciseUI.KEY_MENU_OPENED, out opened) && opened) _opened = true;
         _restored = true;
         _readyAt = Time.time + startDelay;
     }

@@ -17,7 +17,7 @@ using VRC.SDKBase;
 /// </summary>
 [AddComponentMenu("HomeGym/Exercise Tracker")]
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
-public class ExcerciseTracker : UdonSharpBehaviour
+public class ExerciseTracker : UdonSharpBehaviour
 {
     // ── Exercise IDs (used as array indices) ─────────────────────────
     public const int EXERCISE_NONE = -1;
