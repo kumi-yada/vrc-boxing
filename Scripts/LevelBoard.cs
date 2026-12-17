@@ -9,7 +9,8 @@ using VRC.Udon;
 // The level leaderboard on its wall panel: the players in the instance ranked by level, with title and XP. Reads each
 // player's Progress.Xp from their PlayerData (PlayerProgress owns the key; nothing extra is synced) and turns it into a
 // level and title with PlayerProgress.LevelForXp / TitleForLevel. A player is listed only once their data has loaded
-// (OnPlayerRestored). Refreshes on join, leave and OnPlayerDataUpdated; purely local. Wired by hand in the scene.
+// (OnPlayerRestored). Refreshes on membership/language changes and XP updates, coalesced to the next frame;
+// unrelated PlayerData changes do not redraw it. Purely local. Wired by hand in the scene.
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class LevelBoard : UdonSharpBehaviour
 {
@@ -23,6 +24,7 @@ public class LevelBoard : UdonSharpBehaviour
 
     // ids of the players whose data has loaded
     private DataList _restored = new DataList();
+    private bool _refreshQueued;
 
     // Scene object, looked up by name in Start; the board registers with it to redraw on a language change. Level
     // titles are re-read from the Localization tables only when the language changes; without the manager they stay
@@ -55,7 +57,14 @@ public class LevelBoard : UdonSharpBehaviour
 
     public override void OnPlayerDataUpdated(VRCPlayerApi player, PlayerData.Info[] infos)
     {
-        Refresh();
+        if (!Utilities.IsValid(player) || infos == null) return;
+        for (int i = 0; i < infos.Length; i++)
+        {
+            // infos includes unchanged keys too, not just the keys modified by this update.
+            if (infos[i].Key != PlayerProgress.KEY_XP || infos[i].State == PlayerData.State.Unchanged) continue;
+            Refresh();
+            return;
+        }
     }
 
     public override void OnPlayerJoined(VRCPlayerApi player)
@@ -66,12 +75,21 @@ public class LevelBoard : UdonSharpBehaviour
     public override void OnPlayerLeft(VRCPlayerApi player)
     {
         if (player != null) _restored.Remove(new DataToken(player.playerId));
-        // the leaver can still be in GetPlayers during this event; Refresh skips them
+        // the leaver can still be in GetPlayers during this event; the redraw skips them
         Refresh();
     }
 
     public void Refresh()
     {
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        SendCustomEventDelayedFrames(nameof(_RefreshQueued), 1);
+    }
+
+    public void _RefreshQueued()
+    {
+        if (!_refreshQueued) return;
+        _refreshQueued = false;
         RefreshTexts();
         int rows = nameLabels == null ? 0 : nameLabels.Length;
 

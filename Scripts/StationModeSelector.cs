@@ -16,7 +16,8 @@ using VRC.SDKBase;
 //
 // Best runs: the local player's best grade and score per mode and difficulty (PlayerProgress's BestScore/BestGrade
 // keys, read straight from PlayerData) show as a grid on the generic board and, once a mode is picked, under each
-// difficulty pad. They are repainted with the pads, and whenever the local player's data loads or changes.
+// difficulty pad. They are repainted with the pads, when the local player's data loads, or when a displayed best
+// changes. The menuDirty flag coalesces updates until the menu is painted; unrelated saves do not repaint it.
 //
 // Mode/difficulty and best-runs text comes from the Localization tables (stations.* keys),
 // and is English without the manager or a key. Continue/Quit wording is English for now.
@@ -178,7 +179,25 @@ public class StationModeSelector : UdonSharpBehaviour
     // a finished run can write a new best after the pads are already back
     public override void OnPlayerDataUpdated(VRCPlayerApi player, PlayerData.Info[] infos)
     {
-        if (Utilities.IsValid(player) && player.isLocal) menuDirty = true;
+        if (!Utilities.IsValid(player) || !player.isLocal || infos == null || menuDirty) return;
+        for (int i = 0; i < infos.Length; i++)
+        {
+            // PlayerData reports every key, including unchanged bests on unrelated settings/quest updates.
+            if (infos[i].State == PlayerData.State.Unchanged) continue;
+            string key = infos[i].Key;
+            if (string.IsNullOrEmpty(key)) continue;
+            if (!key.StartsWith(PlayerProgress.KEY_BEST_SCORE) && !key.StartsWith(PlayerProgress.KEY_BEST_GRADE)) continue;
+            for (int mode = 0; mode < modeRoots.Length; mode++)
+            {
+                int id = modeIds != null && mode < modeIds.Length ? modeIds[mode] : mode;
+                for (int level = 0; level < StationPlayArea.DIFFICULTY_COUNT; level++)
+                {
+                    if (key != PlayerProgress.BestScoreKey(id, level) && key != PlayerProgress.BestGradeKey(id, level)) continue;
+                    menuDirty = true;
+                    return;
+                }
+            }
+        }
     }
 
     public void OnModeButton0() { PickMode(0); }
