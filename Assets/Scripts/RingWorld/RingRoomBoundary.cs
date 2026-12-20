@@ -3,9 +3,10 @@ using UnityEngine;
 using VRC.SDKBase;
 
 // The local player's physical play space inside the boxing ring arena, always a rectangle. While capturing, every head
-// and hand position the player reaches grows a convex outline on the floor, and the smallest rectangle around it (at
-// any angle) is drawn as four holographic walls; Lock() freezes it and remembers it until the player leaves the
-// instance, so a later visit can show it again (ShowSaved) and reuse it (LockSaved) instead of a new capture. After that
+// and hand position the player reaches grows a convex outline on the floor, and a rectangle aligned to the playspace
+// axes grows around it without rotating or shrinking. It is drawn as four holographic walls; Lock() freezes it and
+// remembers it until the player leaves the instance, so a later visit can show it again (ShowSaved) and reuse it
+// (LockSaved) instead of a new capture. After that
 // only the floor outline stays visible (lockedColor) and walls the player's head or hands get close to fade in, with a
 // warning sound and hand haptics when they get very close.
 //
@@ -295,8 +296,9 @@ public class RingRoomBoundary : UdonSharpBehaviour
         return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
     }
 
-    // The smallest rectangle around the hull: one of its sides always lies along a hull edge, so every edge direction
-    // is tried. The corners come out counter-clockwise.
+    // Keep the room aligned to the tracking origin, not whichever hull edge currently gives the smallest area.
+    // Refitting at arbitrary angles makes the walls swing around as the player walks. Include the previous bounds
+    // so simplifying the hull cannot pull a wall back in. The corners come out counter-clockwise.
     private void FitRectangle()
     {
         if (hullCount < 3)
@@ -304,35 +306,23 @@ public class RingRoomBoundary : UdonSharpBehaviour
             cornerCount = 0;
             return;
         }
-        float bestArea = float.MaxValue;
-        for (int e = 0; e < hullCount; e++)
+        float minX = float.MaxValue;
+        float maxX = -float.MaxValue;
+        float minZ = float.MaxValue;
+        float maxZ = -float.MaxValue;
+        for (int i = 0; i < hullCount + cornerCount; i++)
         {
-            Vector2 d = hull[(e + 1) % hullCount] - hull[e];
-            if (d.sqrMagnitude < 0.000001f) continue;
-            Vector2 u = d.normalized;
-            Vector2 v = new Vector2(-u.y, u.x);
-            float minU = float.MaxValue;
-            float maxU = -float.MaxValue;
-            float minV = float.MaxValue;
-            float maxV = -float.MaxValue;
-            for (int i = 0; i < hullCount; i++)
-            {
-                float pu = Vector2.Dot(hull[i], u);
-                float pv = Vector2.Dot(hull[i], v);
-                if (pu < minU) minU = pu;
-                if (pu > maxU) maxU = pu;
-                if (pv < minV) minV = pv;
-                if (pv > maxV) maxV = pv;
-            }
-            float area = (maxU - minU) * (maxV - minV);
-            if (area >= bestArea) continue;
-            bestArea = area;
-            corners[0] = u * minU + v * minV;
-            corners[1] = u * maxU + v * minV;
-            corners[2] = u * maxU + v * maxV;
-            corners[3] = u * minU + v * maxV;
+            Vector2 p = i < hullCount ? hull[i] : corners[i - hullCount];
+            minX = Mathf.Min(minX, p.x);
+            maxX = Mathf.Max(maxX, p.x);
+            minZ = Mathf.Min(minZ, p.y);
+            maxZ = Mathf.Max(maxZ, p.y);
         }
-        cornerCount = bestArea < float.MaxValue ? 4 : 0;
+        corners[0] = new Vector2(minX, minZ);
+        corners[1] = new Vector2(maxX, minZ);
+        corners[2] = new Vector2(maxX, maxZ);
+        corners[3] = new Vector2(minX, maxZ);
+        cornerCount = 4;
     }
 
     // drops hull corners that barely bend it, so slow walking along a wall leaves one long edge

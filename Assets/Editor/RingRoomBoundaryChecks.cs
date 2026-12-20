@@ -21,6 +21,8 @@ public static class RingRoomBoundaryChecks
             Require(Mathf.Approximately(material.GetFloat("_BoundaryReveal"), 1f), "other grid users default to full visibility");
 
             RingRoomBoundary boundary = root.AddUdonSharpComponent<RingRoomBoundary>();
+            Invoke(boundary, "Start");
+            CheckCaptureGeometry(boundary);
             GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Quad);
             wall.transform.SetParent(root.transform, false);
             Renderer renderer = wall.GetComponent<Renderer>();
@@ -67,6 +69,51 @@ public static class RingRoomBoundaryChecks
     }
 
     private static float Reveal(Material material) { return material.GetFloat("_BoundaryReveal"); }
+    private static void CheckCaptureGeometry(RingRoomBoundary boundary)
+    {
+        // A diagonal initial reach and a walk around the room used to select different hull-edge angles.
+        Vector2[] reached = {
+            new Vector2(-0.3f, 0f), new Vector2(0.3f, 0.2f), new Vector2(0f, 0.6f),
+            new Vector2(1.4f, 1.1f), new Vector2(-1.2f, 1.5f), new Vector2(-1.6f, -0.8f),
+            new Vector2(1.8f, -1.3f)
+        };
+        Vector3 previousMin = Vector3.zero;
+        Vector3 previousMax = Vector3.zero;
+        for (int i = 0; i < reached.Length; i++)
+        {
+            Invoke(boundary, "Grow", reached[i]);
+            if (i < 2) continue;
+            Require(boundary.CornerCount() == 4, "capture has four corners");
+            Vector3 min = boundary.CornerWorld(0);
+            Vector3 max = boundary.CornerWorld(2);
+            Vector3 alongX = boundary.CornerWorld(1) - min;
+            Vector3 alongZ = boundary.CornerWorld(3) - min;
+            Require(alongX.x > 0f && Mathf.Abs(alongX.z) < 0.0001f
+                && alongZ.z > 0f && Mathf.Abs(alongZ.x) < 0.0001f, "walking never rotates walls");
+            if (i > 2)
+                Require(min.x <= previousMin.x && min.z <= previousMin.z
+                    && max.x >= previousMax.x && max.z >= previousMax.z, "walls only expand");
+            for (int j = 0; j <= i; j++)
+                Require(reached[j].x >= min.x && reached[j].x <= max.x
+                    && reached[j].y >= min.z && reached[j].y <= max.z, "room contains all reached points");
+            previousMin = min;
+            previousMax = max;
+        }
+        Set(boundary, "capturing", true);
+        Require(boundary.CanLock(), "expanded room can be locked");
+        boundary.Lock();
+        boundary.ShowSaved();
+        Require(boundary.CornerWorld(0) == previousMin && boundary.CornerWorld(2) == previousMax,
+            "saved room preserves fixed bounds");
+        boundary.LockSaved();
+        boundary.Clear();
+        Invoke(boundary, "Grow", Vector2.zero);
+        Invoke(boundary, "Grow", new Vector2(0.5f, 0f));
+        Invoke(boundary, "Grow", new Vector2(0f, 0.5f));
+        Require(Mathf.Approximately(boundary.Area(), 0.25f), "fresh capture discards old bounds");
+        boundary.Clear();
+    }
+
     private static void Look(RingRoomBoundary boundary, float look) { Invoke(boundary, "SetWallLook", 0, look); }
     private static void Invoke(object target, string method, params object[] args)
     {
