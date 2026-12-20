@@ -208,7 +208,7 @@ public class ExerciseTracker : UdonSharpBehaviour
         _hints[EXERCISE_CALF_RAISE] = "RISE ON YOUR TOES";
         Register(EXERCISE_JUMP_SQUAT,   "Jump Squat",   GROUP_LOWER_BODY, TRACK_RATIO_REP, 0.80f,   1.03f,   MIN_PITCH, MIN_PITCH);
 
-        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.26f,   0.30f,   MIN_PITCH, MIN_PITCH);
+        Register(EXERCISE_SITUP,        "Sit ups",      GROUP_CORE,       TRACK_RATIO_REP, 0.30f,   0.33f,   MIN_PITCH, MIN_PITCH);
         Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.15f,   0.30f,   20f,       MIN_PITCH);
         Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.25f,  0.45f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_RUSSIAN_TWIST] = "TWIST SIDE TO SIDE";
