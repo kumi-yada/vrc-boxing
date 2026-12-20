@@ -6,7 +6,7 @@ using VRC.SDKBase;
 // and hand position the player reaches grows a convex outline on the floor, and the smallest rectangle around it (at
 // any angle) is drawn as four holographic walls; Lock() freezes it and remembers it until the player leaves the
 // instance, so a later visit can show it again (ShowSaved) and reuse it (LockSaved) instead of a new capture. After that
-// the walls stay faintly visible (lockedColor) and the ones the player's head or hands get close to light up, with a
+// only the floor outline stays visible (lockedColor) and walls the player's head or hands get close to fade in, with a
 // warning sound and hand haptics when they get very close.
 //
 // The outline is kept in the playspace's own frame (TrackingDataType.Origin): this transform follows the origin every
@@ -35,7 +35,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
     public Color captureColor = new Color(0.1f, 0.85f, 1f, 0.35f);
 
     [Header("Warning")]
-    [Tooltip("Look of the walls after Lock() while the player is far from them; alpha 0 hides them")]
+    [Tooltip("Look of the floor outline after Lock() while the player is far from the walls; alpha 0 hides it")]
     public Color lockedColor = new Color(0.1f, 0.85f, 1f, 0.08f);
     [Tooltip("Walls start fading in when the head or a hand gets this close (m)")]
     public float warnDistance = 0.5f;
@@ -461,6 +461,8 @@ public class RingRoomBoundary : UdonSharpBehaviour
             t.localRotation = outward.sqrMagnitude > 0.000001f ? Quaternion.LookRotation(outward, Vector3.up) : Quaternion.identity;
             t.localScale = new Vector3(Mathf.Max(length, 0.001f), wallHeight, 1f);
             wallMats[i].SetVector("_Cells", new Vector4(Mathf.Max(1f, length / wallCellSize), Mathf.Max(1f, wallHeight / wallCellSize), 0f, 0f));
+            // Keep a 1.5 cm line at floor level when the full wall grid is hidden.
+            wallMats[i].SetFloat("_BoundaryFloorHeight", 0.015f / Mathf.Max(wallHeight, 0.001f));
             wallLook[i] = -1f;
             if (!walls[i].gameObject.activeSelf) walls[i].gameObject.SetActive(true);
         }
@@ -476,8 +478,8 @@ public class RingRoomBoundary : UdonSharpBehaviour
         wallLook[i] = -1f;
     }
 
-    // look: 0 = locked and far (lockedColor), 1 = fully in warnColor, 2 = danger; while capturing or previewing every
-    // wall shows captureColor
+    // look: 0 = floor outline only (lockedColor), 1 = full wall in warnColor, 2 = danger; while capturing or previewing
+    // every wall shows the full grid in captureColor.
     private void SetWallLook(int i, float look)
     {
         if (walls[i] == null || Mathf.Abs(wallLook[i] - look) < 0.01f) return;
@@ -490,6 +492,7 @@ public class RingRoomBoundary : UdonSharpBehaviour
         else if (look <= 1f) c = Color.Lerp(lockedColor, warnColor, look);
         else c = Color.Lerp(warnColor, dangerColor, look - 1f);
         wallMats[i].color = c;
+        wallMats[i].SetFloat("_BoundaryReveal", capturing || previewing ? 1f : Mathf.Clamp01(look));
     }
 
     private void UpdateDistances(VRCPlayerApi player, Vector2 h, Vector2 l, Vector2 r)
