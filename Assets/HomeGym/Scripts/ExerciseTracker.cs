@@ -125,6 +125,9 @@ public class ExerciseTracker : UdonSharpBehaviour
     // Smoothed head tracking
     private float _smoothedHeadHeight;
     private float _pullUpGap; // hands minus head height (m), shown on the HUD gauge
+    private float _pullUpLeftHeight; // hand heights above the feet when the hang arms
+    private float _pullUpRightHeight;
+    private const float PULL_UP_HAND_DROP_TOLERANCE = 0.05f; // allow small tracking/grip movement (m)
     private bool _smoothedInitialized;
     private float _headPitch;
     private float _headSidePitch;
@@ -779,15 +782,22 @@ public class ExerciseTracker : UdonSharpBehaviour
     // Pull-up: keep both hands above calibrated standing head height, hang, then pull within chinGap.
     private void TrackPullUp(VRCPlayerApi.TrackingData headData, float chinGap, float hangGap)
     {
-        float leftY = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position.y;
-        float rightY = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position.y;
-        float handsY = (leftY + rightY) * 0.5f;
-        float gap = handsY - headData.position.y; // how far the head hangs below the hands
+        float feetY = _localPlayer.GetPosition().y;
+        float leftHeight = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position.y - feetY;
+        float rightHeight = _localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position.y - feetY;
+        TrackPullUpHeights(headData.position.y - feetY, leftHeight, rightHeight, chinGap, hangGap);
+    }
+
+    private void TrackPullUpHeights(float headHeight, float leftHeight, float rightHeight, float chinGap, float hangGap)
+    {
+        float gap = (leftHeight + rightHeight) * 0.5f - headHeight;
         _pullUpGap = gap;
 
-        // Calibration is measured above the feet, while tracking positions are in world space.
-        float standingHeadY = _localPlayer.GetPosition().y + _calibratedHeight;
-        if (leftY <= standingHeadY || rightY <= standingHeadY)
+        // All heights use the same feet-relative frame as calibration.
+        bool handsDropped = _isInDownPhase
+            && (leftHeight < _pullUpLeftHeight - PULL_UP_HAND_DROP_TOLERANCE
+                || rightHeight < _pullUpRightHeight - PULL_UP_HAND_DROP_TOLERANCE);
+        if (leftHeight <= _calibratedHeight || rightHeight <= _calibratedHeight || handsDropped)
         {
             // Dropping either hand invalidates the hang; require a fresh one before counting.
             _isInDownPhase = false;
@@ -796,12 +806,23 @@ public class ExerciseTracker : UdonSharpBehaviour
 
         if (!_isInDownPhase)
         {
-            if (gap > hangGap) _isInDownPhase = true;
+            if (gap > hangGap)
+            {
+                _pullUpLeftHeight = leftHeight;
+                _pullUpRightHeight = rightHeight;
+                _isInDownPhase = true;
+            }
         }
-        else if (gap < chinGap)
+        else
         {
-            _isInDownPhase = false;
-            CountRep();
+            // Only head movement towards the original bar height can complete the rep.
+            // Even tolerated hand movement must not move the target (or the HUD gauge).
+            _pullUpGap = (_pullUpLeftHeight + _pullUpRightHeight) * 0.5f - headHeight;
+            if (_pullUpGap < chinGap && gap < chinGap)
+            {
+                _isInDownPhase = false;
+                CountRep();
+            }
         }
     }
 
