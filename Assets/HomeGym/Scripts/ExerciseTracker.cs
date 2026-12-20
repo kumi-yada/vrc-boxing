@@ -212,7 +212,7 @@ public class ExerciseTracker : UdonSharpBehaviour
         Register(EXERCISE_PLANK,        "Plank",        GROUP_CORE,       TRACK_HOLD,      0.15f,   0.30f,   20f,       MIN_PITCH);
         Register(EXERCISE_RUSSIAN_TWIST, "Russian Twist", GROUP_CORE,     TRACK_HAND_SWEEP, 0.25f,  0.45f,   MIN_PITCH, MIN_PITCH);
         _hints[EXERCISE_RUSSIAN_TWIST] = "TWIST SIDE TO SIDE";
-        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.15f,   0.30f,   MIN_PITCH, 40f); // prone, chest lifted, looking forward
+        Register(EXERCISE_SUPERMAN,     "Superman",     GROUP_CORE,       TRACK_HOLD,      0.15f,   0.30f,   MIN_PITCH, 60f); // prone, chest lifted, looking forward
         Register(EXERCISE_SHOULDER_TAP, "Shoulder Tap", GROUP_CORE,       TRACK_HAND_LIFT, 0.12f,   0.05f,   20f,       MIN_PITCH);
         _hints[EXERCISE_SHOULDER_TAP] = "LIFT A HAND";
 
