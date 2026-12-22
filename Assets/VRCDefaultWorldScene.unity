@@ -6228,6 +6228,11 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 3958275024774957770, guid: 9ec719662a13920449442e43b241a63c,
         type: 3}
+    - target: {fileID: 4004901191644062759, guid: 9ec719662a13920449442e43b241a63c,
+        type: 3}
+      propertyPath: _syncMethod
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 4041277197995633073, guid: 9ec719662a13920449442e43b241a63c,
         type: 3}
       propertyPath: _syncMethod
@@ -6326,6 +6331,11 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 4720072056689305807, guid: 9ec719662a13920449442e43b241a63c,
         type: 3}
+    - target: {fileID: 4788388469997865114, guid: 9ec719662a13920449442e43b241a63c,
+        type: 3}
+      propertyPath: Spatialize
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 4803022963747399818, guid: 9ec719662a13920449442e43b241a63c,
         type: 3}
       propertyPath: serializationData.Prefab
@@ -6773,7 +6783,11 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6440208666905950603, guid: 9ec719662a13920449442e43b241a63c,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1390856706}
   m_SourcePrefab: {fileID: 100100000, guid: 9ec719662a13920449442e43b241a63c, type: 3}
 --- !u!1 &183101884 stripped
 GameObject:
@@ -22309,6 +22323,24 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 168011293}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1390856706
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1247325405}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -617992517, guid: 661092b4961be7145bfbe56e1e62337b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  Gain: 10
+  Far: 80
+  Near: 0
+  VolumetricRadius: 0
+  EnableSpatialization: 1
+  UseAudioSourceVolumeCurve: 0
 --- !u!1 &1392620884 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7966059005916127731, guid: 08ddeb8381ae21120b8a712cc03e89b6,
@@ -31234,24 +31266,24 @@ MonoBehaviour:
   DynamicPrefabs:
   - {fileID: 2137691443806681566, guid: 81d0c19dc221c6817a595585c34c7212, type: 3}
   DynamicMaterials:
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
-  - {fileID: 2100000, guid: 10ec3bd9e472cafa698e37b062f6ebf0, type: 2}
-  - {fileID: 2100000, guid: 8a7a832372a7d33568b4430504820b39, type: 2}
-  - {fileID: 2100000, guid: b9d0bce38d76ed2cd863bbe51d205e4f, type: 2}
-  - {fileID: 2100000, guid: 45540c783f15d0d11b042ff27ca3e6b1, type: 2}
   - {fileID: 2100000, guid: 9269587841803fb608fc9c5bcd14bf9a, type: 2}
-  - {fileID: 2100000, guid: b1b6ec24944458d59b3099a9582e7466, type: 2}
-  - {fileID: 2100000, guid: 4e79437a0a1ff5d12b14d8f4d81e0372, type: 2}
-  - {fileID: 2100000, guid: 56ab4a869f6168500bc5637c59d8539a, type: 2}
+  - {fileID: 2100000, guid: 8a7a832372a7d33568b4430504820b39, type: 2}
   - {fileID: 2100000, guid: 73b8af3c120a0c7d480d579d0f070ef9, type: 2}
-  - {fileID: 2100000, guid: f39893e2f4cf6572f85ada182f719617, type: 2}
-  - {fileID: 2100000, guid: c4c76d1770ff04f2183c1fe9a72e90c8, type: 2}
   - {fileID: 2100000, guid: e1625c078a842a084a0b905ea55a2d8a, type: 2}
-  - {fileID: 2100000, guid: fad35641d475d8ec5a83cd0b0b8c6a3e, type: 2}
-  - {fileID: 2100000, guid: 29cb6ca7cb7597d21b117a771282b265, type: 2}
-  - {fileID: 2100000, guid: 677975ca2bdea286ba81bf4b64f9b029, type: 2}
-  - {fileID: 2100000, guid: 911360f1c59a2aa7784449350b190f70, type: 2}
+  - {fileID: 2100000, guid: b9d0bce38d76ed2cd863bbe51d205e4f, type: 2}
+  - {fileID: 2100000, guid: f39893e2f4cf6572f85ada182f719617, type: 2}
+  - {fileID: 2100000, guid: 45540c783f15d0d11b042ff27ca3e6b1, type: 2}
   - {fileID: 2100000, guid: cea12615d134c5b2a821ea0fc68d0b80, type: 2}
+  - {fileID: 2100000, guid: fad35641d475d8ec5a83cd0b0b8c6a3e, type: 2}
+  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: 56ab4a869f6168500bc5637c59d8539a, type: 2}
+  - {fileID: 2100000, guid: 4e79437a0a1ff5d12b14d8f4d81e0372, type: 2}
+  - {fileID: 2100000, guid: 10ec3bd9e472cafa698e37b062f6ebf0, type: 2}
+  - {fileID: 2100000, guid: c4c76d1770ff04f2183c1fe9a72e90c8, type: 2}
+  - {fileID: 2100000, guid: 911360f1c59a2aa7784449350b190f70, type: 2}
+  - {fileID: 2100000, guid: 677975ca2bdea286ba81bf4b64f9b029, type: 2}
+  - {fileID: 2100000, guid: b1b6ec24944458d59b3099a9582e7466, type: 2}
+  - {fileID: 2100000, guid: 29cb6ca7cb7597d21b117a771282b265, type: 2}
   LightMapsNear: []
   LightMapsFar: []
   LightMode: 0
