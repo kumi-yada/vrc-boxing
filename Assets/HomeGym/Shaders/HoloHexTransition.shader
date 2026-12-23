@@ -15,8 +15,8 @@ Shader "HomeGym/HoloHexTransition"
         _Origin ("Wave Origin (world direction)", Vector) = (0, -0.5, 1, 0)
         _FlipWidth ("Flip Duration (fraction of build)", Range(0.02, 0.6)) = 0.16
         _Jitter ("Delay Jitter", Range(0, 0.3)) = 0.06
-        _EdgeWidth ("Flip Rim Width", Range(0.01, 0.4)) = 0.09
         _Lift ("Flip Lift", Range(0, 0.3)) = 0.06
+        _Overlap ("Untouched Tile Overlap", Range(1, 1.6)) = 1.35
     }
 
     SubShader
@@ -35,6 +35,17 @@ Shader "HomeGym/HoloHexTransition"
         ZTest Always
         // premultiplied, so the flipping backs can glow on top without covering what is behind them
         Blend One OneMinusSrcAlpha
+
+        // the mesh's tiles are inset from each other, so untouched ones are grown until they overlap to close the
+        // cracks; the stencil keeps the overlaps from blending twice and showing up as darker seams during the fade
+        Stencil
+        {
+            Ref 128
+            ReadMask 128
+            WriteMask 128
+            Comp NotEqual
+            Pass Replace
+        }
 
         Pass
         {
@@ -56,8 +67,7 @@ Shader "HomeGym/HoloHexTransition"
             struct v2f
             {
                 float4 pos : SV_POSITION;
-                float rim : TEXCOORD0;
-                float flip : TEXCOORD1;   // 0 untouched .. 1 gone
+                float flip : TEXCOORD0;   // 0 untouched .. 1 gone
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -67,8 +77,8 @@ Shader "HomeGym/HoloHexTransition"
             float4 _Origin;
             float _FlipWidth;
             float _Jitter;
-            float _EdgeWidth;
             float _Lift;
+            float _Overlap;
 
             float3 Rotate(float3 p, float3 axis, float angle)
             {
@@ -103,7 +113,7 @@ Shader "HomeGym/HoloHexTransition"
                 float eased = t * t * (3.0 - 2.0 * t);
                 float3 local = v.vertex.xyz - centre;
                 local = Rotate(local, axis, eased * UNITY_PI);
-                local *= 1.0 - smoothstep(0.55, 1.0, t);
+                local *= lerp(_Overlap, 1.0, smoothstep(0.0, 0.2, t)) * (1.0 - smoothstep(0.55, 1.0, t));
                 float3 p = centre * (1.0 - _Lift * sin(eased * UNITY_PI)) + local;
 
                 // centred on the camera here rather than by the transform, so the frame of a teleport (when the
@@ -116,7 +126,6 @@ Shader "HomeGym/HoloHexTransition"
                 #endif
                 float radius = length(unity_ObjectToWorld._m00_m10_m20);
                 o.pos = mul(UNITY_MATRIX_VP, float4(eye + p * radius, 1.0));
-                o.rim = v.uv0.x;
                 return o;
             }
 
@@ -124,7 +133,6 @@ Shader "HomeGym/HoloHexTransition"
             {
                 if (i.flip >= 0.999) discard;
 
-                float seam = smoothstep(1.0 - _EdgeWidth, 1.0 - _EdgeWidth * 0.35, i.rim);
                 float3 holo = _Color.rgb;
 
                 if (facing > 0)
@@ -134,10 +142,10 @@ Shader "HomeGym/HoloHexTransition"
                     return fixed4(rgb * _Fade, _Fade);
                 }
 
-                // the holographic back: a see-through cyan pane with a bright rim, fading out
+                // the holographic back: a see-through cyan pane, fading out
                 float fadeOut = 1.0 - smoothstep(0.6, 1.0, i.flip);
                 float fill = 0.35 * fadeOut;
-                float3 rgb = holo * (fill + seam * 2.0 * fadeOut);
+                float3 rgb = holo * fill;
                 return fixed4(rgb * _Fade, fill * 0.8 * _Fade);
             }
             ENDCG
